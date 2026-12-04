@@ -38,7 +38,7 @@ const MAX_FALLOS = 5, BLOQUEO_SEG = 15 * 60;
 /* ═════════════════ INSTALACIÓN (ejecutar una vez desde el editor) ═════════════════ */
 
 function instalar() {
-  Object.keys(HOJAS).forEach(hoja);
+  Object.keys(HOJAS).forEach(n => hoja(n).getRange('A:Z').setNumberFormat('@'));   // todo como texto, también en hojas copiadas
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('SAL')) p.setProperty('SAL', Utilities.getUuid());
   if (!p.getProperty('SECRETO_PUENTE')) p.setProperty('SECRETO_PUENTE', Utilities.getUuid() + Utilities.getUuid());
@@ -428,8 +428,12 @@ function enviarMail(c, paso) {
     ['Te quedan 3 días de prueba', '<p>Hola ' + esc(c.nombre) + ', tu prueba de ' + app + ' termina el ' + fechaLinda(c.vence) + '. Para seguir usándola sin perder nada, respondé este mail y te pasamos las opciones.</p>'],
     ['Terminó tu prueba de ' + app, '<p>Hola ' + esc(c.nombre) + ', tu prueba terminó y tus datos quedan guardados. Si querés seguir, respondé este mail y la reactivamos en el momento.</p>']
   ][paso];
+  const html = textos[1];
+  const textoPlano = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<br>/g, '\n').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'") +
+    '\nPara no recibir más mails: ' + baja;
   MailApp.sendEmail({
-    to: c.email, subject: textos[0], name: p.getProperty('REMITENTE') || 'Soporte',
+    to: c.email, subject: textos[0], body: textoPlano, name: p.getProperty('REMITENTE') || 'Soporte',
     replyTo: p.getProperty('RESPONDER_A') || undefined,
     htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + textos[1] +
       '<p style="color:#5a6577;font-size:13px;margin-top:28px">Recibís este mail porque te registraste en ' + esc(app) + '. <a href="' + baja + '">No quiero recibir más mails</a>.</p></div>'
@@ -460,7 +464,14 @@ function hoja(nombre) {
 function tabla(nombre) {
   const h = hoja(nombre), valores = h.getDataRange().getValues();
   const cab = valores.shift().map(String);
-  return { h: h, cab: cab, filas: valores.filter(v => v[0] !== '').map(v => { const o = {}; cab.forEach((c, i) => { o[c] = v[i] === null ? '' : String(v[i]); }); return o; }) };
+  return { h: h, cab: cab, filas: valores.filter(v => v[0] !== '').map(v => { const o = {}; cab.forEach((c, i) => { o[c] = celdaTexto(c, v[i]); }); return o; }) };
+}
+/** Si la planilla convirtió una fecha en Date (columna sin formato texto), se vuelve a texto ISO. */
+const COLUMNAS_FECHA_HORA = ['fecha', 'ultimo_mail', 'actualizado'];
+function celdaTexto(columna, v) {
+  if (v === null || v === undefined) return '';
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, 'America/Argentina/Buenos_Aires', COLUMNAS_FECHA_HORA.indexOf(columna) >= 0 ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd');
+  return String(v);
 }
 function fila(t, o) { return t.cab.map(c => o[c] === undefined ? '' : String(o[c])); }
 function agregarFila(t, o) { t.h.appendRow(fila(t, o)); t.filas.push(o); }

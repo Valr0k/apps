@@ -84,5 +84,13 @@ mails.length = 0; ctx.enviarMail(Object.assign({}, ctx.buscar(idT), { sin_mails:
 c('mails con responder-a', mails[0] && mails[0].replyTo === 'ventas@mis-apps.com' && mails[0].name === 'Apps de Nicolás');
 c('sumarMeses fin de mes', ctx.sumarMeses('2026-01-31', 1) === '2026-02-28' && ctx.sumarMeses('2026-12-15', -1) === '2026-11-15');
 
+// fechas convertidas por la planilla (hoja copiada sin formato texto)
+const filaD = hojas.Clientes.c[1]; const venceOrig = filaD[10]; filaD[10] = new Date(venceOrig + 'T12:00:00-03:00');
+const leido = ctx.tabla('Clientes').filas[0];
+c('fecha Date se lee como yyyy-MM-dd', leido.vence === venceOrig, leido.vence);
+filaD[10] = venceOrig;
+mails.length = 0; ctx.enviarMail(Object.assign({}, ctx.buscar(idT), { sin_mails: '' }), 2);
+c('mail con texto plano y fecha linda', mails[0] && /\d{2}\/\d{2}\/\d{4}/.test(mails[0].body) && !/<p>/.test(mails[0].body), mails[0] && mails[0].body);
+
 const T3 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token; const sa = post({ accion: 'salir', token: T3 }), re = post({ accion: 'resumen', token: T3 }); c('salir invalida el token', sa.ok && re.codigo === 'SESION', [sa, re.codigo, re.error]);
 console.log(`\n${ok} ok, ${mal} mal`);
