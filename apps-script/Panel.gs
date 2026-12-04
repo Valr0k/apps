@@ -44,6 +44,7 @@ function instalar() {
   if (!p.getProperty('SECRETO_PUENTE')) p.setProperty('SECRETO_PUENTE', Utilities.getUuid() + Utilities.getUuid());
   if (!p.getProperty('ADMIN_HASH')) { p.setProperty('ADMIN_HASH', hash('cambiar-esta-clave')); p.setProperty('CLAVE_INICIAL', 'SI'); }
   if (!p.getProperty('REMITENTE')) p.setProperty('REMITENTE', 'Nicolás Ríos');
+  try { p.setProperty('CUENTA_ENVIO', Session.getEffectiveUser().getEmail()); } catch (e) {}   // para mostrar en el panel desde qué cuenta salen los mails
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'procesarSeguimientos').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('procesarSeguimientos').timeBased().everyHours(1).create();
   Logger.log('Listo. Entrá al panel con la clave "cambiar-esta-clave" y cambiala desde Configuración.');
@@ -189,6 +190,7 @@ function configPublica() {
   const p = PropertiesService.getScriptProperties(), precios = leerPrecios();
   let envia = '';
   try { envia = Session.getEffectiveUser().getEmail(); } catch (e) {}
+  if (!envia) envia = p.getProperty('CUENTA_ENVIO') || '';
   return {
     apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre, diasPrueba: APPS[k].diasPrueba, conectada: !!p.getProperty('URL_APP_' + k), precio: precios[k] })),
     cuotaMails: MailApp.getRemainingDailyQuota(), remitente: p.getProperty('REMITENTE') || '',
