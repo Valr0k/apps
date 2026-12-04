@@ -1,13 +1,276 @@
-<!DOCTYPE html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Apps de gestión para negocios · Prueba gratis</title><meta name="description" content="Apps simples para kioscos, tiendas de indumentaria deportiva y venta de tecnología. Se usan desde el celular. Probalas gratis 14 días.">
-<link rel="canonical" href="https://tuappdenegocio.com.ar/"><style>
-*{box-sizing:border-box;min-width:0}body{margin:0;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#151b26;background:#f4f6f9}
-.w{max-width:1160px;margin:0 auto;padding:0 max(5vw,18px)}header{background:#151b26;color:#fff;padding:clamp(44px,7vw,80px) 0}
-h1{font-size:clamp(32px,5vw,50px);line-height:1.06;margin:0 0 12px;letter-spacing:-.02em}header p{margin:0;opacity:.85;max-width:56ch}
-.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;margin:-36px auto 60px}
-.c{display:flex;flex-direction:column;background:#fff;border-radius:14px;overflow:hidden;text-decoration:none;color:inherit;border-top:6px solid var(--c);box-shadow:0 10px 30px rgba(16,24,40,.08)}
-.c img{width:100%;height:auto;display:block;aspect-ratio:1200/755;object-fit:cover;object-position:top;background:#e3e7ed}.c span{padding:18px 20px;display:flex;flex-direction:column;gap:6px;color:#5a6577}
-.c b{color:#151b26;font-size:19px}.c i{font-style:normal;font-weight:700;color:var(--c);margin-top:6px}.c:focus-visible{outline:3px solid #f9b21d;outline-offset:3px}
-footer a{color:inherit;text-decoration:underline}footer{text-align:center;color:#5a6577;font-size:14px;padding:0 0 30px}</style></head><body>
-<header><div class="w"><h1>Apps de gestión para tu negocio</h1><p>Simples, rápidas y desde el celular. Elegí la tuya y probala gratis 14 días.</p></div></header>
-<main class="w"><div class="g"><a class="c" href="kioscos.html" style="--c:#1f3a8a"><img src="img/kioscos-1.webp" width="1200" height="755" alt="" loading="lazy" decoding="async"><span><b>Gestión de Kioscos</b>Ventas por ticket, stock automático, cierres de caja y proveedores.<i>Ver y probar gratis →</i></span></a><a class="c" href="camisetas.html" style="--c:#0f2a4a"><img src="img/camisetas-1.webp" width="1200" height="755" alt="" loading="lazy" decoding="async"><span><b>Gestión de Indumentaria Deportiva</b>Stock por talle, ventas con nombre y número, encargos y caja del mes.<i>Ver y probar gratis →</i></span></a><a class="c" href="telefonos.html" style="--c:#0a0a0a"><img src="img/telefonos-1.webp" width="1200" height="755" alt="" loading="lazy" decoding="async"><span><b>Stock y Catálogo de Tecnología</b>Cargá el listado del proveedor con IA y compartí tu catálogo con tu marca.<i>Ver y probar gratis →</i></span></a></div></main><footer>Desarrollado por Nicolás Ríos · <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a><div class="legales" style="display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:10px;width:100%"><a href="terminos.html">Términos y condiciones</a><a href="privacidad.html">Política de privacidad</a><a href="arrepentimiento.html?tipo=arrepentimiento" style="border:2px solid #c62828;color:#c62828;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px">BOTÓN DE ARREPENTIMIENTO</a><a href="arrepentimiento.html?tipo=baja" style="border:2px solid #c62828;color:#c62828;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px">BOTÓN DE BAJA DE SERVICIO</a></div></footer></body></html>
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tu App de Negocio · Apps de gestión para kioscos, indumentaria y tecnología</title>
+<meta name="description" content="Apps hechas para cada rubro: kioscos, tiendas de indumentaria deportiva y vendedores de celulares y tecnología. Ventas, stock y caja desde el celular. Probala gratis 14 días, sin tarjeta.">
+<link rel="canonical" href="https://tuappdenegocio.com.ar/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tu App de Negocio · Tu negocio ordenado, desde el celular">
+<meta property="og:description" content="Ventas, stock y caja para kioscos, tiendas de indumentaria deportiva y vendedores de tecnología. 14 días gratis, sin tarjeta.">
+<meta property="og:image" content="https://tuappdenegocio.com.ar/img/kioscos-1.webp">
+<meta name="theme-color" content="#151b26">
+<style>
+:root{--ink:#151b26;--mut:#5a6577;--line:#e3e7ed;--alt:#f4f6f9;--acento:#f9b21d;--k:#1f3a8a;--v:#0f2a4a;--va:#2fbf71;--t:#0a0a0a;--ta:#c9a24b}
+*{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth}
+body{margin:0;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}
+img{max-width:100%;height:auto;display:block}a{color:inherit}
+.w{max-width:1160px;margin:0 auto;padding:0 max(5vw,18px)}
+h1,h2,h3{line-height:1.1;letter-spacing:-.02em;margin:0}
+h2{font-size:clamp(28px,4vw,42px);margin-bottom:12px}
+.lead{color:var(--mut);font-size:clamp(17px,1.6vw,19px);max-width:62ch;margin:0 0 32px}
+section{padding:clamp(56px,8vw,96px) 0}.alt{background:var(--alt)}
+.eti{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:10px}
+.btn{display:inline-flex;align-items:center;gap:8px;font-weight:700;text-decoration:none;border-radius:12px;padding:14px 22px;transition:transform .15s,box-shadow .15s}
+.btn:hover{transform:translateY(-1px)}.btn:focus-visible{outline:3px solid var(--acento);outline-offset:3px}
+.btn.pri{background:var(--acento);color:#151b26;box-shadow:0 8px 24px rgba(249,178,29,.35)}
+.btn.sec{border:2px solid rgba(255,255,255,.35);color:#fff}
+
+/* Barra superior */
+nav{position:sticky;top:0;z-index:10;background:rgba(21,27,38,.92);backdrop-filter:blur(8px);color:#fff}
+nav .w{display:flex;align-items:center;justify-content:space-between;gap:16px;height:62px}
+.marca{display:flex;align-items:center;gap:10px;font-weight:800;text-decoration:none;font-size:18px}
+.marca i{display:grid;grid-template-columns:1fr 1fr;gap:3px;width:22px;height:22px}.marca i b{border-radius:3px}
+nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0;font-size:15px}nav ul a{text-decoration:none;opacity:.85}nav ul a:hover{opacity:1}
+nav .btn{padding:9px 16px;font-size:15px}
+@media (max-width:760px){nav ul{display:none}}
+
+/* Portada */
+.portada{background:radial-gradient(1200px 500px at 80% -10%,#2a3a5e 0,transparent 60%),#151b26;color:#fff;padding:clamp(48px,7vw,88px) 0 clamp(64px,8vw,110px);overflow:hidden}
+.portada .w{display:grid;grid-template-columns:1.05fr 1fr;gap:clamp(28px,5vw,64px);align-items:center}
+.portada h1{font-size:clamp(38px,6vw,66px);margin:6px 0 18px}
+.portada h1 em{font-style:normal;color:var(--acento)}
+.portada p{font-size:clamp(17px,1.8vw,20px);opacity:.88;max-width:52ch;margin:0 0 28px}
+.portada .eti{color:#aeb7c4}
+.acciones{display:flex;flex-wrap:wrap;gap:12px}
+.confianza{display:flex;flex-wrap:wrap;gap:8px 20px;margin:26px 0 0;padding:0;list-style:none;font-size:15px;color:#cfd6e0}
+.confianza li::before{content:"✓";color:var(--acento);font-weight:800;margin-right:7px}
+.pantallas{position:relative;aspect-ratio:1.15;min-height:260px}
+.pantallas img{position:absolute;width:78%;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12)}
+.pantallas img:nth-child(1){left:0;top:4%;transform:rotate(-4deg)}
+.pantallas img:nth-child(2){right:0;top:22%;transform:rotate(3deg)}
+.pantallas img:nth-child(3){left:12%;bottom:0;transform:rotate(-1deg)}
+@media (max-width:860px){.portada .w{grid-template-columns:1fr}.pantallas{max-width:520px;width:100%;margin:8px auto 0}}
+
+/* Rubros */
+.rubros-intro{text-align:center}.rubros-intro .lead{margin-left:auto;margin-right:auto}
+.selector{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:-8px 0 44px}
+.selector a{text-decoration:none;font-weight:700;border:2px solid var(--line);border-radius:999px;padding:9px 18px;background:#fff}
+.selector a:hover{border-color:var(--ink)}
+.rubro{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,60px);align-items:center;padding:clamp(24px,4vw,40px);border-radius:22px;background:#fff;border:1px solid var(--line);box-shadow:0 14px 40px rgba(16,24,40,.06);margin-bottom:28px;scroll-margin-top:80px}
+.rubro:nth-of-type(even) .foto{order:2}
+.rubro .foto{border-radius:14px;overflow:hidden;background:var(--c);padding:clamp(10px,2vw,18px)}
+.rubro .foto img{border-radius:8px;aspect-ratio:1200/755;object-fit:cover;object-position:top}
+.rubro .chip{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--c);background:color-mix(in srgb,var(--c) 10%,#fff);border-radius:999px;padding:5px 12px;margin-bottom:12px}
+.rubro h3{font-size:clamp(24px,3vw,32px);margin-bottom:10px}
+.rubro .dolor{color:var(--mut);margin:0 0 16px}
+.rubro ul{list-style:none;margin:0 0 24px;padding:0;display:grid;gap:10px}
+.rubro li{display:flex;gap:10px;align-items:flex-start}
+.rubro li::before{content:"";flex:0 0 22px;height:22px;border-radius:50%;margin-top:2px;background:var(--a) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7' fill='none' stroke='%23151b26' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat}
+.rubro .btn{background:var(--c);color:#fff}
+.rubro small{display:block;color:var(--mut);margin-top:10px;font-size:14px}
+@media (max-width:860px){.rubro{grid-template-columns:1fr}.rubro:nth-of-type(even) .foto{order:0}}
+
+/* Pasos */
+.pasos{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:paso}
+.paso{background:#fff;border-radius:18px;padding:28px;border:1px solid var(--line);position:relative}
+.paso::before{counter-increment:paso;content:counter(paso);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--ink);color:var(--acento);font-weight:800;font-size:20px;margin-bottom:16px}
+.paso h3{font-size:20px;margin-bottom:6px}.paso p{margin:0;color:var(--mut)}
+@media (max-width:860px){.pasos{grid-template-columns:1fr}}
+
+/* Beneficios */
+.benef{display:grid;grid-template-columns:repeat(3,1fr);gap:28px 32px}
+.benef div{display:flex;gap:14px}
+.benef svg{flex:0 0 40px;width:40px;height:40px;padding:9px;border-radius:12px;background:var(--alt);stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.benef h3{font-size:18px;margin:2px 0 4px}.benef p{margin:0;color:var(--mut);font-size:16px}
+@media (max-width:860px){.benef{grid-template-columns:1fr 1fr}}@media (max-width:560px){.benef{grid-template-columns:1fr}}
+
+/* Planes */
+.planes{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.plan{border:2px solid var(--line);border-radius:18px;padding:26px;background:#fff}
+.plan.dest{border-color:var(--ink);box-shadow:0 14px 40px rgba(16,24,40,.1)}
+.plan h3{font-size:22px;margin-bottom:4px}.plan p{margin:0;color:var(--mut)}
+.plan .tag{display:inline-block;background:var(--acento);font-size:12px;font-weight:800;border-radius:999px;padding:3px 10px;margin-bottom:10px;letter-spacing:.04em;text-transform:uppercase}
+.nota{color:var(--mut);font-size:15px;margin:18px 0 0}
+@media (max-width:860px){.planes{grid-template-columns:1fr}}
+
+/* Preguntas */
+details{border-bottom:1px solid var(--line);padding:16px 0}summary{font-weight:700;cursor:pointer;font-size:18px;list-style:none;display:flex;justify-content:space-between;gap:16px}
+summary::after{content:"+";font-size:24px;line-height:1;color:var(--mut)}details[open] summary::after{content:"–"}
+details p{color:var(--mut);margin:10px 0 0}
+
+/* Cierre */
+.cierre{background:#151b26;color:#fff;text-align:center}.cierre .lead{color:#cfd6e0;margin-left:auto;margin-right:auto}
+.cierre .acciones{justify-content:center}
+
+footer{background:#0f141b;color:#aeb7c4;font-size:14px;padding:32px 0;text-align:center}
+footer a{color:inherit}footer p{margin:0 0 10px}
+.legales{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;align-items:center}
+.boton-legal{border:2px solid #e57373;color:#e57373!important;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+</head>
+<body>
+
+<nav aria-label="Principal"><div class="w">
+  <a class="marca" href="./"><i aria-hidden="true"><b style="background:#e8473c"></b><b style="background:#2fbf71"></b><b style="background:#3b82f6"></b><b style="background:#f9b21d"></b></i>Tu App de Negocio</a>
+  <ul><li><a href="#rubros">Rubros</a></li><li><a href="#como">Cómo funciona</a></li><li><a href="#planes">Planes</a></li><li><a href="#preguntas">Preguntas</a></li></ul>
+  <a class="btn pri" href="#rubros">Probar gratis</a>
+</div></nav>
+
+<header class="portada"><div class="w">
+  <div>
+    <span class="eti">Para kioscos, tiendas de indumentaria y vendedores de tecnología</span>
+    <h1>Tu negocio ordenado, <em>desde el celular</em></h1>
+    <p>Apps pensadas para cada rubro: registrás ventas en segundos, el stock se actualiza solo y sabés cuánto ganaste en el mes. Sin planillas, sin papeles y sin saber de sistemas.</p>
+    <div class="acciones"><a class="btn pri" href="#rubros">Elegí tu rubro →</a><a class="btn sec" href="#como">Cómo funciona</a></div>
+    <ul class="confianza"><li>14 días gratis</li><li>Sin tarjeta</li><li>Sin instalar nada</li><li>Te ayudamos a arrancar</li></ul>
+  </div>
+  <div class="pantallas" aria-hidden="true">
+    <img src="img/camisetas-1.webp" width="1200" height="755" alt="" decoding="async">
+    <img src="img/telefonos-1.webp" width="1200" height="755" alt="" decoding="async">
+    <img src="img/kioscos-1.webp" width="1200" height="755" alt="" decoding="async" fetchpriority="high">
+  </div>
+</div></header>
+
+<section id="rubros"><div class="w">
+  <div class="rubros-intro">
+    <span class="eti">Una app para cada negocio</span>
+    <h2>¿Qué negocio tenés?</h2>
+    <p class="lead">No es un sistema genérico: cada app está hecha para cómo trabaja tu rubro de verdad.</p>
+    <div class="selector"><a href="#kioscos">🏪 Kiosco o almacén</a><a href="#indumentaria">👕 Indumentaria deportiva</a><a href="#tecnologia">📱 Celulares y tecnología</a></div>
+  </div>
+
+  <article class="rubro" id="kioscos" style="--c:var(--k);--a:var(--acento)">
+    <div class="foto"><img src="img/kioscos-1.webp" width="1200" height="755" alt="Pantalla de resumen de la app para kioscos" loading="lazy" decoding="async"></div>
+    <div>
+      <span class="chip">🏪 Kioscos y almacenes</span>
+      <h3>Cerrá la caja sin calculadora y sin diferencias</h3>
+      <p class="dolor">Para el kiosco que hoy anota en papel, no sabe cuánto le queda de cada producto y se entera tarde de lo que le debe al proveedor.</p>
+      <ul>
+        <li>Ventas por ticket en efectivo, Mercado Pago o mixto, con el stock que se descuenta solo.</li>
+        <li>Cierre de caja que te marca si sobra o falta plata, separando efectivo, Mercado Pago y cigarrillos.</li>
+        <li>Cada empleado con su clave: ve solo lo suyo, vos ves todo.</li>
+        <li>Deudas con proveedores, pagos parciales y lo que vence en la semana.</li>
+      </ul>
+      <a class="btn" href="kioscos.html">Ver la app para kioscos →</a>
+    </div>
+  </article>
+
+  <article class="rubro" id="indumentaria" style="--c:var(--v);--a:var(--va)">
+    <div class="foto"><img src="img/camisetas-1.webp" width="1200" height="755" alt="Pantalla de resumen de la app para indumentaria deportiva" loading="lazy" decoding="async"></div>
+    <div>
+      <span class="chip">👕 Indumentaria deportiva</span>
+      <h3>Nunca más vendas un talle que no tenías</h3>
+      <p class="dolor">Para la tienda de camisetas y ropa deportiva que vende por Instagram y WhatsApp, y tiene los encargos perdidos en el chat.</p>
+      <ul>
+        <li>Stock por modelo y talle, adulto y niño, con aviso cuando un talle se está por terminar.</li>
+        <li>Ventas personalizadas con nombre y número, canal, envío y estado.</li>
+        <li>Encargos a la vista hasta que los entregás, sin descontar stock.</li>
+        <li>Resumen del mes con facturación, margen, gastos y los clubes más vendidos.</li>
+      </ul>
+      <a class="btn" href="camisetas.html">Ver la app para indumentaria →</a>
+      <small>Sirve para cualquier prenda que se venda por modelo y talle.</small>
+    </div>
+  </article>
+
+  <article class="rubro" id="tecnologia" style="--c:var(--t);--a:var(--ta)">
+    <div class="foto"><img src="img/telefonos-1.webp" width="1200" height="755" alt="Pantalla de carga de listados con IA de la app de tecnología" loading="lazy" decoding="async"></div>
+    <div>
+      <span class="chip">📱 Celulares y tecnología</span>
+      <h3>Pegá el listado del proveedor y tu catálogo se actualiza solo</h3>
+      <p class="dolor">Para el que revende celulares, Mac, consolas y accesorios y pasa horas copiando precios de los listados de WhatsApp.</p>
+      <ul>
+        <li>La IA lee el listado tal cual llega, de cualquier proveedor, y controla cada dato antes de cargarlo.</li>
+        <li>Tu ganancia se aplica sola: monto fijo o porcentaje por categoría, redondeado hacia arriba.</li>
+        <li>Catálogo público con tu logo, tus colores y tus redes, en un link para compartir.</li>
+        <li>Tus clientes eligen modelo, capacidad y color y te escriben por WhatsApp con todo armado.</li>
+      </ul>
+      <a class="btn" href="telefonos.html" style="background:#0a0a0a;box-shadow:inset 0 0 0 2px var(--ta)">Ver la app para tecnología →</a>
+    </div>
+  </article>
+</div></section>
+
+<section class="alt" id="como"><div class="w">
+  <span class="eti">Arrancás hoy mismo</span>
+  <h2>Cómo funciona</h2>
+  <p class="lead">En menos de un minuto tenés tu app lista para probar, con todas las funciones.</p>
+  <div class="pasos">
+    <div class="paso"><h3>Elegí tu rubro y registrate</h3><p>Completás tu nombre, el de tu negocio y tu mail. No te pedimos tarjeta.</p></div>
+    <div class="paso"><h3>Recibís tu acceso por mail</h3><p>Te llega el link, tu clave y un manual paso a paso para cargar tus primeros datos.</p></div>
+    <div class="paso"><h3>Usala 14 días gratis</h3><p>Si te sirve, elegís un plan y seguís sin perder nada. Si no, no pagás nada.</p></div>
+  </div>
+</div></section>
+
+<section><div class="w">
+  <span class="eti">En todas las apps</span>
+  <h2>Hecho para el día a día de un negocio real</h2>
+  <p class="lead">Simple para vos y para tus empleados, sin depender de nadie que sepa de sistemas.</p>
+  <div class="benef">
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg><span><h3>Celular, tablet y PC</h3><p>Se usa desde el navegador. No hay nada que instalar ni actualizar.</p></span></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg><span><h3>Tus datos protegidos</h3><p>Cada uno entra con su clave y los intentos están limitados.</p></span></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5V5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM8 7h7M8 11h5"/></svg><span><h3>Manual incluido</h3><p>Paso a paso con capturas, también para descargar en Word.</p></span></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 01-11.7 7.1L4 20l.9-5.3A8 8 0 1121 12z"/></svg><span><h3>Te ayudamos a arrancar</h3><p>Respondé cualquier mail nuestro y te damos una mano con la carga inicial.</p></span></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg><span><h3>Números claros</h3><p>Ventas, caja y resultado del mes de un vistazo, sin armar planillas.</p></span></div>
+    <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg><span><h3>Sin permanencia</h3><p>Te das de baja cuando quieras, con un clic y sin llamar a nadie.</p></span></div>
+  </div>
+</div></section>
+
+<section class="alt" id="planes"><div class="w">
+  <span class="eti">Planes</span>
+  <h2>Pagás solo si te sirve</h2>
+  <p class="lead">Probás gratis 14 días con todas las funciones. Después elegís cómo seguir.</p>
+  <div class="planes">
+    <div class="plan"><h3>Mensual</h3><p>Pagás mes a mes. Ideal para empezar.</p></div>
+    <div class="plan dest"><h3>Trimestral</h3><p>Pagás tres meses de una vez y te olvidás por un tiempo.</p></div>
+    <div class="plan"><h3>Anual</h3><p>Pagás una vez al año y tu negocio queda cubierto.</p></div>
+  </div>
+  <p class="nota">Los precios de cada app te los mostramos antes de terminar la prueba. Todas las funciones están incluidas en cualquier plan.</p>
+</div></section>
+
+<section id="preguntas"><div class="w" style="max-width:820px">
+  <span class="eti">Preguntas frecuentes</span>
+  <h2>Lo que más nos preguntan</h2>
+  <details><summary>¿Tengo que pagar algo para probar?</summary><p>No. La prueba dura 14 días, tiene todas las funciones y no te pedimos tarjeta.</p></details>
+  <details><summary>¿Necesito instalar algo o saber de computación?</summary><p>No. Te llega un link y una clave por mail, y entrás desde el celular o la PC. El manual te explica cada paso.</p></details>
+  <details><summary>¿Qué pasa cuando termina la prueba?</summary><p>Te avisamos unos días antes con los planes. Si no seguís, tu cuenta se pausa y tus datos quedan guardados por si volvés.</p></details>
+  <details><summary>¿Puedo darme de baja cuando quiera?</summary><p>Sí, sin permanencia mínima. Usás el botón de baja del pie de la página y listo: no se te vuelve a cobrar.</p></details>
+  <details><summary>Mi rubro no está, ¿me sirve igual?</summary><p>Escribinos a <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a> contándonos qué vendés y te decimos cuál te conviene, o si podemos armar una para tu rubro.</p></details>
+</div></section>
+
+<section class="cierre"><div class="w">
+  <h2>Empezá a ordenar tu negocio hoy</h2>
+  <p class="lead">Elegí tu rubro y en un minuto tenés tu app lista para probar gratis.</p>
+  <div class="acciones">
+    <a class="btn pri" href="kioscos.html">🏪 Kioscos</a>
+    <a class="btn pri" href="camisetas.html">👕 Indumentaria</a>
+    <a class="btn pri" href="telefonos.html">📱 Tecnología</a>
+  </div>
+</div></section>
+
+<footer><div class="w">
+  <p>Tu App de Negocio · Desarrollado por Nicolás Ríos · <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a></p>
+  <div class="legales"><a href="terminos.html">Términos y condiciones</a><a href="privacidad.html">Política de privacidad</a><a href="arrepentimiento.html?tipo=arrepentimiento" class="boton-legal">BOTÓN DE ARREPENTIMIENTO</a><a href="arrepentimiento.html?tipo=baja" class="boton-legal">BOTÓN DE BAJA DE SERVICIO</a></div>
+</div></footer>
+
+<script src="config.js"></script>
+<script>
+// Medición (solo si están cargados los IDs en config.js)
+if (typeof GA4_ID === 'string' && /^G-[A-Z0-9]+$/.test(GA4_ID)) {
+  const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA4_ID; document.head.appendChild(s);
+  window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag('js', new Date()); gtag('config', GA4_ID);
+}
+if (typeof META_PIXEL_ID === 'string' && /^\d{6,20}$/.test(META_PIXEL_ID)) {
+  !function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
+    if (!f._fbq) f._fbq = n; n.push = n; n.loaded = !0; n.version = '2.0'; n.queue = []; t = b.createElement(e); t.async = !0; t.src = v;
+    s = b.getElementsByTagName(e)[0]; s.parentNode.insertBefore(t, s); }(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+  fbq('init', META_PIXEL_ID); fbq('track', 'PageView');
+}
+// Los enlaces a las landings llevan la campaña con la que llegó la persona (utm_*)
+if (location.search.indexOf('utm_') >= 0) {
+  document.querySelectorAll('a[href$=".html"]').forEach(a => { if (/^(kioscos|camisetas|telefonos)\.html$/.test(a.getAttribute('href'))) a.href += location.search; });
+}
+</script>
+</body>
+</html>
