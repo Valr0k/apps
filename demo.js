@@ -2,7 +2,7 @@
 // Todo vive en memoria: al recargar la página vuelve a empezar.
 (function () {
   const APPS = { kioscos: 'Gestión de Kioscos', camisetas: 'Gestión de Indumentaria Deportiva', telefonos: 'Stock y Catálogo de Tecnología' };
-  const precios = { kioscos: 15000, camisetas: 18000, telefonos: 22000 };
+  const precios = { kioscos: 25, camisetas: 20, telefonos: 30 };
   const cfg = { remitente: 'Nicolás Ríos', responderA: '' };
   const iso = d => d.toISOString().slice(0, 10);
   const hoyD = new Date(); hoyD.setHours(12, 0, 0, 0);
@@ -42,7 +42,7 @@
   });
 
   function resumen() {
-    const r = { porApp: {}, porOrigen: {}, porDia: {}, total: clientes.length, porVencer: [], precios: Object.assign({}, precios), ingresosPorMes: {} };
+    const r = { porApp: {}, porOrigen: {}, porDia: {}, total: clientes.length, porVencer: [], precios: Object.assign({}, precios), ingresosPorMes: {}, moneda: 'USD' };
     Object.keys(APPS).forEach(k => { r.porApp[k] = { PRUEBA: 0, ACTIVO: 0, SUSPENDIDO: 0, BAJA: 0, registros: 0, ingresosMes: 0, ingresosMesAnterior: 0, ingresosTotal: 0, mrr: 0 }; });
     const mes = hoy.slice(0, 7), mesAnt = meses(mes + '-01', -1).slice(0, 7);
     for (let m = -5; m <= 0; m++) r.ingresosPorMes[meses(mes + '-01', m).slice(0, 7)] = {};
@@ -66,7 +66,7 @@
   const buscar = id => { const c = clientes.find(x => x.id === id); if (!c) throw new Error('No existe ese cliente'); return c; };
   const ev = (id, tipo, detalle) => eventos.push({ fecha: hoy + ' ' + new Date().toTimeString().slice(0, 5), cliente_id: id, tipo, detalle });
   const config = () => ({ apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k], diasPrueba: 14, conectada: k !== 'camisetas', precio: precios[k] })),
-    cuotaMails: 97, remitente: cfg.remitente, responderA: cfg.responderA, envia: 'tu-cuenta@gmail.com', mediosPago: ['Mercado Pago', 'Transferencia', 'Efectivo', 'Otro'] });
+    cuotaMails: 97, remitente: cfg.remitente, responderA: cfg.responderA, envia: 'tu-cuenta@gmail.com', mediosPago: ['Mercado Pago', 'Transferencia', 'Efectivo', 'Otro'], moneda: 'USD' });
 
   window.DEMO_API = async function (accion, d) {
     const ok = datos => ({ ok: true, datos });
@@ -87,11 +87,11 @@
       case 'extender': { const c = buscar(d.id); c.vence = dias(c.vence > hoy ? c.vence : hoy, d.dias); if (c.estado === 'SUSPENDIDO') c.estado = c.plan === 'Prueba gratis' ? 'PRUEBA' : 'ACTIVO';
         ev(c.id, 'vence', '+' + d.dias + ' días → ' + c.vence); return ok(Object.assign({}, c)); }
       case 'editar': { const c = buscar(d.id); Object.assign(c, d.campos); ev(c.id, 'edición', Object.keys(d.campos).join(', ')); return ok(Object.assign({}, c)); }
-      case 'registrarPago': { const c = buscar(d.id), m = Number(d.datos.meses), monto = Math.round(Number(d.datos.monto));
+      case 'registrarPago': { const c = buscar(d.id), m = Number(d.datos.meses), monto = Math.round(Number(d.datos.monto) * 100) / 100;
         if (!(monto > 0)) throw new Error('Monto inválido');
         c.vence = meses(c.vence > hoy ? c.vence : hoy, m); c.estado = 'ACTIVO'; if (c.plan === 'Prueba gratis') c.plan = 'Mensual';
         const p = { id: 'P' + pagos.length, fecha: hoy, cliente_id: c.id, app: c.app, negocio: c.negocio, monto: String(monto), meses: String(m), medio: d.datos.medio, nota: d.datos.nota || '' };
-        pagos.push(p); ev(c.id, 'pago', '$' + monto + ' · ' + m + (m === 1 ? ' mes' : ' meses') + ' · ' + p.medio + ' → vence ' + c.vence);
+        pagos.push(p); ev(c.id, 'pago', 'US$' + monto + ' · ' + m + (m === 1 ? ' mes' : ' meses') + ' · ' + p.medio + ' → vence ' + c.vence);
         return ok({ cliente: Object.assign({}, c), pago: p }); }
       case 'reintentarAlta': return ok(Object.assign({}, buscar(d.id)));
       case 'cambiarClave': throw new Error('En la demostración no se cambia la clave');

@@ -194,11 +194,15 @@ function configPublica() {
   return {
     apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre, diasPrueba: APPS[k].diasPrueba, conectada: !!p.getProperty('URL_APP_' + k), precio: precios[k] })),
     cuotaMails: MailApp.getRemainingDailyQuota(), remitente: p.getProperty('REMITENTE') || '',
-    responderA: p.getProperty('RESPONDER_A') || '', envia: envia, mediosPago: MEDIOS_PAGO
+    responderA: p.getProperty('RESPONDER_A') || '', envia: envia, mediosPago: MEDIOS_PAGO, moneda: leerMoneda()
   };
 }
 
 /** Precio mensual de cada app (en pesos). Se usa para el ingreso mensual estimado y para sugerir el monto al cobrar. */
+/** Moneda en la que cobrás (precios, pagos e ingresos). */
+function leerMoneda() { return PropertiesService.getScriptProperties().getProperty('MONEDA') === 'ARS' ? 'ARS' : 'USD'; }
+function redondear2(v) { return Math.round(Number(v) * 100) / 100; }
+
 function leerPrecios() {
   let guardados = {};
   try { guardados = JSON.parse(PropertiesService.getScriptProperties().getProperty('PRECIOS') || '{}'); } catch (e) {}
@@ -212,9 +216,13 @@ function guardarConfig(d) {
     Object.keys(APPS).forEach(k => {
       const v = Number(d.precios[k]);
       if (!(v >= 0 && v <= 10000000)) throw new Error('Precio inválido para ' + APPS[k].nombre);
-      precios[k] = Math.round(v);
+      precios[k] = redondear2(v);
     });
     p.setProperty('PRECIOS', JSON.stringify(precios));
+  }
+  if (d.moneda !== undefined) {
+    if (['USD', 'ARS'].indexOf(d.moneda) < 0) throw new Error('Moneda inválida');
+    p.setProperty('MONEDA', d.moneda);
   }
   if (d.remitente !== undefined) {
     const n = texto(d.remitente, 60).replace(/^'/, '');
@@ -232,7 +240,7 @@ function guardarConfig(d) {
 
 /** Cobro: guarda el pago, corre el vencimiento los meses pagados y deja al cliente ACTIVO. */
 function registrarPago(id, d) {
-  const monto = Math.round(Number(d.monto));
+  const monto = redondear2(d.monto);
   const meses = Number(d.meses);
   if (!(monto > 0 && monto <= 100000000)) throw new Error('Monto inválido');
   if ([1, 2, 3, 6, 12].indexOf(meses) < 0) throw new Error('Meses inválidos');
@@ -249,7 +257,7 @@ function registrarPago(id, d) {
     const pago = { id: 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fecha: hoy(), cliente_id: c.id, app: c.app,
       negocio: c.negocio, monto: String(monto), meses: String(meses), medio: medio, nota: texto(d.nota, 200) };
     hoja('Pagos').appendRow(fila({ cab: HOJAS.Pagos }, pago));
-    evento(c.id, 'pago', '$' + monto + ' · ' + meses + (meses === 1 ? ' mes' : ' meses') + ' · ' + medio + ' → vence ' + c.vence);
+    evento(c.id, 'pago', (leerMoneda() === 'USD' ? 'US$' : '$') + monto + ' · ' + meses + (meses === 1 ? ' mes' : ' meses') + ' · ' + medio + ' → vence ' + c.vence);
     return { cliente: c, pago: pago, reactivar: antes !== 'ACTIVO' };
   });
   limpiarCacheResumen();
@@ -270,7 +278,7 @@ function resumen() {
   const cache = CacheService.getScriptCache(), guardado = cache.get('resumen');
   if (guardado) return JSON.parse(guardado);
   const filas = tabla('Clientes').filas, h = hoy(), precios = leerPrecios();
-  const r = { porApp: {}, porOrigen: {}, porDia: {}, total: filas.length, porVencer: [], precios: precios, ingresosPorMes: {} };
+  const r = { porApp: {}, porOrigen: {}, porDia: {}, total: filas.length, porVencer: [], precios: precios, ingresosPorMes: {}, moneda: leerMoneda() };
   Object.keys(APPS).forEach(k => { r.porApp[k] = { PRUEBA: 0, ACTIVO: 0, SUSPENDIDO: 0, BAJA: 0, registros: 0, ingresosMes: 0, ingresosMesAnterior: 0, ingresosTotal: 0, mrr: 0 }; });
   const mes = h.slice(0, 7), mesAnt = sumarMeses(mes + '-01', -1).slice(0, 7);
   for (let m = -5; m <= 0; m++) r.ingresosPorMes[sumarMeses(mes + '-01', m).slice(0, 7)] = {};

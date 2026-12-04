@@ -104,7 +104,9 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NOMBRES = { kioscos: 'Kioscos', camisetas: 'Camisetas', telefonos: 'Teléfonos' };
 const COLORES = { kioscos: 'var(--azul)', camisetas: 'var(--verde)', telefonos: 'var(--rojo)' };
-const pesos = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
+let MONEDA = 'USD';
+const pesos = n => { const v = Math.round((Number(n) || 0) * 100) / 100;
+  return (MONEDA === 'USD' ? 'US$ ' : '$ ') + v.toLocaleString('es-AR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 let demo = false;
 let token = '', clientes = [], vista = 'resumen', PRECIOS = {}, MEDIOS = ['Mercado Pago', 'Transferencia', 'Efectivo', 'Otro'];
@@ -160,6 +162,7 @@ async function cargarResumen() {
   const el = $('v-resumen'); el.innerHTML = '<p class="vacio">Cargando…</p>';
   try {
     const r = (await api('resumen')).datos;
+    if (r.moneda) MONEDA = r.moneda;
     const tot = { PRUEBA: 0, ACTIVO: 0, SUSPENDIDO: 0 };
     Object.values(r.porApp).forEach(a => Object.keys(tot).forEach(k => { tot[k] += a[k]; }));
     const dias = [], hoy = new Date();
@@ -211,7 +214,7 @@ async function cargarClientes() {
   $('tClientes').innerHTML = '<tr><td colspan="6" class="vacio">Cargando…</td></tr>';
   try {
     const [cl, cf] = await Promise.all([api('clientes'), api('config')]);
-    clientes = cl.datos; cf.datos.apps.forEach(a => { PRECIOS[a.id] = a.precio; }); MEDIOS = cf.datos.mediosPago || MEDIOS;
+    clientes = cl.datos; if (cf.datos.moneda) MONEDA = cf.datos.moneda; cf.datos.apps.forEach(a => { PRECIOS[a.id] = a.precio; }); MEDIOS = cf.datos.mediosPago || MEDIOS;
     pintarClientes();
   }
   catch (err) { $('tClientes').innerHTML = `<tr><td colspan="6" class="vacio">${esc(err.message)}</td></tr>`; }
@@ -252,7 +255,7 @@ async function abrirCliente(id) {
       ${c.acceso === 'PENDIENTE' ? '<button class="btn sec" data-alta>Reintentar alta en la app</button>' : ''}</div>
     <h3>Registrar pago</h3>
     <form id="fPago" class="form2">
-      <label>Monto<input name="monto" type="number" min="1" step="1" inputmode="numeric" required value="${PRECIOS[c.app] || ''}"></label>
+      <label>Monto (${MONEDA === 'USD' ? 'US$' : '$'})<input name="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required value="${PRECIOS[c.app] || ''}"></label>
       <label>Meses<select name="meses"><option>1</option><option>2</option><option>3</option><option>6</option><option>12</option></select></label>
       <label>Medio<select name="medio">${MEDIOS.map(m => `<option>${esc(m)}</option>`).join('')}</select></label>
       <label style="grid-column:1/-1">Nota<input name="nota" maxlength="200" placeholder="N° de operación, comentario…"></label>
@@ -342,10 +345,12 @@ async function cargarConfig() {
   const el = $('v-config'); el.innerHTML = '<p class="vacio">Cargando…</p>';
   try {
     const c = (await api('config')).datos;
+    if (c.moneda) MONEDA = c.moneda;
     el.innerHTML = `<h2>Configuración</h2>
       <div class="card"><h3>Apps</h3>${c.apps.map(a => `<div class="ev"><b>${esc(a.nombre)}</b> · prueba de ${a.diasPrueba} días · ${a.conectada ? '<span class="chip ACTIVO">Alta automática conectada</span>' : '<span class="chip PRUEBA">Sin conectar: altas manuales</span>'}</div>`).join('')}</div>
       <div class="card"><h3>Precios mensuales</h3><form id="fPrecios" class="form2">
-        ${c.apps.map(a => `<label>${esc(NOMBRES[a.id] || a.nombre)}<input name="${esc(a.id)}" type="number" min="0" step="1" inputmode="numeric" value="${Number(a.precio) || ''}" placeholder="$ por mes"></label>`).join('')}
+        ${c.apps.map(a => `<label>${esc(NOMBRES[a.id] || a.nombre)}<input name="${esc(a.id)}" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(a.precio) || ''}" placeholder="por mes"></label>`).join('')}
+        <label>Moneda<select name="moneda"><option value="USD"${c.moneda !== 'ARS' ? ' selected' : ''}>Dólares (US$)</option><option value="ARS"${c.moneda === 'ARS' ? ' selected' : ''}>Pesos ($)</option></select></label>
         <button class="btn">Guardar precios</button></form>
         <p class="mut" style="font-size:13px;margin-bottom:0">Se usan para el ingreso mensual estimado y para completar el monto al registrar un pago.</p></div>
       <div class="card"><h3>Mails a clientes</h3>
@@ -367,7 +372,8 @@ async function cargarConfig() {
     });
     $('fPrecios').addEventListener('submit', async e => {
       e.preventDefault(); const precios = {}; c.apps.forEach(a => { precios[a.id] = Number(e.target.elements[a.id].value) || 0; });
-      try { await api('guardarConfig', { datos: { precios } }); toast('Precios guardados'); c.apps.forEach(a => { PRECIOS[a.id] = precios[a.id]; }); } catch (err) { toast(err.message); }
+      const moneda = e.target.elements.moneda.value;
+      try { await api('guardarConfig', { datos: { precios, moneda } }); MONEDA = moneda; toast('Precios guardados'); c.apps.forEach(a => { PRECIOS[a.id] = precios[a.id]; }); } catch (err) { toast(err.message); }
     });
     $('fMail').addEventListener('submit', async e => {
       e.preventDefault(); const f = e.target.elements;
