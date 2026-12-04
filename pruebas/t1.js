@@ -174,3 +174,22 @@ console.log(`\n${ok} ok, ${mal} mal`);
   console.log(ok1 ? '✔ sucursal: alta agrupada con la principal' : '✘ sucursal alta ' + JSON.stringify([r1, filas]));
   console.log(!r2.ok && !r3.ok ? '✔ sucursal: firma falsa o vencida rechazada' : '✘ sucursal seguridad');
 }
+// ── Un solo pago para todas las sucursales ──
+{ const S4 = require('./sim').crear('../apps-script/Panel.gs'); S4.ctx.instalar();
+  S4.post({ accion: 'registrar', app: 'kioscos', negocio: 'Kiosco Ana', nombre: 'Ana', email: 'ana@k.com', telefono: '1', t: 8000 });
+  const madre = S4.ctx.tabla('Clientes').filas[0];
+  const firmar = c => require('crypto').createHmac('sha256', S4.props.SECRETO_PUENTE).update(c).digest('hex');
+  const cuerpo = JSON.stringify({ ts: Date.now(), origen: madre.slug, codigo: madre.slug + '-once', negocio: 'Kiosco Ana – Once', link: 'https://x/?k=1' });
+  S4.post({ accion: 'sucursal', cuerpo, firma: firmar(cuerpo) });
+  let suc = S4.ctx.tabla('Clientes').filas[1];
+  const t = (n, v, x) => console.log((v ? '✔ ' : '✘ ') + n + (v ? '' : ' ' + JSON.stringify(x)));
+  t('la sucursal copia estado y vencimiento y no recibe mails', suc.estado === madre.estado && suc.vence === madre.vence && suc.sin_mails === 'SI', suc);
+  const T = S4.post({ accion: 'ingresar', clave: 'cambiar-esta-clave' }).token;
+  S4.post({ accion: 'registrarPago', token: T, id: suc.id, datos: { monto: 250, meses: 12, medio: 'Transferencia' } });
+  const filas = S4.ctx.tabla('Clientes').filas;
+  t('pagar en la sucursal se aplica a la principal y arrastra a la sucursal', filas[0].estado === 'ACTIVO' && filas[0].plan === 'Anual' && filas[1].estado === 'ACTIVO' && filas[1].vence === filas[0].vence && S4.ctx.tabla('Pagos').filas.every(p => p.cliente_id === filas[0].id), filas);
+  const rs = S4.post({ accion: 'resumen', token: T }).datos;
+  t('el resumen no cuenta la sucursal como otro cliente', rs.porApp.kioscos.ACTIVO === 1 && rs.sucursales === 1, rs.porApp.kioscos);
+  S4.post({ accion: 'cambiarEstado', token: T, id: filas[0].id, estado: 'SUSPENDIDO' });
+  t('suspender la principal suspende la sucursal', S4.ctx.tabla('Clientes').filas[1].estado === 'SUSPENDIDO');
+}

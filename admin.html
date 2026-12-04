@@ -230,13 +230,22 @@ async function cargarClientes() {
   }
   catch (err) { $('tClientes').innerHTML = `<tr><td colspan="6" class="vacio">${esc(err.message)}</td></tr>`; }
 }
+// Sucursales de un mismo dueño: van debajo de su principal y se pagan con ella
+const esSucursal = c => !!(c.grupo && c.grupo !== c.id);
+const cabezaDe = c => clientes.find(x => x.id === c.grupo) || c;
+const clavePorGrupo = c => { const k = cabezaDe(c); return (k.alta + k.id) + (esSucursal(c) ? '0' + c.alta : '1'); };
+function etiquetaGrupo(c) {
+  if (esSucursal(c)) return ` <span class="chip" style="background:#ede9fe;color:#5b21b6">🏬 sucursal de ${esc(cabezaDe(c).negocio)}</span>`;
+  const n = c.grupo ? clientes.filter(x => x.grupo === c.id && x.id !== c.id).length : 0;
+  return n ? ` <span class="chip" style="background:#ede9fe;color:#5b21b6">🏢 principal · ${n} sucursal${n === 1 ? '' : 'es'}</span>` : '';
+}
 function pintarClientes() {
   const q = $('q').value.trim().toLowerCase(), a = $('fApp').value, e = $('fEstado').value;
   const lista = clientes.filter(c => (!a || c.app === a) && (!e || c.estado === e) &&
     (!q || (c.negocio + ' ' + c.nombre + ' ' + c.email + ' ' + c.telefono).toLowerCase().includes(q)))
-    .sort((x, y) => (y.alta + y.id).localeCompare(x.alta + x.id));
+    .sort((x, y) => clavePorGrupo(y).localeCompare(clavePorGrupo(x)));
   $('tClientes').innerHTML = lista.length ? lista.map(c => `<tr data-id="${esc(c.id)}">
-      <td><b>${esc(c.negocio)}</b><br><span class="mut">${esc(c.nombre)}</span></td><td>${esc(NOMBRES[c.app] || c.app)}</td>
+      <td>${esSucursal(c) ? '<span class="mut">↳ </span>' : ''}<b>${esc(c.negocio)}</b>${etiquetaGrupo(c)}<br><span class="mut">${esc(c.nombre)}</span></td><td>${esc(NOMBRES[c.app] || c.app)}</td>
       <td><span class="chip ${esc(c.estado)}">${esc(c.estado)}</span></td><td class="r">${esc(fecha(c.vence))}</td>
       <td class="ocultar-m">${esc(c.origen)}</td><td class="ocultar-m">${c.acceso === 'PENDIENTE' ? '<span class="chip PRUEBA">Pendiente</span>' : 'Creado'}</td></tr>`).join('')
     : '<tr><td colspan="6" class="vacio">No hay clientes con ese filtro.</td></tr>';
@@ -265,6 +274,7 @@ async function abrirCliente(id) {
       ${c.estado !== 'BAJA' ? '<button class="btn sec" data-estado="BAJA">Dar de baja</button>' : ''}
       ${c.acceso === 'PENDIENTE' ? '<button class="btn sec" data-alta>Reintentar alta en la app</button>' : ''}</div>
     <h3>Registrar pago</h3>
+    ${esSucursal(c) ? `<p class="mut" style="font-size:13px;margin:-4px 0 8px">Esta es una sucursal de <b>${esc(cabezaDe(c).negocio)}</b>: se paga con su principal. El pago que registres acá se aplica a la principal y renueva todas las sucursales.</p>` : ''}
     <form id="fPago" class="form2">
       <label>Monto (${MONEDA === 'USD' ? 'US$' : '$'})<input name="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required value="${PRECIOS[c.app] || ''}"></label>
       <label>Plan<select name="meses"><option value="1">Mensual (1 mes)</option><option value="3">Trimestral (3 meses)</option><option value="12">Anual (12 meses)</option><option value="2">2 meses</option><option value="6">6 meses</option></select></label>

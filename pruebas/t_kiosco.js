@@ -30,6 +30,7 @@ c('crear sucursal', r.ok && r.datos.codigo === 'kiosco-ana-sucursal-once' && r.d
 const SUC = r.datos.codigo;
 c('se avisó al panel con firma', S.fetches.length === 1 && JSON.parse(S.fetches[0].o.payload).accion === 'sucursal' && /^[0-9a-f]{64}$/.test(JSON.parse(S.fetches[0].o.payload).firma));
 const clientes = S.ctx.__exp.leerClientes();
+c('la sucursal hereda estado y vencimiento', clientes[0].estado === clientes[1].estado && clientes[0].vence === clientes[1].vence, clientes);
 c('las dos quedan en el mismo grupo', clientes.every(x => x.grupo === K), clientes.map(x => [x.codigo, x.grupo]));
 c('la sucursal entra con la misma clave', S.pedir({ accion: 'ingresar', kiosco: SUC, clave: 'clave-ana' }).ok);
 // Pasar de una a otra sin clave

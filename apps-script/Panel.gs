@@ -175,7 +175,31 @@ function registrar(p) {
 }
 
 /* ═════════════ SUCURSALES (un dueño con varios kioscos) ═════════════
- * La app de kioscos avisa, firmado con SECRETO_PUENTE, cuando el dueño crea una sucursal.
+ * Se paga UN solo plan por todas: la principal (grupo = su propio id) manda, y las sucursales copian
+ * su estado, su plan y su vencimiento. Las sucursales no reciben mails ni se cobran aparte.
+ */
+function esSucursal(f) { return !!(f && f.grupo && f.grupo !== f.id); }
+
+/** Copia estado, plan y vencimiento de la principal a sus sucursales y se lo avisa a la app. */
+function sincronizarGrupo(cabeza) {
+  if (!cabeza || !cabeza.grupo || esSucursal(cabeza)) return [];
+  const cambiadas = bloqueado(() => {
+    const t = tabla('Clientes'), lista = [];
+    t.filas.forEach((f, i) => {
+      if (f.grupo !== cabeza.id || f.id === cabeza.id || f.estado === 'BAJA') return;
+      const estado = cabeza.estado === 'BAJA' ? 'SUSPENDIDO' : cabeza.estado;
+      if (f.estado === estado && f.vence === cabeza.vence && f.plan === cabeza.plan) return;
+      f.estado = estado; f.vence = cabeza.vence; f.plan = cabeza.plan;
+      guardarFila(t, i); evento(f.id, 'grupo', 'Sigue a ' + cabeza.negocio + ': ' + estado + ' hasta ' + f.vence);
+      lista.push(Object.assign({}, f));
+    });
+    return lista;
+  });
+  cambiadas.forEach(f => { try { llamarApp(f, f.estado === 'ACTIVO' || f.estado === 'PRUEBA' ? 'activar' : 'suspender'); } catch (e) {} });
+  return cambiadas;
+}
+
+/* La app de kioscos avisa, firmado con SECRETO_PUENTE, cuando el dueño crea una sucursal.
  * Queda como un cliente más (con su prueba, sus mails y su plan) y con "grupo" = id del cliente principal.
  */
 function altaSucursal(p) {
@@ -197,10 +221,11 @@ function altaSucursal(p) {
     if (madre && !madre.grupo) { madre.grupo = madre.id; guardarFila(t, i); }
     const c = {
       id: Utilities.getUuid().slice(0, 8), app: 'kioscos', negocio: texto(d.negocio, 60), nombre: madre ? madre.nombre : '', email: madre ? madre.email : '',
-      telefono: madre ? madre.telefono : '', ciudad: madre ? madre.ciudad : '', estado: 'PRUEBA', plan: 'Prueba gratis',
-      alta: hoy(), vence: sumarDias(hoy(), APPS.kioscos.diasPrueba), origen: 'sucursal', campania: '', medio: '',
+      telefono: madre ? madre.telefono : '', ciudad: madre ? madre.ciudad : '',
+      estado: madre && madre.estado !== 'BAJA' ? madre.estado : 'PRUEBA', plan: madre ? madre.plan : 'Prueba gratis',
+      alta: hoy(), vence: madre ? madre.vence : sumarDias(hoy(), APPS.kioscos.diasPrueba), origen: 'sucursal', campania: '', medio: '',
       slug: codigo, acceso: acceso, notas: madre ? 'Sucursal de ' + madre.negocio : 'Sucursal (kiosco principal no está en el panel: ' + origen + ')',
-      paso_mail: 0, ultimo_mail: '', sin_mails: '', token_baja: Utilities.getUuid().replace(/-/g, ''), actualizado: ahora(),
+      paso_mail: 0, ultimo_mail: '', sin_mails: madre ? 'SI' : '', token_baja: Utilities.getUuid().replace(/-/g, ''), actualizado: ahora(),
       grupo: madre ? madre.grupo : ''
     };
     agregarFila(t, c);
@@ -424,6 +449,8 @@ function guardarConfig(d) {
 
 /** Cobro: guarda el pago, corre el vencimiento los meses pagados y deja al cliente ACTIVO. */
 function registrarPago(id, d) {
+  const fc = buscar(id);
+  if (esSucursal(fc)) id = fc.grupo;   // las sucursales se pagan con la principal
   const monto = redondear2(d.monto);
   const meses = Number(d.meses);
   if (!(monto > 0 && monto <= 100000000)) throw new Error('Monto inválido');
@@ -448,6 +475,7 @@ function registrarPago(id, d) {
   });
   limpiarCacheResumen();
   try { llamarApp(r.cliente, 'activar'); } catch (e) { /* queda en Eventos; el pago ya está guardado */ }
+  sincronizarGrupo(r.cliente);
   return { cliente: r.cliente, pago: r.pago };
 }
 
@@ -529,7 +557,7 @@ function asignarDestino(pg) {
   const planes = leerPlanes();
   let app = '', periodo = '';
   if (pg.planId) Object.keys(planes).forEach(k => Object.keys(PERIODOS).forEach(per => { if (planes[k][per].planId && planes[k][per].planId === pg.planId) { app = k; periodo = per; } }));
-  const clientes = tabla('Clientes').filas.filter(c => pg.email && c.email === pg.email && c.estado !== 'BAJA');
+  const clientes = tabla('Clientes').filas.filter(c => pg.email && c.email === pg.email && c.estado !== 'BAJA' && !esSucursal(c));
   const candidatos = app ? clientes.filter(c => c.app === app) : clientes;
   if (!periodo) {
     // Por monto: el plan (de alguna de las apps del cliente) cuyo precio coincide
@@ -586,7 +614,9 @@ function resumen() {
     if (r.ingresosPorMes[m]) r.ingresosPorMes[m][pg.app] = (r.ingresosPorMes[m][pg.app] || 0) + monto;
   });
   const hace30 = sumarDias(h, -29);
+  r.sucursales = filas.filter(esSucursal).length;
   filas.forEach(f => {
+    if (esSucursal(f)) return;
     if (r.porApp[f.app] && r.porApp[f.app][f.estado] !== undefined) { r.porApp[f.app][f.estado]++; r.porApp[f.app].registros++; }
     const o = f.origen || 'directo';
     r.porOrigen[o] = r.porOrigen[o] || { registros: 0, activos: 0 };
@@ -598,7 +628,7 @@ function resumen() {
   r.porVencer.sort((a, b) => a.vence < b.vence ? -1 : 1);
   const planes = leerPlanes();
   filas.forEach(f => {
-    if (f.estado !== 'ACTIVO' || !r.porApp[f.app]) return;
+    if (f.estado !== 'ACTIVO' || !r.porApp[f.app] || esSucursal(f)) return;
     const per = periodoDePlan(f.plan), pl = planes[f.app][per];
     const mensual = pl.precio ? pl.precio / PERIODOS[per].meses : planes[f.app].mensual.precio;
     r.porApp[f.app].mrr = redondear2(r.porApp[f.app].mrr + mensual);
@@ -623,6 +653,7 @@ function cambiarEstado(id, estado) {
   });
   limpiarCacheResumen();
   llamarApp(c, estado === 'ACTIVO' || estado === 'PRUEBA' ? 'activar' : 'suspender');
+  sincronizarGrupo(c);
   return c;
 }
 
@@ -637,6 +668,7 @@ function extender(id, dias) {
   });
   limpiarCacheResumen();
   llamarApp(c, 'activar');
+  sincronizarGrupo(c);
   return c;
 }
 
@@ -704,6 +736,7 @@ function procesarSeguimientos() {
   bloqueado(() => {
     const t = tabla('Clientes');
     t.filas.forEach((f, i) => {
+      if (esSucursal(f)) return;   // siguen a su principal
       if (f.estado === 'PRUEBA' && f.vence < h) { f.estado = 'SUSPENDIDO'; guardarFila(t, i); evento(f.id, 'estado', 'Terminó la prueba → SUSPENDIDO'); aSuspender.push(f); }
       if (f.estado === 'ACTIVO' && f.vence < sumarDias(h, -3)) { f.estado = 'SUSPENDIDO'; guardarFila(t, i); evento(f.id, 'estado', 'Venció la suscripción (3 días de gracia) → SUSPENDIDO'); aSuspender.push(f); }
       if (f.sin_mails === 'SI' || f.plan !== 'Prueba gratis') return;
@@ -714,7 +747,7 @@ function procesarSeguimientos() {
     });
   });
   limpiarCacheResumen();
-  aSuspender.forEach(f => { try { llamarApp(f, 'suspender'); } catch (e) {} });
+  aSuspender.forEach(f => { try { llamarApp(f, 'suspender'); } catch (e) {} sincronizarGrupo(f); });
   aMandar.forEach(([f, paso]) => { if (MailApp.getRemainingDailyQuota() > 5) try { enviarMail(f, paso); } catch (e) { evento(f.id, 'mail', 'Error: ' + e.message); } });
 }
 
