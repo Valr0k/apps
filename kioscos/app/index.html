@@ -183,6 +183,35 @@ window.addEventListener("load", function() {
   }
   .grilla-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
   .grilla-2 > .tarjeta { margin-bottom: 0; }
+  /* ── Resumen explicado ── */
+  .rs-ayuda { font-size: 13.5px; color: var(--suave); margin: -4px 0 12px; line-height: 1.45; }
+  .rs-avisos { display: grid; gap: 10px; margin-bottom: 16px; }
+  .rs-aviso { display: flex; align-items: center; gap: 12px; border-radius: var(--radio); padding: 12px 14px; font-size: 14.5px; background: var(--ambar-claro); color: #5c3b00; border: 1px solid #f3d38a; }
+  .rs-aviso.rojo { background: var(--rojo-claro); color: #8a1c1c; border-color: #f4b4b4; }
+  .rs-aviso b { font-size: 15px; } .rs-aviso .boton { margin-left: auto; white-space: nowrap; }
+  .rs-grande { display: grid; grid-template-columns: minmax(220px, 1fr) 2fr; gap: 20px; align-items: center; }
+  .rs-total .etq { font-size: 13px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; font-weight: 700; }
+  .rs-total .num-grande { font-size: clamp(28px, 4vw, 38px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; margin: 4px 0; }
+  .rs-barra { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: #eef1f6; margin-bottom: 12px; }
+  .rs-barra i { display: block; height: 100%; }
+  .rs-partes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .rs-parte { border-radius: 10px; background: #f7f9fc; padding: 10px 12px; }
+  .rs-parte .p-etq { font-size: 13px; color: var(--suave); display: flex; align-items: center; gap: 6px; }
+  .rs-parte .p-etq::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
+  .rs-parte .p-val { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+  .rs-parte .p-pct { font-size: 12px; color: var(--suave); }
+  .rs-cuenta { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .rs-cuenta td { padding: 9px 4px; border-bottom: 1px solid var(--borde); font-size: 15px; vertical-align: top; }
+  .rs-cuenta td.m { text-align: right; font-weight: 700; white-space: nowrap; }
+  .rs-cuenta small { display: block; color: var(--suave); font-size: 12.5px; }
+  .rs-cuenta tr.res td { border-bottom: 0; border-top: 2px solid var(--texto); font-size: 17px; font-weight: 800; }
+  .rs-cuenta .menos { color: var(--rojo); }
+  .rs-dos { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 16px; }
+  .rs-dos > .tarjeta { margin-bottom: 0; }
+  .rs-estado { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
+  .rs-estado.bien { color: var(--verde); } .rs-estado.mal { color: var(--rojo); }
+  .rs-frase { font-size: 15px; margin: 0 0 6px; }
+  @media (max-width: 640px) { .rs-grande { grid-template-columns: 1fr; } .rs-aviso { flex-wrap: wrap; } .rs-aviso .boton { margin-left: 0; } }
   .indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
   .indicador { background: var(--tarjeta); border: 1px solid var(--borde); border-top: 3px solid var(--primario); border-radius: var(--radio); padding: 14px; }
   .indicador .etiqueta { font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .03em; }
@@ -426,24 +455,28 @@ window.addEventListener("load", function() {
 
   
   <section class="vista" id="vista-resumen">
-    <div class="indicadores" id="indicadoresResumen"></div>
+    <div id="indicadoresResumen"></div>
     <div class="tarjeta">
-      <h3>Ventas vs. pagos a proveedores del mes</h3>
+      <h3>¿Lo que vendés alcanza para reponer?</h3>
+      <p class="rs-ayuda">Compara lo que vendiste en el mes con lo que les pagaste a los proveedores de cada rubro. Si la barra de pagos se acerca a la de ventas, te está quedando poco margen.</p>
       <div class="grilla-2" id="comparacionProveedores"></div>
       <p class="nota" id="notaSinCategoria"></p>
     </div>
     <div class="grilla-2">
       <div class="tarjeta">
-        <h3>Deudas a vencer o vencidas</h3>
+        <h3>Pagos a proveedores de esta semana</h3>
+        <p class="rs-ayuda">Facturas que vencen en los próximos 7 días o que ya vencieron. Tocá <b>Pagar</b> cuando las saldes.</p>
         <div id="resumenVencimientos"></div>
       </div>
       <div class="tarjeta">
-        <h3>Lo que más debés, por proveedor</h3>
+        <h3>A quién le debés más</h3>
+        <p class="rs-ayuda">Lo que le debés en total a cada proveedor, sumando todas sus facturas pendientes.</p>
         <div id="resumenSaldos"></div>
       </div>
     </div>
     <div class="tarjeta" style="margin-top:16px">
-      <h3>Gastos del mes por categoría</h3>
+      <h3>¿En qué se fue la plata este mes?</h3>
+      <p class="rs-ayuda">Gastos que no son mercadería: alquiler, luz, sueldos, impuestos y otros.</p>
       <div id="resumenGastos"></div>
     </div>
   </section>
@@ -1819,7 +1852,57 @@ function dibujarResumen() {
     month: "long",
     year: "numeric"
   });
-  document.getElementById("indicadoresResumen").innerHTML = `\n    ${sinRevisar ? `<div class="indicador puchos" style="cursor:pointer" data-ir-caja><div class="etiqueta">Cierres sin revisar</div><div class="valor" style="color:var(--ambar)">${sinRevisar}</div><div class="detalle">Enviados desde la caja · tocá para ver</div></div>` : ""}\n    <div class="indicador"><div class="etiqueta">💵 Efectivo</div><div class="valor">${pesos(t.efectivo)}</div><div class="detalle">Ventas del mes sin puchos</div></div>\n    <div class="indicador"><div class="etiqueta">📱 Mercado Pago</div><div class="valor">${pesos(t.mercadoPago)}</div><div class="detalle">Ventas del mes sin puchos</div></div>\n    <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(t.puchosEfectivo + t.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(t.puchosEfectivo)} · MP ${pesos(t.puchosMercadoPago)}</div></div>\n    <div class="indicador"><div class="etiqueta">Ventas totales del mes</div><div class="valor">${pesos(totalVentasMes)}</div><div class="detalle">${nombreMes}</div></div>\n    <div class="indicador ${diferenciasMes < 0 ? "alerta" : ""}"><div class="etiqueta">Diferencias de caja</div><div class="valor">${diferenciasMes > 0 ? "+" : ""}${pesos(diferenciasMes)}</div><div class="detalle">Sobrantes y faltantes del mes</div></div>\n    <div class="indicador"><div class="etiqueta">Pagado a proveedores</div><div class="valor">${pesos(pagadoMes)}</div><div class="detalle">Contado + pagos de deuda</div></div>\n    <div class="indicador"><div class="etiqueta">Gastos del mes</div><div class="valor">${pesos(gastosMes)}</div></div>\n    <div class="indicador"><div class="etiqueta">Ventas − pagos − gastos</div><div class="valor ${totalVentasMes - pagadoMes - gastosMes < 0 ? "negativo" : ""}">${pesos(totalVentasMes - pagadoMes - gastosMes)}</div><div class="detalle">Flujo aproximado del mes</div></div>\n    <div class="indicador ${vencido > 0 ? "alerta" : ""}"><div class="etiqueta">Deuda con proveedores</div><div class="valor">${pesos(deudaTotal)}</div><div class="detalle">${vencido > 0 ? pesos(vencido) + " vencido" : "Nada vencido"}</div></div>`;
+  const totalPuchos = t.puchosEfectivo + t.puchosMercadoPago;
+  const resultado = totalVentasMes - pagadoMes - gastosMes;
+  const pct = v => totalVentasMes ? Math.round(v / totalVentasMes * 100) + "% de lo vendido" : "";
+  const partes = [
+    { etq: "💵 Efectivo", v: t.efectivo, c: "#2a9d55", det: "sin cigarrillos" },
+    { etq: "📱 Mercado Pago", v: t.mercadoPago, c: "#2a78d6", det: "sin cigarrillos" },
+    { etq: "🚬 Cigarrillos", v: totalPuchos, c: "#e0a100", det: "efectivo " + pesos(t.puchosEfectivo) + " · MP " + pesos(t.puchosMercadoPago) }
+  ];
+  const avisos = [];
+  if (sinRevisar) avisos.push(`<div class="rs-aviso"><span>🧾</span><span><b>${sinRevisar} ${sinRevisar === 1 ? "cierre de caja" : "cierres de caja"} para revisar.</b> Tus empleados cerraron la caja y falta que confirmes que la plata está bien.</span><button class="boton chico" data-ir-caja>Revisar</button></div>`);
+  if (vencido > 0) avisos.push(`<div class="rs-aviso rojo"><span>⏰</span><span><b>Tenés ${pesos(vencido)} vencidos con proveedores.</b> Mirá el detalle en "Pagos a proveedores de esta semana", más abajo.</span></div>`);
+  const frasesCaja = diferenciasMes === 0
+    ? ["Cerró justo", "bien", "En los cierres de este mes la plata contada coincidió con lo vendido."]
+    : diferenciasMes > 0
+      ? ["Sobraron " + pesos(diferenciasMes), "bien", "Al cerrar la caja, en total contaron más plata de la que figura como vendida. Suele pasar por ventas que no se cargaron."]
+      : ["Faltaron " + pesos(-diferenciasMes), "mal", "Al cerrar la caja, en total contaron menos plata de la que figura como vendida. Revisá los cierres con diferencia para ver en qué turno pasó."];
+  document.getElementById("indicadoresResumen").innerHTML = `
+    ${avisos.length ? `<div class="rs-avisos">${avisos.join("")}</div>` : ""}
+    <div class="tarjeta">
+      <h3>¿Cuánto vendiste en ${escapar(nombreMes)}?</h3>
+      <p class="rs-ayuda">Todo lo que cobraste en el mes, separado según cómo te pagaron.</p>
+      <div class="rs-grande">
+        <div class="rs-total"><div class="etq">Ventas del mes</div><div class="num-grande">${pesos(totalVentasMes)}</div></div>
+        <div>
+          <div class="rs-barra" aria-hidden="true">${partes.map(x => `<i style="width:${totalVentasMes ? (x.v / totalVentasMes * 100).toFixed(1) : 0}%;background:${x.c}"></i>`).join("")}</div>
+          <div class="rs-partes">${partes.map(x => `<div class="rs-parte" style="--c:${x.c}"><div class="p-etq">${x.etq}</div><div class="p-val">${pesos(x.v)}</div><div class="p-pct">${pct(x.v) ? pct(x.v) + " · " : ""}${x.det}</div></div>`).join("")}</div>
+        </div>
+      </div>
+    </div>
+    <div class="rs-dos">
+      <div class="tarjeta">
+        <h3>¿Cuánta plata te quedó?</h3>
+        <p class="rs-ayuda">Lo que entró por ventas menos lo que salió para proveedores y gastos. Es una cuenta aproximada: no tiene en cuenta la mercadería que todavía tenés en el kiosco ni lo que les debés a los proveedores.</p>
+        <table class="rs-cuenta"><tbody>
+          <tr><td>Vendiste<small>efectivo, Mercado Pago y cigarrillos</small></td><td class="m">${pesos(totalVentasMes)}</td></tr>
+          <tr><td>Les pagaste a proveedores<small>compras de contado y pagos de deudas</small></td><td class="m menos">− ${pesos(pagadoMes)}</td></tr>
+          <tr><td>Gastos del negocio<small>alquiler, luz, sueldos y otros</small></td><td class="m menos">− ${pesos(gastosMes)}</td></tr>
+          <tr class="res"><td>${resultado >= 0 ? "Te quedó" : "Salió más de lo que entró"}</td><td class="m ${resultado < 0 ? "menos" : ""}">${pesos(resultado)}</td></tr>
+        </tbody></table>
+      </div>
+      <div class="tarjeta">
+        <h3>¿La caja cerró bien?</h3>
+        <p class="rs-ayuda">Suma de lo que sobró o faltó en todos los cierres de caja del mes.</p>
+        <div class="rs-estado ${frasesCaja[1]}">${frasesCaja[0]}</div>
+        <p class="rs-frase">${frasesCaja[2]}</p>
+        <h3 style="margin-top:18px">¿Cuánto les debés a los proveedores?</h3>
+        <p class="rs-ayuda">Todo lo que te dejaron a pagar y todavía no saldaste.</p>
+        <div class="rs-estado ${vencido > 0 ? "mal" : ""}">${pesos(deudaTotal)}</div>
+        <p class="rs-frase">${deudaTotal <= 0 ? "No le debés nada a nadie. 👌" : vencido > 0 ? `De eso, <b>${pesos(vencido)}</b> ya venció.` : "Nada vencido por ahora."}</p>
+      </div>
+    </div>`;
   const limite = sumarDias(hoy, 7);
   const urgentes = pendientes.filter(f => f.vencimiento && f.vencimiento <= limite).sort((a, b) => a.vencimiento.localeCompare(b.vencimiento));
   document.getElementById("resumenVencimientos").innerHTML = urgentes.length ? `<table><tbody>${urgentes.map(f => `<tr><td>${escapar(f.nombre)}</td><td>${estadoVencimiento(f)}</td><td class="num"><b>${pesos(f.saldo)}</b></td>\n        <td class="botones"><button class="boton chico" data-pagar="${escapar(f.nombre)}">Pagar</button></td></tr>`).join("")}</tbody></table>` : '<p class="vacio">No hay deudas vencidas ni que venzan esta semana. 👌</p>';

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Tu App de Negocio">
+  <defs><linearGradient id="tadn-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c3aed"/><stop offset="1" stop-color="#ec4899"/></linearGradient></defs>
+  <rect width="64" height="64" rx="16" fill="url(#tadn-g)"/>
+  <rect x="11" y="14" width="42" height="9" rx="2.5" fill="#facc15"/>
+  <g fill="#facc15"><circle cx="15.2" cy="23" r="4.2"/><circle cx="23.6" cy="23" r="4.2"/><circle cx="32" cy="23" r="4.2"/><circle cx="40.4" cy="23" r="4.2"/><circle cx="48.8" cy="23" r="4.2"/></g>
+  <rect x="15" y="28" width="34" height="23" rx="3" fill="#fff"/>
+  <g fill="#7c3aed"><rect x="20" y="41" width="6" height="6" rx="1.5"/><rect x="29" y="37" width="6" height="10" rx="1.5"/><rect x="38" y="32" width="6" height="15" rx="1.5"/></g>
+</svg>

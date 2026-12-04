@@ -10,9 +10,10 @@
 <meta property="og:title" content="Tu App de Negocio · Tu negocio ordenado, desde el celular">
 <meta property="og:description" content="Ventas, stock y caja para kioscos, tiendas de indumentaria deportiva y vendedores de tecnología. 14 días gratis, sin tarjeta.">
 <meta property="og:image" content="https://tuappdenegocio.com.ar/img/kioscos-1.webp">
-<meta name="theme-color" content="#151b26">
+<meta name="theme-color" content="#3b0764">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
 <style>
-:root{--ink:#151b26;--mut:#5a6577;--line:#e3e7ed;--alt:#f4f6f9;--acento:#f9b21d;--k:#1f3a8a;--v:#0f2a4a;--va:#2fbf71;--t:#0a0a0a;--ta:#c9a24b}
+:root{--marca:#7c3aed;--marca2:#ec4899;--noche:#1e1b4b;--ink:#151b26;--mut:#5a6577;--line:#e3e7ed;--alt:#f4f6f9;--acento:#facc15;--k:#1f3a8a;--v:#0f2a4a;--va:#2fbf71;--t:#0a0a0a;--ta:#c9a24b}
 *{box-sizing:border-box;min-width:0}html{scroll-behavior:smooth}
 body{margin:0;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#fff}
 img{max-width:100%;height:auto;display:block}a{color:inherit}
@@ -20,31 +21,31 @@ img{max-width:100%;height:auto;display:block}a{color:inherit}
 h1,h2,h3{line-height:1.1;letter-spacing:-.02em;margin:0}
 h2{font-size:clamp(28px,4vw,42px);margin-bottom:12px}
 .lead{color:var(--mut);font-size:clamp(17px,1.6vw,19px);max-width:62ch;margin:0 0 32px}
-section{padding:clamp(56px,8vw,96px) 0}.alt{background:var(--alt)}
-.eti{display:inline-block;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);margin-bottom:10px}
+section{padding:clamp(56px,8vw,96px) 0}.alt{background:#f5f3ff}
+.eti{display:inline-block;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--marca);margin-bottom:10px}
 .btn{display:inline-flex;align-items:center;gap:8px;font-weight:700;text-decoration:none;border-radius:12px;padding:14px 22px;transition:transform .15s,box-shadow .15s}
 .btn:hover{transform:translateY(-1px)}.btn:focus-visible{outline:3px solid var(--acento);outline-offset:3px}
-.btn.pri{background:var(--acento);color:#151b26;box-shadow:0 8px 24px rgba(249,178,29,.35)}
+.btn.pri{background:var(--acento);color:#1e1b4b;box-shadow:0 8px 24px rgba(250,204,21,.4)}
 .btn.sec{border:2px solid rgba(255,255,255,.35);color:#fff}
 
 /* Barra superior */
-nav{position:sticky;top:0;z-index:10;background:rgba(21,27,38,.92);backdrop-filter:blur(8px);color:#fff}
+nav{position:sticky;top:0;z-index:10;background:rgba(30,27,75,.94);backdrop-filter:blur(8px);color:#fff}
 nav .w{display:flex;align-items:center;justify-content:space-between;gap:16px;height:62px}
 .marca{display:flex;align-items:center;gap:10px;font-weight:800;text-decoration:none;font-size:18px}
-.marca i{display:grid;grid-template-columns:1fr 1fr;gap:3px;width:22px;height:22px}.marca i b{border-radius:3px}
+.marca img{width:32px;height:32px}
 nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0;font-size:15px}nav ul a{text-decoration:none;opacity:.85}nav ul a:hover{opacity:1}
 nav .btn{padding:9px 16px;font-size:15px}
 @media (max-width:760px){nav ul{display:none}}
 
 /* Portada */
-.portada{background:radial-gradient(1200px 500px at 80% -10%,#2a3a5e 0,transparent 60%),#151b26;color:#fff;padding:clamp(48px,7vw,88px) 0 clamp(64px,8vw,110px);overflow:hidden}
+.portada{background:radial-gradient(900px 420px at 85% 10%,rgba(236,72,153,.55) 0,transparent 60%),radial-gradient(700px 380px at 0% 100%,rgba(250,204,21,.18) 0,transparent 60%),linear-gradient(135deg,#2e1065 0%,#5b21b6 50%,#7c3aed 100%);color:#fff;padding:clamp(48px,7vw,88px) 0 clamp(64px,8vw,110px);overflow:hidden}
 .portada .w{display:grid;grid-template-columns:1.05fr 1fr;gap:clamp(28px,5vw,64px);align-items:center}
 .portada h1{font-size:clamp(38px,6vw,66px);margin:6px 0 18px}
 .portada h1 em{font-style:normal;color:var(--acento)}
 .portada p{font-size:clamp(17px,1.8vw,20px);opacity:.88;max-width:52ch;margin:0 0 28px}
-.portada .eti{color:#aeb7c4}
+.portada .eti{color:#fde68a}
 .acciones{display:flex;flex-wrap:wrap;gap:12px}
-.confianza{display:flex;flex-wrap:wrap;gap:8px 20px;margin:26px 0 0;padding:0;list-style:none;font-size:15px;color:#cfd6e0}
+.confianza{display:flex;flex-wrap:wrap;gap:8px 20px;margin:26px 0 0;padding:0;list-style:none;font-size:15px;color:#ede9fe}
 .confianza li::before{content:"✓";color:var(--acento);font-weight:800;margin-right:7px}
 .pantallas{position:relative;aspect-ratio:1.15;min-height:260px}
 .pantallas img{position:absolute;width:78%;border-radius:12px;box-shadow:0 24px 60px rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.12)}
@@ -57,7 +58,7 @@ nav .btn{padding:9px 16px;font-size:15px}
 .rubros-intro{text-align:center}.rubros-intro .lead{margin-left:auto;margin-right:auto}
 .selector{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:-8px 0 44px}
 .selector a{text-decoration:none;font-weight:700;border:2px solid var(--line);border-radius:999px;padding:9px 18px;background:#fff}
-.selector a:hover{border-color:var(--ink)}
+.selector a:hover{border-color:var(--marca);color:var(--marca)}
 .rubro{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,60px);align-items:center;padding:clamp(24px,4vw,40px);border-radius:22px;background:#fff;border:1px solid var(--line);box-shadow:0 14px 40px rgba(16,24,40,.06);margin-bottom:28px;scroll-margin-top:80px}
 .rubro:nth-of-type(even) .foto{order:2}
 .rubro .foto{border-radius:14px;overflow:hidden;background:var(--c);padding:clamp(10px,2vw,18px)}
@@ -76,14 +77,14 @@ nav .btn{padding:9px 16px;font-size:15px}
 /* Pasos */
 .pasos{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;counter-reset:paso}
 .paso{background:#fff;border-radius:18px;padding:28px;border:1px solid var(--line);position:relative}
-.paso::before{counter-increment:paso;content:counter(paso);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--ink);color:var(--acento);font-weight:800;font-size:20px;margin-bottom:16px}
+.paso::before{counter-increment:paso;content:counter(paso);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--marca),var(--marca2));color:#fff;font-weight:800;font-size:20px;margin-bottom:16px}
 .paso h3{font-size:20px;margin-bottom:6px}.paso p{margin:0;color:var(--mut)}
 @media (max-width:860px){.pasos{grid-template-columns:1fr}}
 
 /* Beneficios */
 .benef{display:grid;grid-template-columns:repeat(3,1fr);gap:28px 32px}
 .benef div{display:flex;gap:14px}
-.benef svg{flex:0 0 40px;width:40px;height:40px;padding:9px;border-radius:12px;background:var(--alt);stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.benef svg{flex:0 0 40px;width:40px;height:40px;padding:9px;border-radius:12px;background:#ede9fe;stroke:var(--marca);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .benef h3{font-size:18px;margin:2px 0 4px}.benef p{margin:0;color:var(--mut);font-size:16px}
 @media (max-width:860px){.benef{grid-template-columns:1fr 1fr}}@media (max-width:560px){.benef{grid-template-columns:1fr}}
 
@@ -104,10 +105,10 @@ summary::after{content:"+";font-size:24px;line-height:1;color:var(--mut)}details
 details p{color:var(--mut);margin:10px 0 0}
 
 /* Cierre */
-.cierre{background:#151b26;color:#fff;text-align:center}.cierre .lead{color:#cfd6e0;margin-left:auto;margin-right:auto}
+.cierre{background:linear-gradient(135deg,#5b21b6 0%,#7c3aed 45%,#db2777 100%);color:#fff;text-align:center}.cierre .lead{color:#fdf2f8;margin-left:auto;margin-right:auto}
 .cierre .acciones{justify-content:center}
 
-footer{background:#0f141b;color:#aeb7c4;font-size:14px;padding:32px 0;text-align:center}
+footer{background:var(--noche);color:#aeb7c4;font-size:14px;padding:32px 0;text-align:center}
 footer a{color:inherit}footer p{margin:0 0 10px}
 .legales{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;align-items:center}
 .boton-legal{border:2px solid #e57373;color:#e57373!important;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px}
@@ -117,7 +118,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
 <body>
 
 <nav aria-label="Principal"><div class="w">
-  <a class="marca" href="./"><i aria-hidden="true"><b style="background:#e8473c"></b><b style="background:#2fbf71"></b><b style="background:#3b82f6"></b><b style="background:#f9b21d"></b></i>Tu App de Negocio</a>
+  <a class="marca" href="./"><img src="logo.svg" width="32" height="32" alt="">Tu App de Negocio</a>
   <ul><li><a href="#rubros">Rubros</a></li><li><a href="#como">Cómo funciona</a></li><li><a href="#planes">Planes</a></li><li><a href="#preguntas">Preguntas</a></li></ul>
   <a class="btn pri" href="#rubros">Probar gratis</a>
 </div></nav>

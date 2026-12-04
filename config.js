@@ -15,7 +15,7 @@ const META_PIXEL_ID = '';   // Píxel de Meta (Instagram/Facebook), ej: '1234567
 
 // 4) Precios que se muestran en el sitio (en dólares). Tienen que coincidir con los del panel.
 const PRECIOS_PUBLICOS = {
-  kioscos:   { mensual: 25, trimestral: 65, anual: 275 },
-  camisetas: { mensual: 20, trimestral: 50, anual: 220 },
-  telefonos: { mensual: 30, trimestral: 75, anual: 330 }
+  kioscos:   { mensual: 25, trimestral: 65, anual: 250 },
+  camisetas: { mensual: 20, trimestral: 50, anual: 200 },
+  telefonos: { mensual: 30, trimestral: 75, anual: 300 }
 };
