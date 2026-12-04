@@ -1,10 +1,13 @@
 const { crear } = require('./sim_kiosco');
-const S = crear(process.argv[2] || '/home/claude/kio/Codigo.gs');
+const RUTA = process.argv[2] || '/home/claude/kio/Codigo.gs';
+const S = crear(RUTA);
+// El código de alta se lee del script (no se guarda en el repositorio)
+const ALTA = (require('fs').readFileSync(RUTA, 'utf8').match(/CODIGO_DE_ALTA = '([^']*)'/) || [])[1] || '';
 let ok = 0, mal = 0; const c = (n, v, x) => { if (v) { ok++; console.log('✔', n); } else { mal++; console.log('✘', n, x === undefined ? '' : JSON.stringify(x)); } };
 S.ctx.__exp.inicializar();
 S.props.URL_HUB = 'https://panel/exec'; S.props.SECRETO_PUENTE = 'x'.repeat(64);
 // Alta del kiosco principal
-let r = S.pedir({ accion: 'crearKiosco', datos: { negocio: 'Kiosco Ana', responsable: 'Ana', email: 'ana@k.com', telefono: '11', claveAdmin: 'clave-ana', codigoAlta: 'PyTQb45BFaph6zG' } });
+let r = S.pedir({ accion: 'crearKiosco', datos: { negocio: 'Kiosco Ana', responsable: 'Ana', email: 'ana@k.com', telefono: '11', claveAdmin: 'clave-ana', codigoAlta: ALTA } });
 c('alta del kiosco principal', r.ok && r.datos.codigo === 'kiosco-ana', r);
 const K = 'kiosco-ana';
 c('el panel tiene la columna Grupo', S.panel.getSheetByName('Clientes').getRange(1, 1, 1, 13).getValues()[0].indexOf('Grupo') >= 0);
@@ -36,7 +39,7 @@ const sesSuc = r.datos.sesion;
 c('la sesión nueva sirve en la sucursal', S.pedir({ accion: 'listarTodo', kiosco: SUC, sesion: sesSuc }).ok);
 c('la sesión nueva NO sirve en la principal', S.pedir({ accion: 'listarTodo', kiosco: K, sesion: sesSuc }).codigo === 'SESION');
 // Otro dueño no puede entrar a mis sucursales
-S.pedir({ accion: 'crearKiosco', datos: { negocio: 'Kiosco Beto', responsable: 'Beto', email: 'b@k.com', telefono: '1', claveAdmin: 'clave-beto', codigoAlta: 'PyTQb45BFaph6zG' } });
+S.pedir({ accion: 'crearKiosco', datos: { negocio: 'Kiosco Beto', responsable: 'Beto', email: 'b@k.com', telefono: '1', claveAdmin: 'clave-beto', codigoAlta: ALTA } });
 const sesB = S.pedir({ accion: 'ingresar', kiosco: 'kiosco-beto', clave: 'clave-beto' }).datos.sesion;
 c('otro dueño no puede abrir mi sucursal', /no es tuya/.test(S.pedir({ accion: 'abrirSucursal', kiosco: 'kiosco-beto', sesion: sesB, destino: SUC }).error || ''));
 c('otro dueño ve solo su kiosco', S.pedir({ accion: 'sucursales', kiosco: 'kiosco-beto', sesion: sesB }).datos.length === 1);
