@@ -20,9 +20,9 @@
  */
 
 const APPS = {
-  kioscos:   { nombre: 'Gestión de Kioscos',   diasPrueba: 14 },
-  camisetas: { nombre: 'Gestión de Indumentaria Deportiva', diasPrueba: 14 },
-  telefonos: { nombre: 'Stock y Catálogo de Tecnología',    diasPrueba: 14 }
+  kioscos:   { nombre: 'Gestión de Kioscos',   diasPrueba: 14, manual: 'https://tuappdenegocio.com.ar/kioscos/manual.html' },
+  camisetas: { nombre: 'Gestión de Indumentaria Deportiva', diasPrueba: 14, manual: 'https://tuappdenegocio.com.ar/vestuario/manual.html' },
+  telefonos: { nombre: 'Stock y Catálogo de Tecnología',    diasPrueba: 14, manual: 'https://tuappdenegocio.com.ar/telefonos/manual.html' }
 };
 const ESTADOS = ['PRUEBA', 'ACTIVO', 'SUSPENDIDO', 'BAJA'];
 const HOJAS = {
@@ -422,9 +422,11 @@ function enviarMail(c, paso) {
     ? '<p><a href="' + esc(c.acceso) + '" style="background:#226db4;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Entrar a mi app</a></p>' +
       (c._clave && paso === 0 ? '<p>Tu clave inicial: <b style="font-family:monospace;font-size:18px">' + esc(c._clave) + '</b><br><small>Cambiala desde la app la primera vez que entres.</small></p>' : '')
     : '<p>En menos de 24 horas te enviamos el enlace y la clave para entrar.</p>';
+  const manual = APPS[c.app].manual
+    ? '<p><a href="' + esc(APPS[c.app].manual) + '" style="color:#226db4;font-weight:600">📖 Ver el manual de uso</a> (también lo podés descargar en Word)</p>' : '';
   const textos = [
-    ['¡Bienvenido a ' + app + '!', '<p>Hola ' + esc(c.nombre) + ', ya registramos a <b>' + esc(c.negocio) + '</b>. Tenés <b>' + APPS[c.app].diasPrueba + ' días gratis</b> para usar todo, hasta el ' + fechaLinda(c.vence) + '.</p>' + acceso],
-    ['¿Cómo te está yendo con ' + app + '?', '<p>Hola ' + esc(c.nombre) + ', ¿pudiste cargar tus primeros datos? Si te trabaste en algo, respondé este mail y te ayudamos a dejarla andando.</p>' + acceso],
+    ['¡Bienvenido a ' + app + '!', '<p>Hola ' + esc(c.nombre) + ', ya registramos a <b>' + esc(c.negocio) + '</b>. Tenés <b>' + APPS[c.app].diasPrueba + ' días gratis</b> para usar todo, hasta el ' + fechaLinda(c.vence) + '.</p>' + acceso + manual],
+    ['¿Cómo te está yendo con ' + app + '?', '<p>Hola ' + esc(c.nombre) + ', ¿pudiste cargar tus primeros datos? Si te trabaste en algo, el manual te explica cada paso, o respondé este mail y te ayudamos a dejarla andando.</p>' + acceso + manual],
     ['Te quedan 3 días de prueba', '<p>Hola ' + esc(c.nombre) + ', tu prueba de ' + app + ' termina el ' + fechaLinda(c.vence) + '. Para seguir usándola sin perder nada, respondé este mail y te pasamos las opciones.</p>'],
     ['Terminó tu prueba de ' + app, '<p>Hola ' + esc(c.nombre) + ', tu prueba terminó y tus datos quedan guardados. Si querés seguir, respondé este mail y la reactivamos en el momento.</p>']
   ][paso];

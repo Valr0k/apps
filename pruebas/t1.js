@@ -89,6 +89,8 @@ const filaD = hojas.Clientes.c[1]; const venceOrig = filaD[10]; filaD[10] = new 
 const leido = ctx.tabla('Clientes').filas[0];
 c('fecha Date se lee como yyyy-MM-dd', leido.vence === venceOrig, leido.vence);
 filaD[10] = venceOrig;
+mails.length = 0; ctx.enviarMail(Object.assign({}, ctx.buscar(idT), { sin_mails: '' }), 1);
+c('mail con link al manual', /manual\.html/.test(mails[0].htmlBody) && /Ver el manual/.test(mails[0].body));
 mails.length = 0; ctx.enviarMail(Object.assign({}, ctx.buscar(idT), { sin_mails: '' }), 2);
 c('mail con texto plano y fecha linda', mails[0] && /\d{2}\/\d{2}\/\d{4}/.test(mails[0].body) && !/<p>/.test(mails[0].body), mails[0] && mails[0].body);
 

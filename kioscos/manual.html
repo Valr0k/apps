@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de uso · Gestión de Kioscos</title><meta name="description" content="Ventas, caja, stock, proveedores y gastos de tu kiosco, desde la PC o el celular.">
+<style>:root{--c:#1d4ed8;--ink:#151b26;--mut:#5a6577;--line:#e3e7ed}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f4f6f9}
+header{background:var(--c);color:#fff;padding:40px max(4vw,16px) 32px}header h1{margin:0 0 8px;font-size:clamp(26px,4vw,38px);line-height:1.15}header p{margin:0;opacity:.9}
+.top{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.top a{color:#fff;border:1px solid rgba(255,255,255,.6);border-radius:8px;padding:8px 14px;text-decoration:none;font-weight:600;font-size:15px}
+main{max-width:860px;margin:0 auto;padding:24px max(4vw,16px) 60px}section{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px;margin-bottom:18px}
+h2{margin:0 0 10px;font-size:22px}ol,ul{padding-left:22px}li{margin:6px 0}.nota{background:#f1f5fb;border-left:4px solid var(--c);padding:10px 14px;border-radius:6px;color:#2a3342}
+img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
+nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin-bottom:18px}nav a{color:var(--c);text-decoration:none;display:block;padding:3px 0}</style></head>
+<body><header><h1>Manual de uso · Gestión de Kioscos</h1><p>Ventas, caja, stock, proveedores y gastos de tu kiosco, desde la PC o el celular.</p><div class="top"><a href="manual-kioscos.docx" download>Descargar en Word</a><a href="https://tuappdenegocio.com.ar/">Tu App de Negocio</a></div></header>
+<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Quién puede hacer qué</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Cierre de caja</a><a href="#s4">5. Stock</a><a href="#s5">6. Proveedores y deudas</a><a href="#s6">7. Gastos</a><a href="#s7">8. Resumen y gráficos</a><a href="#s8">9. Ayuda</a></nav>
+<section id="s0"><h2>1. Primer ingreso</h2>
+<p>Cuando te registrás, te llega un mail de bienvenida con el link de tu kiosco y tu clave inicial de administración. Guardá ese link: es el que usás vos y el que les pasás a tus empleados.</p>
+
+<ol><li>Abrí el link del mail (termina en ?k= y el código de tu kiosco).</li><li>Escribí la clave inicial que te llegó por mail y tocá Entrar.</li><li>Andá a Accesos y cambiá la clave de administración por una tuya.</li><li>En Accesos → Datos del negocio, cargá el nombre de tu kiosco y, si querés, el link de tu logo.</li></ol>
+<p class="nota">Por seguridad, la clave se vuelve a pedir todos los días a partir de las 8.</p>
+</section>
+<section id="s1"><h2>2. Quién puede hacer qué</h2>
+<p>Hay tres roles. Cada persona entra con su propia clave y todo lo que carga queda a su nombre.</p>
+<ul><li>Administración (vos): ve y modifica todo, incluidos resúmenes, proveedores, gastos y claves.</li><li>Gerente: registra ventas, ve lo vendido y hace el cierre de caja de su turno.</li><li>Empleado: registra ventas y ve las que cargó en el día.</li></ul>
+<ol><li>En Accesos → Gerente y empleados, tocá + Agregar persona.</li><li>Escribí su nombre, elegí el rol y poné una clave para esa persona.</li><li>Tocá Guardar claves.</li></ol>
+<p class="nota">El gerente y los empleados solo pueden entrar desde equipos autorizados. Para autorizar uno, abrí la app en ese equipo, ingresá la clave del empleado y, cuando la pida, poné tu clave de administración. Si quitás un equipo en Accesos, deja de funcionar al instante.</p>
+</section>
+<section id="s2"><h2>3. Registrar una venta</h2>
+<p>Cada venta queda registrada a nombre de quien la carga y entra sola en el próximo cierre de caja.</p>
+
+<ol><li>Tocá Registrar venta.</li><li>Escribí el producto: si ya está en el stock, lo trae con su precio; si es nuevo, se crea solo.</li><li>Poné la cantidad y el precio, y tocá + Agregar. Repetí con cada producto.</li><li>Elegí cómo pagó: Efectivo o Mercado Pago. Si pagó con los dos, cargá uno de los montos y el otro se completa solo.</li><li>Tocá Registrar venta.</li></ol>
+
+<img src="img/k-vender.jpg" alt="" loading="lazy" width="1100" height="692"></section>
+<section id="s3"><h2>4. Cierre de caja</h2>
+<p>Al terminar cada turno, el gerente (o vos) cierra la caja. Las ventas del turno se toman solas de lo registrado: solo hay que contar la plata.</p>
+
+<ol><li>Andá a Cierre de caja y elegí el turno (mañana, tarde, noche o día completo).</li><li>Cargá los pagos hechos con la caja (por ejemplo, a un proveedor) y los retiros (al dueño o depósitos).</li><li>Separá el monto que queda como caja inicial del próximo turno y cargalo en ①.</li><li>Contá todo el resto del efectivo y cargalo en ②.</li><li>Revisá la diferencia y tocá Enviar cierre de caja.</li></ol>
+<p class="nota">Efectivo que debería haber = caja inicial + ventas en efectivo − pagos − retiros. Vos ves arriba los Cierres sin revisar con la diferencia ya calculada, y podés corregirlos.</p>
+<img src="img/k-caja.jpg" alt="" loading="lazy" width="1100" height="410"></section>
+<section id="s4"><h2>5. Stock</h2>
+<p>El stock baja solo con cada venta. Desde Stock agregás mercadería y ajustás precios.</p>
+
+<ol><li>En Agregar producto, escribí el nombre: si existe lo trae para editarlo; si no, lo crea.</li><li>Elegí la categoría, poné el precio y, si entró mercadería, las unidades en Sumar al stock.</li><li>Tocá Guardar producto.</li></ol>
+<p class="nota">Con Categorías automáticas, si el nombre de un producto nuevo empieza con una palabra que cargaste (por ejemplo "Marlboro"), se le pone esa categoría sola.</p>
+<img src="img/k-stock.jpg" alt="" loading="lazy" width="1100" height="692"></section>
+<section id="s5"><h2>6. Proveedores y deudas</h2>
+<p>Llevá lo que le debés a cada proveedor y lo que le vas pagando.</p>
+<ul><li>Registrar deuda: mercadería que te dejaron "a pagar", con fecha de vencimiento y remito.</li><li>Registrar pago: un pago total o parcial de una deuda, o una compra al contado. Elegí si salió de la caja, de efectivo fuera de caja o de Mercado Pago.</li><li>Cuenta corriente: el saldo y los movimientos de cada proveedor.</li><li>Agregar proveedor: nombre, rubro, WhatsApp y días de visita.</li></ul>
+
+<p class="nota">En el Resumen ves las deudas a vencer o vencidas y a quién le debés más.</p>
+<img src="img/k-proveedores.jpg" alt="" loading="lazy" width="1100" height="692"></section>
+<section id="s6"><h2>7. Gastos</h2>
+<p>Alquiler, luz, sueldos, impuestos y cualquier otro gasto del negocio.</p>
+
+<ol><li>En Gastos, elegí la fecha, la categoría y escribí una descripción.</li><li>Poné el monto y cómo lo pagaste.</li><li>Tocá Guardar gasto.</li></ol>
+
+<img src="img/k-gastos.jpg" alt="" loading="lazy" width="1100" height="692"></section>
+<section id="s7"><h2>8. Resumen y gráficos</h2>
+<p>El Resumen muestra el mes de un vistazo: ventas en efectivo y Mercado Pago, cierres sin revisar, diferencias de caja, pagos a proveedores, gastos y deudas. En Gráficos comparás cada día con el mismo día de la semana anterior.</p>
+
+
+
+<img src="img/k-resumen.jpg" alt="" loading="lazy" width="1100" height="692"></section>
+<section id="s8"><h2>9. Ayuda</h2>
+<p>Si algo no funciona o tenés una duda, respondé el mail de bienvenida o escribinos a hola@tuappdenegocio.com.ar. Tus datos quedan guardados aunque la cuenta esté suspendida.</p>
+
+
+
+</section></main></body></html>
