@@ -14,7 +14,7 @@
  * 4) Implementar → Gestionar implementaciones → ✏️ → Nueva versión (la URL /exec no cambia).
  */
 const CLAVE = "cambia-esta-clave";          // solo se usa si no cargaste CLAVE_DUENO en Propiedades
-const URL_PAGINA = "https://valr0k.github.io/apps/vestuario/index.html?n=";   // página en el repo apps (carpeta vestuario)
+const URL_PAGINA = "https://tuappdenegocio.com.ar/vestuario/index.html?n=";   // página en el repo apps (carpeta vestuario)
 const CARPETA_NEGOCIOS = "Vestuario - planillas de negocios";
 const HOJA_NEGOCIOS = "Negocios";
 const COLUMNAS_NEGOCIOS = ["slug", "nombre", "planilla_id", "estado", "vence", "clave_hash", "sal", "contacto", "creado"];
