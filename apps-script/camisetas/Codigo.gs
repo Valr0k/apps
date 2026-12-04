@@ -57,6 +57,8 @@ function doPost(e) {
     if (pedido.accion === "hub") return responder(puenteHub(pedido));
 
     const slug = normalizarSlug(pedido.negocio);
+    // Marca pública (nombre, logo y colores): la pantalla de ingreso la muestra antes de poner la clave
+    if (pedido.accion === "marca") return responder({ ok: true, marca: leerMarca(slug) });
     controlarIntentos(slug || "dueno", false);
     if (!slug) {
       // Tu negocio (One Touch): esta misma planilla y tu clave
@@ -73,7 +75,9 @@ function doPost(e) {
       if (pedido.accion === "cambiarClave") return responder(cambiarClave(n, pedido.claveNueva));
     }
 
-    if (pedido.accion === "leer") return responder({ ok: true, datos: leerTodo() });
+    if (pedido.accion === "leer") return responder({ ok: true, datos: leerTodo(), marca: leerMarca(slug) });
+    if (pedido.accion === "guardarMarca") return responder({ ok: true, marca: guardarMarca(slug, pedido.marca || {}) });
+    if (pedido.accion === "subirLogo") return responder({ ok: true, logo: subirLogo(slug, pedido.archivo || {}) });
     if (pedido.accion === "escribir") {
       const candado = LockService.getScriptLock();
       candado.waitLock(25000); // si escriben la PC y el celular a la vez, van de a uno
@@ -88,6 +92,43 @@ function doPost(e) {
 
 function responder(objeto) {
   return ContentService.createTextOutput(JSON.stringify(objeto)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ===================== Mi marca ===================== */
+// Se guarda en las propiedades del script: marca_<código del negocio> (marca_dueno para tu negocio).
+
+function colorValido(c) { return /^#[0-9a-f]{6}$/i.test(String(c || "")) ? String(c).toLowerCase() : ""; }
+
+function leerMarca(slug) {
+  let m = {};
+  try { m = JSON.parse(PropertiesService.getScriptProperties().getProperty("marca_" + (slug || "dueno")) || "{}") || {}; } catch (e) { m = {}; }
+  const n = slug ? buscarNegocio(slug) : null;
+  return { nombre: String(m.nombre || (n && n.nombre) || ""), logo: /^https:\/\//.test(m.logo || "") ? m.logo : "",
+    colorPrincipal: colorValido(m.colorPrincipal), colorAcento: colorValido(m.colorAcento) };
+}
+
+function guardarMarca(slug, m) {
+  const c1 = String(m.colorPrincipal || ""), c2 = String(m.colorAcento || "");
+  if ((c1 && !colorValido(c1)) || (c2 && !colorValido(c2))) throw new Error("Color inválido");
+  const logo = String(m.logo || "").trim();
+  if (logo && !/^https:\/\/[^\s"'<>]+$/.test(logo)) throw new Error("El logo tiene que ser una dirección https://");
+  const marca = { nombre: String(m.nombre || "").trim().slice(0, 40), logo: logo.slice(0, 500), colorPrincipal: colorValido(c1), colorAcento: colorValido(c2) };
+  PropertiesService.getScriptProperties().setProperty("marca_" + (slug || "dueno"), JSON.stringify(marca));
+  return leerMarca(slug);
+}
+
+/** Guarda el logo en tu Drive (carpeta "Vestuario - logos"), compartido solo para ver. */
+function subirLogo(slug, a) {
+  const tipos = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
+  if (!tipos[a.tipo]) throw new Error("El logo tiene que ser PNG, JPG o WEBP");
+  const base64 = String(a.base64 || "").replace(/^data:[^,]+,/, "");
+  if (!base64 || base64.length > 1400000) throw new Error("La imagen es muy pesada (máximo 1 MB)");
+  const blob = Utilities.newBlob(Utilities.base64Decode(base64), a.tipo, "logo-" + (slug || "dueno") + "-" + Date.now() + "." + tipos[a.tipo]);
+  const it = DriveApp.getFoldersByName("Vestuario - logos");
+  const carpetaLogos = it.hasNext() ? it.next() : DriveApp.createFolder("Vestuario - logos");
+  const archivo = carpetaLogos.createFile(blob);
+  archivo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return "https://lh3.googleusercontent.com/d/" + archivo.getId();
 }
 
 /* ===================== Negocios ===================== */

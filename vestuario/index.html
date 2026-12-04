@@ -32,6 +32,21 @@ button,input,select,textarea{font:inherit;color:inherit}
 .marca .logo-90{display:none;height:36px;width:auto}
 .marca b{font-size:22px;font-weight:700;letter-spacing:-.02em}
 .marca b span{color:var(--menta)}
+.marca-propia{display:flex;align-items:center;gap:10px;min-width:0}
+.marca-propia img{width:40px;height:40px;border-radius:10px;object-fit:cover;flex:none;background:var(--superficie-alta)}
+.marca-propia span{font-weight:700;font-size:17px;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+.mm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;align-items:start}
+.mm-logo{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mm-logo img{width:64px;height:64px;border-radius:12px;object-fit:cover;border:1px solid var(--borde)}
+.mm-color{display:grid;grid-template-columns:52px 1fr;gap:0 12px;align-items:center;margin-bottom:12px}
+.mm-color input[type=color]{grid-row:span 2;width:52px;height:44px;padding:2px;border:1px solid var(--borde);border-radius:10px;background:#fff;cursor:pointer}
+.mm-color small{color:var(--texto-tenue)}
+.mm-vista{border:1px solid var(--borde);border-radius:12px;overflow:hidden;display:grid;grid-template-columns:120px 1fr;min-height:140px;font-size:12px}
+.mm-vista .l{background:var(--fondo-lateral);border-right:1px solid var(--borde-suave);padding:10px;display:grid;gap:6px;align-content:start}
+.mm-vista .l i{font-style:normal;padding:4px 6px;border-radius:6px}.mm-vista .l i.a{background:var(--menta-oscuro);color:var(--menta);font-weight:600}
+.mm-vista .c{padding:12px;display:grid;gap:8px;align-content:start;background:var(--fondo)}
+.mm-vista .b{justify-self:start;background:var(--menta);color:var(--tinta-sobre-menta);border-radius:8px;padding:5px 10px;font-weight:600}
+.mm-vista .ch{justify-self:start;background:var(--naranja-oscuro);color:var(--naranja);border:1px solid var(--naranja-borde);border-radius:99px;padding:2px 9px}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav a{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:var(--r-md);color:var(--texto-secundario);text-decoration:none;font-weight:500}
 .nav a:hover{background:var(--superficie)}
@@ -152,7 +167,7 @@ select.estado.e-entr{color:var(--menta);border-color:var(--menta-borde);backgrou
 <body>
 <div class="app">
   <aside class="lateral">
-    <div class="marca">
+    <div class="marca" id="marcaLateral">
       <b>Vest<span>uario</span></b>
     </div>
     <nav class="nav" id="nav">
@@ -161,6 +176,7 @@ select.estado.e-entr{color:var(--menta);border-color:var(--menta-borde);backgrou
       <a href="#stock" data-vista="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 3 4 5 2 9l3 1.5V21h14V10.5L22 9l-2-4-4-2c-1 2-7 2-8 0Z"/></svg><span>Stock</span></a>
       <a href="#clientes" data-vista="clientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"/></svg><span>Clientes</span></a>
       <a href="#gastos" data-vista="gastos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Gastos</span></a>
+      <a href="#marca" data-vista="marca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9c0 2.5-2 3.5-3.5 3.5H16a2 2 0 0 0-1.5 3.3c.4.5.5 1.2.2 1.7-.5.7-1.6.5-2.7.5Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/></svg><span>Mi marca</span></a>
       <a href="#conexion" data-vista="conexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span>Conexión</span></a>
     </nav>
     <div class="pie">
@@ -304,6 +320,7 @@ function refrescar() {
     try {
       const d = await llamar({ accion: "leer" });
       if (!enviando && !cola.length) aplicarRemotos(d.datos);
+      if (d.marca && JSON.stringify(d.marca) !== JSON.stringify(marca)) { aplicarMarca(d.marca, true); if (vistaActual !== "marca") render(); }
       ultimaSync = Date.now(); setModo("sheets");
     } catch (e) { setModo(e.code === "clave" ? "sheets-clave" : e.code === "suspendido" ? "sheets-suspendido" : "sheets-error"); }
     finally { refrescando = null; }
@@ -394,7 +411,7 @@ async function conectar() {
   const btn = document.getElementById("cxBoton"); btn.disabled = true; btn.textContent = "Conectando…"; aviso("");
   const con = { url, clave };
   let remoto;
-  try { remoto = (await llamar({ accion: "leer" }, con)).datos; }
+  try { const r = await llamar({ accion: "leer" }, con); remoto = r.datos; if (r.marca) aplicarMarca(r.marca, true); }
   catch (e) {
     btn.disabled = false; btn.textContent = "Conectar";
     aviso(e.code === "suspendido" ? "Tu cuenta está suspendida o vencida. Escribinos para reactivarla." : e.code === "clave" ? (NEGOCIO ? "La clave no es correcta. Si la olvidaste, respondé el mail de bienvenida." : "La clave no coincide con la que pusiste en el script.") : "No pude conectarme. Revisá que la implementación tenga acceso «Cualquier usuario» y que la dirección sea la de la implementación (termina en /exec).");
@@ -438,18 +455,121 @@ function resumenMes(mes) {
 }
 function clientePorNombre(nombre) { const n = normalizar(nombre); return datos.clientes.find(c => normalizar(c.nombre) === n); }
 
+/* ===================== Mi marca ===================== */
+const CLAVE_MARCA = "vestuario-marca-v1" + SUFIJO;
+const ORIGINALES = { principal: "#242b5b", acento: "#b4530a" };
+let marca = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_MARCA) || "null") || {}; } catch (e) { return {}; } })();
+const hexRgb = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const rgbHex = c => "#" + c.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("");
+const mezcla = (h, con, p) => { const a = hexRgb(h), b = hexRgb(con); return rgbHex(a.map((x, i) => x + (b[i] - x) * p)); };
+const lum = h => hexRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0);
+const contrasteCon = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+
+function aplicarColoresMarca(principal, acento) {
+  const r = document.documentElement.style;
+  ["--menta", "--menta-oscuro", "--menta-borde", "--tinta-sobre-menta", "--naranja", "--naranja-oscuro", "--naranja-borde", "--aviso-texto"].forEach(v => r.removeProperty(v));
+  if (hexRgb(principal) && principal.toLowerCase() !== ORIGINALES.principal) {
+    r.setProperty("--menta", principal);
+    r.setProperty("--menta-oscuro", mezcla(principal, "#ffffff", .9));
+    r.setProperty("--menta-borde", mezcla(principal, "#ffffff", .7));
+    r.setProperty("--tinta-sobre-menta", contrasteCon(principal, "#ffffff") >= contrasteCon(principal, "#1b2045") ? "#ffffff" : "#1b2045");
+  }
+  if (hexRgb(acento) && acento.toLowerCase() !== ORIGINALES.acento) {
+    r.setProperty("--naranja", mezcla(acento, "#000000", contrasteCon(acento, "#ffffff") < 4.5 ? .3 : 0));
+    r.setProperty("--naranja-oscuro", mezcla(acento, "#ffffff", .92));
+    r.setProperty("--naranja-borde", mezcla(acento, "#ffffff", .6));
+    r.setProperty("--aviso-texto", mezcla(acento, "#000000", .55));
+  }
+}
+
+function aplicarMarca(m, guardarEnEsteEquipo) {
+  marca = m || {};
+  if (guardarEnEsteEquipo) { try { localStorage.setItem(CLAVE_MARCA, JSON.stringify(marca)); } catch (e) {} }
+  aplicarColoresMarca(marca.colorPrincipal, marca.colorAcento);
+  const caja = document.getElementById("marcaLateral");
+  caja.innerHTML = marca.nombre || marca.logo
+    ? `<div class="marca-propia">${marca.logo ? `<img src="${esc(marca.logo)}" alt="">` : ""}<span>${esc(marca.nombre || "")}</span></div>`
+    : "<b>Vest<span>uario</span></b>";
+  document.title = (marca.nombre ? marca.nombre + " — " : "") + "Gestión de indumentaria deportiva";
+  const tema = document.querySelector('meta[name="theme-color"]'); if (tema) tema.content = marca.colorPrincipal || ORIGINALES.principal;
+  if (marca.logo) { const ic = document.querySelector('link[rel="icon"]'); if (ic) ic.href = marca.logo; }
+}
+
+async function cargarMarcaPublica() {
+  const url = (conexion && conexion.url) || (NEGOCIO ? URL_SERVIDOR : "");
+  if (!url) return;
+  try {
+    const r = await (await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ accion: "marca", ...(NEGOCIO ? { negocio: NEGOCIO } : {}) }) })).json();
+    if (r.ok && r.marca) aplicarMarca(r.marca, true);
+  } catch (e) {}
+}
+
+function vistaMarca() {
+  const m = marca || {};
+  if (!conexion) return cabecera("Mi marca", "Tu nombre, tu logo y tus colores", "") + `<div class="panel"><p class="tenue" style="margin:0">Para guardar tu marca primero conectá tu planilla en <a href="#conexion" style="color:var(--menta)">Conexión</a>.</p></div>`;
+  return cabecera("Mi marca", "Tu nombre, tu logo y tus colores en toda la app", "") + `<div class="panel"><form id="formMarca" autocomplete="off">
+    <div class="mm-grid">
+      <div>
+        <div class="campo" style="margin-bottom:14px"><label for="mmNombre">Nombre del negocio</label><input id="mmNombre" maxlength="40" value="${esc(m.nombre || "")}" placeholder="Ej: La Cancha Store"></div>
+        <label style="display:block;font-weight:600;margin-bottom:6px">Logo</label>
+        <div class="mm-logo">${m.logo ? `<img src="${esc(m.logo)}" alt="Logo">` : ""}
+          <label class="btn" style="cursor:pointer">📷 Subir logo<input type="file" id="mmArchivo" accept="image/png,image/jpeg,image/webp" hidden></label>
+          ${m.logo ? '<button type="button" class="btn" data-accion="quitar-logo">Quitar</button>' : ""}</div>
+        <p class="tenue" style="font-size:13px;margin:6px 0 0">PNG, JPG o WEBP de hasta 1 MB. Mejor si es cuadrado.</p>
+      </div>
+      <div>
+        <label class="mm-color"><input type="color" id="mmPrincipal" value="${esc(m.colorPrincipal || ORIGINALES.principal)}"><b>Color principal</b><small>Botones, menú y detalles</small></label>
+        <label class="mm-color"><input type="color" id="mmAcento" value="${esc(m.colorAcento || ORIGINALES.acento)}"><b>Color de acento</b><small>Avisos y etiquetas</small></label>
+        <button type="button" class="btn chico" data-accion="colores-originales">Volver a los colores originales</button>
+        <p class="tenue" id="mmAviso" style="font-size:13px"></p>
+      </div>
+      <div class="mm-vista" aria-hidden="true"><div class="l"><b id="mmVistaNombre">${esc(m.nombre || "Mi negocio")}</b><i class="a">Resumen</i><i>Ventas</i><i>Stock</i></div>
+        <div class="c"><span class="b">Nueva venta</span><span class="ch">Pendiente de pago</span></div></div>
+    </div>
+    <div class="acciones" style="margin-top:16px"><button class="btn principal-btn" type="submit" id="mmGuardar">Guardar mi marca</button></div>
+  </form></div>`;
+}
+
+function vistaPreviaMarca() {
+  const p = document.getElementById("mmPrincipal"), a = document.getElementById("mmAcento");
+  if (!p) return;
+  aplicarColoresMarca(p.value, a.value);
+  const n = document.getElementById("mmVistaNombre"); if (n) n.textContent = document.getElementById("mmNombre").value || "Mi negocio";
+  document.getElementById("mmAviso").textContent = contrasteCon(p.value, "#ffffff") < 3 && contrasteCon(p.value, "#1b2045") < 3 ? "⚠️ Con ese color principal el texto de los botones puede no leerse bien." : "";
+}
+
+async function guardarMarcaUI(logo) {
+  const btn = document.getElementById("mmGuardar"); if (btn) btn.disabled = true;
+  try {
+    const nueva = { nombre: document.getElementById("mmNombre").value.trim(), logo: logo !== undefined ? logo : (marca.logo || ""),
+      colorPrincipal: document.getElementById("mmPrincipal").value, colorAcento: document.getElementById("mmAcento").value };
+    const r = await llamar({ accion: "guardarMarca", marca: nueva });
+    aplicarMarca(r.marca, true); render(); toast("Tu marca quedó guardada.");
+  } catch (e) { toast(e.message || "No se pudo guardar la marca.", true); if (btn) btn.disabled = false; }
+}
+
+async function subirLogoUI(archivo) {
+  if (!archivo) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(archivo.type)) { toast("El logo tiene que ser PNG, JPG o WEBP.", true); return; }
+  if (archivo.size > 1024 * 1024) { toast("La imagen pesa más de 1 MB.", true); return; }
+  const base64 = await new Promise((ok, mal) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = mal; l.readAsDataURL(archivo); });
+  toast("Subiendo logo…");
+  try { const r = await llamar({ accion: "subirLogo", archivo: { tipo: archivo.type, base64 } }); await guardarMarcaUI(r.logo); }
+  catch (e) { toast(e.message || "No se pudo subir el logo.", true); }
+}
+
 /* ===================== Vistas ===================== */
 function render() {
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("activo", a.dataset.vista === vistaActual));
   const v = document.getElementById("vista");
   const foco = document.activeElement && document.activeElement.id;
   const selInicio = document.activeElement && document.activeElement.selectionStart;
-  const fn = { resumen: vistaResumen, ventas: vistaVentas, stock: vistaStock, clientes: vistaClientes, gastos: vistaGastos, conexion: vistaConexion }[vistaActual];
+  const fn = { resumen: vistaResumen, ventas: vistaVentas, stock: vistaStock, clientes: vistaClientes, gastos: vistaGastos, conexion: vistaConexion, marca: vistaMarca }[vistaActual];
   v.innerHTML = avisoModo() + fn();
   if (foco) { const el = document.getElementById(foco); if (el && v.contains(el)) { el.focus(); try { if (selInicio != null) el.setSelectionRange(selInicio, selInicio); } catch (e) {} } }
 }
 function avisoModo() {
-  if (vistaActual === "conexion") return "";
+  if (vistaActual === "conexion" || vistaActual === "marca") return "";
   if (modo === "local" || modo === "sin-configurar") return `<div class="aviso">${ICONO_AVISO}<div>Estás usando la app sin conectar: los datos quedan solo en este navegador. <a href="#conexion">Conectá tu Google Sheets</a> para usarlo desde la PC y el celular.</div></div>`;
   if (modo === "sheets-error") return `<div class="aviso">${ICONO_AVISO}<div>No pude conectarme con tu planilla. Lo que ves puede estar desactualizado y los cambios nuevos no se guardan hasta que vuelva la conexión.</div></div>`;
   if (modo === "sheets-clave") return `<div class="aviso">${ICONO_AVISO}<div>La planilla rechazó la clave. <a href="#conexion">Revisala en Conexión</a>.</div></div>`;
@@ -1123,6 +1243,14 @@ document.addEventListener("click", e => {
   }
 });
 document.addEventListener("submit", e => { if (e.target.id === "formConexion") { e.preventDefault(); conectar(); } });
+document.addEventListener("submit", e => { if (e.target.id === "formMarca") { e.preventDefault(); guardarMarcaUI(); } });
+document.addEventListener("change", e => { if (e.target.id === "mmArchivo") { subirLogoUI(e.target.files[0]); e.target.value = ""; } });
+document.addEventListener("input", e => { if (["mmPrincipal", "mmAcento", "mmNombre"].includes(e.target.id)) vistaPreviaMarca(); });
+document.addEventListener("click", e => {
+  const a = e.target.closest("[data-accion]"); if (!a) return;
+  if (a.dataset.accion === "quitar-logo") guardarMarcaUI("");
+  if (a.dataset.accion === "colores-originales") { document.getElementById("mmPrincipal").value = ORIGINALES.principal; document.getElementById("mmAcento").value = ORIGINALES.acento; vistaPreviaMarca(); }
+});
 document.addEventListener("submit", async e => {
   if (e.target.id !== "formClave") return;
   e.preventDefault();
@@ -1151,13 +1279,15 @@ document.getElementById("vista").addEventListener("change", async e => {
   if (t.id === "stockSoloConStock") { filtros.stockSoloConStock = t.checked; render(); }
 });
 
-const VISTAS = ["resumen", "ventas", "stock", "clientes", "gastos", "conexion"];
+const VISTAS = ["resumen", "ventas", "stock", "clientes", "gastos", "marca", "conexion"];
 function leerHash() { const h = location.hash.replace("#", ""); vistaActual = VISTAS.includes(h) ? h : "resumen"; render(); }
 window.addEventListener("hashchange", leerHash);
 
+aplicarMarca(marca, false);
 leerHash();
 pintarEstadoDatos();
 iniciarDatos();
+cargarMarcaPublica();
 })();
 </script>
 </body>

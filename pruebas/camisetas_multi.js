@@ -7,12 +7,12 @@ setValues(vs){vs.forEach((f,i)=>f.forEach((v,j)=>{while(h.c.length<r+i)h.c.push(
 class L{constructor(id){this.id=id;this.h={'Hoja 1':new H('Hoja 1')}}getId(){return this.id}getSheetByName(n){return this.h[n]||null}insertSheet(n){return this.h[n]=new H(n)}getSheets(){return Object.values(this.h)}deleteSheet(s){delete this.h[s.n]}}
 const libros={},act=new L('ACT');let k=0;const props={SECRETO_PUENTE:'x'.repeat(48),CLAVE_DUENO:'duenio-123'};let cache={};
 const ctx={SpreadsheetApp:{getActiveSpreadsheet:()=>act,create:()=>{const l=new L('L'+(++k));libros[l.id]=l;return l},openById:id=>libros[id]},
-DriveApp:{getFileById:()=>({moveTo(){}}),getFoldersByName:()=>({hasNext:()=>false}),createFolder:()=>({})},
-LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null})},
+DriveApp:{getFileById:()=>({moveTo(){}}),getFoldersByName:()=>({hasNext:()=>false}),createFolder:()=>({createFile:()=>({getId:()=>'FILE123',setSharing(){}})}),Access:{ANYONE_WITH_LINK:1},Permission:{VIEW:1}},
+LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null,setProperty:(k,v)=>{props[k]=String(v)}})},
 CacheService:{getScriptCache:()=>({get:k=>cache[k]||null,put:(k,v)=>cache[k]=v,remove:k=>delete cache[k]})},
 ContentService:{MimeType:{JSON:1},createTextOutput:t=>({t,setMimeType(){return this}})},Session:{getScriptTimeZone:()=>'UTC'},
 Utilities:{formatDate:d=>d.toISOString().slice(0,10),getUuid:()=>crypto.randomUUID(),DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},
-computeDigest:(a,t)=>[...crypto.createHash('sha256').update(t).digest()],computeHmacSha256Signature:(t,s)=>[...crypto.createHmac('sha256',s).update(t).digest()]},console};
+newBlob:(b,t,n)=>({b,t,n}),base64Decode:b=>[...Buffer.from(b,'base64')],computeDigest:(a,t)=>[...crypto.createHash('sha256').update(t).digest()],computeHmacSha256Signature:(t,s)=>[...crypto.createHmac('sha256',s).update(t).digest()]},console};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),ctx);
 const P=o=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(o)}}).t);
 const hub=(op,datos)=>{const cuerpo=JSON.stringify({operacion:op,ts:Date.now(),datos});return P({accion:'hub',cuerpo,firma:crypto.createHmac('sha256',props.SECRETO_PUENTE).update(cuerpo).digest('hex')})};
@@ -36,4 +36,16 @@ c('firma falsa',!P({accion:'hub',cuerpo:'{"operacion":"crear","ts":'+Date.now()+
 for(let i=0;i<5;i++)P({accion:'leer',negocio:'la-cancha-a1b2',clave:'mal'});
 c('bloqueo tras 5 fallos',/intentos/.test(P({accion:'leer',negocio:'la-cancha-a1b2',clave:r.clave}).error));
 c('cambiar clave',(cache={},P({accion:'cambiarClave',negocio:'la-cancha-a1b2',clave:r.clave,claveNueva:'nueva-clave-1'}).ok&&P({accion:'leer',negocio:'la-cancha-a1b2',clave:'nueva-clave-1'}).ok));
+// ── Mi marca ──
+c('marca pública sin clave trae el nombre del negocio',P({accion:'marca',negocio:'la-cancha-a1b2'}).marca.nombre==='La Cancha');
+c('guardar marca sin clave rechazado',!P({accion:'guardarMarca',negocio:'la-cancha-a1b2',clave:'mala',marca:{nombre:'X'}}).ok);
+cache={};
+let mk=P({accion:'guardarMarca',negocio:'la-cancha-a1b2',clave:'nueva-clave-1',marca:{nombre:'La Cancha Store',colorPrincipal:'#0EA5E9',colorAcento:'#f97316',logo:''}});
+c('guardar marca',mk.ok&&mk.marca.colorPrincipal==='#0ea5e9'&&mk.marca.nombre==='La Cancha Store',mk);
+c('color inválido',!P({accion:'guardarMarca',negocio:'la-cancha-a1b2',clave:'nueva-clave-1',marca:{colorPrincipal:'azul'}}).ok);
+c('logo javascript rechazado',!P({accion:'guardarMarca',negocio:'la-cancha-a1b2',clave:'nueva-clave-1',marca:{logo:'javascript:alert(1)'}}).ok);
+let lg=P({accion:'subirLogo',negocio:'la-cancha-a1b2',clave:'nueva-clave-1',archivo:{tipo:'image/png',base64:Buffer.from('x').toString('base64')}});
+c('subir logo',lg.ok&&lg.logo==='https://lh3.googleusercontent.com/d/FILE123',lg);
+c('leer trae la marca',P({accion:'leer',negocio:'la-cancha-a1b2',clave:'nueva-clave-1'}).marca.colorAcento==='#f97316');
+c('la marca del negocio no toca la del dueño',P({accion:'marca'}).marca.colorPrincipal==='');
 console.log(n,'ok',m,'mal');
