@@ -1,0 +1,273 @@
+CATÁLOGO Y STOCK CON IA
+
+Manual de uso
+
+Tu catálogo online y tu panel de stock
+
+Para el dueño del negocio y las personas que cargan los listados.
+
+Versión 1 · Diciembre 2026
+
+1. Qué es y cómo funciona
+
+Tenés dos cosas:
+
+-   Tu catálogo online: una página con tus productos, tu logo y tus colores, para compartir con tus clientes. Desde ahí te consultan por WhatsApp con el producto ya elegido.
+
+-   Tu panel de administración (privado): donde pegás los listados de tus proveedores tal cual te llegan. El sistema los lee, les suma tu ganancia y actualiza el catálogo solo.
+
+Los dos links te llegan en el mensaje de bienvenida, junto con tu clave.
+
+  -----------------------------------------------------------------------------------------------------------------------------
+  Link                                Para qué                                 Con quién lo compartís
+  ----------------------------------- ---------------------------------------- ------------------------------------------------
+  Catálogo (…/?n=tu-negocio)          Mostrar tus productos                    Con todos: Instagram, WhatsApp, estados
+
+  Panel (…/admin.html?n=tu-negocio)   Cargar listados, stock y configuración   Con nadie (o solo con quien te ayude a cargar)
+  -----------------------------------------------------------------------------------------------------------------------------
+
+  Consejo: Guardá el panel en favoritos, o en el celular usá Compartir → Agregar a pantalla de inicio: queda como una app.
+
+2. Entrar al panel
+
+[Imagen: Pantalla de ingreso]
+
+1.  Abrí el link de tu panel.
+
+2.  Escribí tu clave y tocá Entrar. En ese dispositivo la clave queda guardada y la próxima vez entrás directo.
+
+-   Si te equivocás muchas veces seguidas, el panel se bloquea unos minutos por seguridad.
+
+-   Si te olvidaste la clave, pedile una nueva a tu proveedor del sistema.
+
+El panel tiene tres pestañas: Chat (cargar listados), Stock (ver y ajustar lo cargado) y Configuración (tus datos, apariencia y ganancias). Con Copiar enlace del catálogo copiás el link para compartir.
+
+3. Primeros pasos
+
+Antes de compartir el catálogo por primera vez, entrá a Configuración y completá:
+
+1.  Nombre, WhatsApp e Instagram (sin WhatsApp no aparece el botón Consultar).
+
+2.  Tu logo, colores y tipografía.
+
+3.  Tus ganancias por categoría.
+
+4.  Tocá Guardar cambios.
+
+5.  Pegá tu primer listado en el Chat (capítulo 5).
+
+4. Configuración
+
+4.1 Datos del negocio
+
+[Imágenes: Datos del negocio / Logo, paletas, colores y tipografía / Vista previa en vivo]
+
+  ---------------------------------------------------------------------------------------------------------------------------------------
+  Campo                           Cómo completarlo
+  ------------------------------- -------------------------------------------------------------------------------------------------------
+  Nombre del negocio *            Aparece grande arriba del catálogo y en el mensaje de WhatsApp.
+
+  Frase debajo del nombre         Opcional. Ej: "Tecnología nueva y usada · precios en dólares".
+
+  WhatsApp                        Con código de país, sin + ni espacios: 5491112345678 (54 + 9 + código de área sin 0 + número sin 15).
+
+  Instagram / TikTok              Solo el usuario, sin @. Ej: minegocio.
+
+  Facebook                        El usuario o el nombre de la página.
+
+  Email, dirección, horario       Opcionales. Se muestran al pie del catálogo.
+
+  Aviso arriba de los productos   Un mensaje destacado (ej. "La lista se actualiza semanalmente"). Vacío = no se muestra.
+  ---------------------------------------------------------------------------------------------------------------------------------------
+
+4.2 Apariencia
+
+-   Logo: tocá Subir logo y elegí una imagen PNG, JPG o WEBP. Se achica sola. Un PNG con fondo transparente queda mejor. Con Quitar lo sacás.
+
+-   Paletas rápidas: combinaciones listas (Negro y dorado, Azul noche, Blanco y azul, etc.). Un toque cambia los dos colores.
+
+-   Color principal y de fondo: elegí el color con el cuadrito o escribí el código (ej. #C9A24B). El principal se usa en botones, precios y detalles.
+
+-   Tipografía de los títulos: Elegante, Clásica o Moderna.
+
+-   Vista previa: muestra cómo se va a ver el catálogo mientras cambiás las opciones.
+
+  Nota: Si elegís un color principal que se distingue poco del fondo (ej. amarillo sobre blanco), aparece un aviso. Los textos se ajustan solos para que se lean, pero los botones y detalles van a resaltar poco.
+
+4.3 Precios y ganancia
+
+[Imagen: Ganancia general y por categoría, con ejemplo]
+
+El precio que ve tu cliente es el precio del proveedor + tu ganancia, redondeado hacia arriba. La ganancia se puede escribir de dos formas:
+
+  -----------------------------------------------------------------------
+  Escribís        Significa                       Costo US$ 100 →
+  --------------- ------------------------------- -----------------------
+  80              Suma un monto fijo de 80        US$ 180
+
+  30%             Suma el 30% del costo           US$ 130
+
+  (vacío)         Usa la ganancia general         Según la general
+  -----------------------------------------------------------------------
+
+Hay una ganancia general (obligatoria) y una por cada categoría: iPhone, Android, iPad, Tablets, Mac, Notebooks, Relojes, Audio, Consolas, Accesorios y Otros. Al lado de cada una ves un ejemplo con un costo típico.
+
+  Consejo: Para categorías donde los precios varían mucho conviene el porcentaje. Ejemplo con Consolas en 10%: una PS5 de US$ 1.420 queda en US$ 1.562 y un joystick de US$ 85 en US$ 94. Con un monto fijo de 80, el joystick quedaría en US$ 165.
+
+-   Moneda que se muestra: el símbolo que aparece junto al precio (ej. US$, USD).
+
+-   Redondear hacia arriba de a: si la cuenta da 432,30, con 1 queda en 433, con 5 en 435 y con 10 en 440.
+
+-   Aplicar ganancias a todo el stock: los precios se recalculan solos con cada listado nuevo. Este botón los actualiza ya, con las ganancias guardadas. Ojo: pisa los precios que hayas cambiado a mano.
+
+4.4 Guardar y cambiar la clave
+
+-   Mientras tengas cambios sin guardar, abajo dice Cambios sin guardar. Tocá Guardar cambios: el catálogo los muestra al instante.
+
+-   Clave de acceso: escribí la clave nueva dos veces (mínimo 6 caracteres) y tocá Cambiar clave. Ahí también ves hasta cuándo está activo tu plan.
+
+5. Cargar un listado del proveedor
+
+1.  Entrá a la pestaña Chat.
+
+2.  Pegá el listado completo, tal cual te llegó (con títulos, emojis y todo) y tocá Enviar.
+
+3.  El sistema pregunta si son Nuevos, Usados o Mezclados (cuando cada línea indica si es nuevo o usado). Elegí uno.
+
+4.  En segundos aparece la revisión con todo lo que entendió y lo que cambia.
+
+5.  Revisá y tocá Confirmar y cargar. Listo: el catálogo ya muestra los cambios.
+
+[Imágenes: Elegir nuevos o usados / Revisión antes de cargar / Carga confirmada]
+
+  Consejo: Pegá también los títulos de cada sección (ej. "*IPHONE NEW*" o "*MACBOOK PRO CHIP M5 14*"). El sistema los usa para saber de qué producto es cada línea.
+
+5.1 Cómo leer la revisión
+
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Lo que ves                                                Qué significa
+  --------------------------------------------------------- -----------------------------------------------------------------------------------------------------------------
+  ✅ Listado verificado al 100%                             Cada precio, batería y capacidad está escrito en tu mensaje. Podés confirmar tranquilo.
+
+  ⚡ Leído al instante, sin IA                              El listado tiene un formato conocido y se leyó en segundos.
+
+  🤖 N líneas leídas con IA                                 Esas líneas tienen un formato nuevo y las leyó la IA (tarda un poco más). Igual se verifican contra tu mensaje.
+
+  Contadores (verificados, nuevos, suben, bajan, iguales)   Resumen de lo que cambia respecto de tu stock actual.
+
+  Producto con ☑ tildado                                    Pasó todas las verificaciones y se va a cargar.
+
+  Producto destildado con ✕ en rojo                         Algo no coincide con tu mensaje (ej. el precio no aparece en la línea). No se carga salvo que lo tildes vos.
+
+  "!" en naranja                                            Aviso para mirar (ej. un cambio de precio grande), pero se carga igual.
+
+  Nuevo en stock / ▲ sube / ▼ baja / Mismo precio           Si el producto ya estaba cargado, se reconoce solo y se actualiza su precio y stock.
+
+  Descartados por ser A-                                    Los equipos de calidad A- nunca se cargan.
+
+  Líneas del mensaje que no se cargaron                     Líneas con números que no se pudieron leer. Si alguna es un producto, cargala aparte.
+
+  Sacar de stock N equipos que no vinieron                  Productos de las mismas categorías que tenías y no están en este listado. Si queda tildado, salen del catálogo.
+
+  ⚠️ Este listado casi no coincide con tu stock             Freno de seguridad: el sistema no saca nada de stock solo. Revisá que sea el listado correcto.
+  ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+5.2 Reglas automáticas
+
+-   Precio de venta: el precio del proveedor + la ganancia de esa categoría, redondeado hacia arriba.
+
+-   Calidad A-: se descarta siempre.
+
+-   Garantías del proveedor ("Garantía 30 días", "Gtia activa"): no se publican. La garantía la informás vos.
+
+-   Mismo producto con distinta capacidad o color: se agrupa en una sola tarjeta del catálogo y el cliente elige la opción.
+
+-   Usados: el cliente elige por batería, y el color figura como "a consultar".
+
+-   Categorías: cada producto se ubica solo (iPhone, Android, iPad, Mac, Notebooks, Relojes, Audio, Consolas, Accesorios…).
+
+5.3 Formatos que entiende
+
+El sistema entiende los formatos más comunes de los proveedores. Algunos ejemplos:
+
+  -------------------------------------------------------------------------------------------------
+  Tipo de listado                         Ejemplo de línea
+  --------------------------------------- ---------------------------------------------------------
+  Celulares nuevos con colores abajo      ▪️ SAMSUNG S25 ULTRA 5G 12/256GB - $ 850 + BLUE / WHITE
+
+  Usados con batería entre paréntesis     ▪️ iPhone 15 Pro 128GB - U$S505 (+87%)
+
+  Sellados con colores entre paréntesis   •16 128gb *U$S750* (teal - ultramarine)
+
+  Mac / iPad copiados de una planilla     "M5 14"" 15C-16C 24GB 1TB" $2,600
+
+  Apple Watch                             40MM CELL $390
+
+  Notebooks                               Acer Nitro V 16" … 16GB RAM 512GB SSD … USD 1.500
+  -------------------------------------------------------------------------------------------------
+
+Si un proveedor usa un formato distinto, igual funciona (lo lee la IA), pero tarda más. Mandale ese listado a tu proveedor del sistema para que lo agregue y la próxima vez sea instantáneo.
+
+6. Stock
+
+[Imagen: Stock agrupado por producto]
+
+En la pestaña Stock ves todo lo cargado, agrupado por producto. Tocá un producto para ver sus variantes (capacidad, color o batería), con su precio, costo y cantidad.
+
+  ---------------------------------------------------------------------------------
+  Botón                 Qué hace
+  --------------------- -----------------------------------------------------------
+  Vendí 1               Descuenta una unidad. Si llega a 0, sale del catálogo.
+
+  Cambiar precio        Pone un precio de venta a mano para esa variante.
+
+  Sacar de stock        La saca del catálogo (no se borra: queda en "Sin stock").
+
+  Volver a stock (1)    En "Sin stock": la vuelve a publicar con 1 unidad.
+  ---------------------------------------------------------------------------------
+
+Arriba podés buscar, filtrar por categoría y elegir Todos, Nuevos, Usados o Sin stock.
+
+7. Tu catálogo
+
+[Imágenes: Inicio del catálogo / Productos por categoría / Detalle con opciones y Consultar]
+
+Qué ve tu cliente
+
+-   Tu logo, nombre, redes y el aviso arriba de los productos.
+
+-   Botones por categoría, filtro Nuevos/Usados, lista de modelos, buscador y orden por precio.
+
+-   Una tarjeta por producto con el precio "desde". Al tocarla se abre el detalle para elegir capacidad, color o batería.
+
+-   Consultar abre WhatsApp con el mensaje ya escrito: producto, opción elegida y precio.
+
+Cómo compartirlo
+
+-   En el panel, tocá Copiar enlace del catálogo.
+
+-   Instagram: pegalo en Editar perfil → Enlaces. Para que no se vea la dirección, subí una historia con el sticker de Enlace (en "Personalizar texto del sticker" poné ej. "Catálogo"), y guardala como Destacada.
+
+-   WhatsApp: en tu estado, en la descripción de WhatsApp Business o como respuesta rápida.
+
+8. Preguntas frecuentes
+
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Pregunta                                        Respuesta
+  ----------------------------------------------- ----------------------------------------------------------------------------------------------------------------------------------------------------
+  ¿Cada cuánto tengo que cargar listados?         Cada vez que tu proveedor mande precios nuevos. Lo que vuelve a venir se actualiza, y lo que no vino se puede sacar de stock en la misma revisión.
+
+  ¿Puedo cargar listados de varios proveedores?   Sí. Cargá cada uno por separado. Si en la revisión te propone sacar de stock productos de otro proveedor, destildá esa opción.
+
+  Cambié la ganancia y el catálogo sigue igual    Guardá los cambios y tocá Aplicar ganancias a todo el stock, o esperá al próximo listado.
+
+  Un producto quedó en la categoría equivocada    Pasale el caso a tu proveedor del sistema para corregir la regla.
+
+  ¿Mis clientes ven cuánto pago yo?               No. El catálogo solo muestra tu precio de venta.
+
+  El catálogo dice "no disponible"                Tu plan está suspendido o vencido. Comunicate con tu proveedor del sistema.
+
+  No aparece el botón Consultar                   Falta tu WhatsApp en Configuración.
+
+  Me olvidé la clave                              Pedile una nueva a tu proveedor del sistema.
+  ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------

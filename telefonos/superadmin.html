@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel maestro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Panel maestro: herramienta de trabajo, clara y prolija. Un solo acento (azul) para acciones. */
+:root{--bg:#f2f3f5;--panel:#fff;--ink:#15171a;--suave:#5f6670;--linea:#dfe2e6;--acento:#1f5fd1;--ok:#0f7a4f;--okbg:#e3f4ec;--warn:#9a5b00;--warnbg:#fff1d6;--err:#b3261e;--errbg:#fde6e4}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Geist,system-ui,sans-serif}
+button,input,textarea{font:inherit}
+button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 16px;font-weight:600}
+.btn{background:var(--ink);color:#fff}.btn-azul{background:var(--acento);color:#fff}.btn-sec{background:#fff;color:var(--ink);border:1px solid var(--linea)}
+.btn-chico{min-height:38px;font-size:14px;padding:0 12px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--acento);outline-offset:2px}
+input,textarea{width:100%;font-size:16px;border:1px solid var(--linea);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink)}
+header{background:var(--ink);color:#fff;padding:14px max(4vw,14px);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:19px;flex:1}
+main{max-width:1100px;margin:0 auto;padding:18px max(3vw,12px) 60px}
+#login{max-width:380px;margin:12vh auto;background:var(--panel);padding:28px;border-radius:16px;border-top:3px solid var(--acento)}
+#login h2{margin:0 0 6px}
+.numeros{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.numero{background:var(--panel);border-radius:14px;padding:14px;border:1px solid var(--linea)}
+.numero b{display:block;font-size:28px;line-height:1.1}
+.numero span{font-size:13px;color:var(--suave)}
+.barra{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.barra input{flex:1 1 220px}
+.bloque{background:var(--panel);border-radius:14px;padding:16px;border:1px solid var(--linea);margin-bottom:14px}
+.bloque h3{margin:0 0 12px;font-size:17px}
+.grilla{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.campo{display:flex;flex-direction:column;gap:5px;font-size:14px;font-weight:600}
+.campo small{font-weight:400;color:var(--suave);font-size:12.5px}
+.campo input,.campo textarea{font-weight:400}
+.ancho{grid-column:1/-1}
+.fila-clave{display:flex;gap:8px}
+.negocio{background:var(--panel);border:1px solid var(--linea);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.neg-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.neg-nombre{font-weight:700;font-size:17px}
+.neg-slug{font-size:13px;color:var(--suave);font-family:ui-monospace,monospace}
+.chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+.c-ok{background:var(--okbg);color:var(--ok)}.c-warn{background:var(--warnbg);color:var(--warn)}.c-err{background:var(--errbg);color:var(--err)}
+.neg-datos{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:14px;color:var(--suave);margin:8px 0}
+.neg-links{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.neg-links a{font-size:14px;color:var(--acento);font-weight:600;text-decoration:none;border:1px solid var(--linea);border-radius:999px;padding:6px 12px}
+.neg-acciones{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-top:1px solid var(--linea);padding-top:10px;margin-top:6px}
+.editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px;padding:12px;background:var(--bg);border-radius:12px}
+.resultado{background:var(--okbg);border-radius:12px;padding:14px;margin-top:12px}
+.resultado pre{white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;background:#fff;border-radius:8px;padding:10px;margin:8px 0;overflow-wrap:anywhere}
+.vacio{text-align:center;color:var(--suave);padding:30px 10px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:92vw}
+@media(max-width:640px){.numeros{grid-template-columns:repeat(2,minmax(0,1fr))}.grilla,.editor{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+
+<section id="login">
+  <h2>Panel maestro</h2>
+  <p style="color:var(--suave);margin-top:0">Administración de todos los negocios. Ingresá tu clave maestra.</p>
+  <form id="form-login">
+    <input id="clave" type="password" autocomplete="current-password" placeholder="Clave maestra" required>
+    <button class="btn" style="width:100%;margin-top:10px" id="btn-login">Entrar</button>
+    <p id="error-login" style="color:var(--err)"></p>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <h1>Panel maestro · Negocios</h1>
+    <button class="btn-sec btn-chico" id="btn-salir">Salir</button>
+  </header>
+  <main>
+    <div class="numeros" id="numeros"></div>
+
+    <div class="bloque">
+      <h3>Dar de alta un negocio</h3>
+      <form id="form-alta" class="grilla" novalidate>
+        <label class="campo">Nombre del negocio *<input name="nombre" required maxlength="60" placeholder="Ej: Celulares Don Pepe"></label>
+        <label class="campo">Link<input name="slug" maxlength="40" placeholder="se arma solo con el nombre"><small id="vista-link"></small></label>
+        <label class="campo">Clave inicial *
+          <span class="fila-clave"><input name="clave" required minlength="6"><button type="button" class="btn-sec btn-chico" id="generar">Generar</button></span>
+          <small>El negocio la puede cambiar después desde su panel</small>
+        </label>
+        <label class="campo">Vence el<input name="vence" type="date"><small>Vacío = sin vencimiento</small></label>
+        <label class="campo">Contacto<input name="contacto" maxlength="120" placeholder="Nombre y teléfono del dueño"></label>
+        <label class="campo">Notas<input name="notas" maxlength="200" placeholder="Plan, precio, etc."></label>
+        <label class="campo ancho">Usar una planilla existente (opcional)<input name="planillaId" placeholder="Pegá el link de la planilla si el negocio ya la tenía (ej. la versión anterior)"><small>Vacío = se crea una planilla nueva en tu Drive</small></label>
+        <div class="ancho"><button class="btn-azul" id="btn-alta">Crear negocio</button></div>
+      </form>
+      <div id="resultado-alta"></div>
+    </div>
+
+    <div class="barra">
+      <input id="buscar" type="search" placeholder="Buscar negocio…" aria-label="Buscar negocio">
+      <button class="btn-sec" id="recargar">Actualizar</button>
+    </div>
+    <div id="lista"></div>
+  </main>
+</div>
+
+<script src="config.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const LLAVE = 'catalogo_clave_maestra';
+  let clave = '';
+  let negocios = [];
+  const abiertos = {};
+
+  function avisar(texto) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = texto;
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 3000);
+  }
+
+  // Las llamadas del panel maestro no llevan negocio
+  async function maestro(accion, datos) {
+    const r = await fetch(URL_SCRIPT, { method: 'POST', body: JSON.stringify(Object.assign({ accion: accion, clave: clave }, datos || {})) });
+    const json = await r.json();
+    if (!json.ok) throw new Error(json.error || 'Error');
+    return json;
+  }
+
+  const base = () => new URL('./', location.href).href;
+  const linkCatalogo = slug => base() + '?n=' + encodeURIComponent(slug);
+  const linkAdmin = slug => base() + 'admin.html?n=' + encodeURIComponent(slug);
+  const fecha = f => f ? f.split('-').reverse().join('/') : '';
+  function sumarMeses(f, meses) {
+    const d = f ? new Date(f + 'T12:00:00') : new Date();
+    const hoy = new Date();
+    if (d < hoy) d.setTime(hoy.getTime());
+    // Si el día no existe en el mes destino (31/01 + 1 mes), queda el último día de ese mes
+    const dia = d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + meses);
+    d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  /* ---------- Login ---------- */
+  try { clave = localStorage.getItem(LLAVE) || ''; } catch (e) {}
+  async function ingresar(c) {
+    clave = c;
+    await cargar();
+    try { localStorage.setItem(LLAVE, c); } catch (e) {}
+    $('login').hidden = true;
+    $('app').hidden = false;
+  }
+  $('form-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('btn-login').disabled = true;
+    $('error-login').textContent = '';
+    try { await ingresar($('clave').value.trim()); }
+    catch (err) { $('error-login').textContent = err.message; }
+    $('btn-login').disabled = false;
+  });
+  if (clave) ingresar(clave).catch(() => { try { localStorage.removeItem(LLAVE); } catch (e) {} });
+  $('btn-salir').addEventListener('click', () => {
+    try { localStorage.removeItem(LLAVE); } catch (e) {}
+    location.reload();
+  });
+
+  /* ---------- Lista ---------- */
+  async function cargar() {
+    const r = await maestro('maestro_listar');
+    negocios = r.negocios;
+    pintar();
+  }
+  $('recargar').addEventListener('click', () => cargar().then(() => avisar('Lista actualizada')).catch(err => avisar(err.message)));
+  $('buscar').addEventListener('input', pintar);
+
+  function estadoDe(n) {
+    if (String(n.estado).toUpperCase() === 'SUSPENDIDO') return ['Suspendido', 'c-err'];
+    if (n.vencido) return ['Vencido', 'c-err'];
+    if (n.vence) {
+      const dias = Math.ceil((new Date(n.vence + 'T23:59:59') - new Date()) / 86400000);
+      if (dias <= 7) return ['Vence en ' + dias + (dias === 1 ? ' día' : ' días'), 'c-warn'];
+    }
+    return ['Activo', 'c-ok'];
+  }
+
+  function pintar() {
+    const activos = negocios.filter(n => n.activo).length;
+    const porVencer = negocios.filter(n => n.activo && estadoDe(n)[1] === 'c-warn').length;
+    $('numeros').innerHTML = [[negocios.length, 'negocios'], [activos, 'activos'], [porVencer, 'vencen esta semana'], [negocios.length - activos, 'suspendidos o vencidos']]
+      .map(x => '<div class="numero"><b>' + x[0] + '</b><span>' + x[1] + '</span></div>').join('');
+    const q = $('buscar').value.trim().toLowerCase();
+    const lista = negocios.filter(n => !q || (n.nombre + ' ' + n.slug + ' ' + n.contacto + ' ' + n.notas).toLowerCase().includes(q))
+      .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+    if (!lista.length) { $('lista').innerHTML = '<div class="vacio">' + (negocios.length ? 'No hay negocios con esa búsqueda.' : 'Todavía no diste de alta ningún negocio.') + '</div>'; return; }
+    $('lista').innerHTML = lista.map(n => {
+      const est = estadoDe(n);
+      const suspendido = String(n.estado).toUpperCase() === 'SUSPENDIDO';
+      const s = escaparHtml(n.slug);
+      return '<div class="negocio" data-slug="' + s + '">' +
+        '<div class="neg-cab"><div><div class="neg-nombre">' + escaparHtml(n.nombre) + '</div><div class="neg-slug">?n=' + s + '</div></div>' +
+        '<span class="chip ' + est[1] + '">' + escaparHtml(est[0]) + '</span></div>' +
+        '<div class="neg-datos">' +
+        '<span>Vence: ' + (n.vence ? escaparHtml(fecha(n.vence)) : 'sin vencimiento') + '</span>' +
+        (n.contacto ? '<span>👤 ' + escaparHtml(n.contacto) + '</span>' : '') +
+        (n.notas ? '<span>📝 ' + escaparHtml(n.notas) + '</span>' : '') +
+        '<span>Alta: ' + escaparHtml(fecha(n.creado)) + '</span></div>' +
+        '<div class="neg-links"><a href="' + escaparHtml(linkCatalogo(n.slug)) + '" target="_blank" rel="noopener">Catálogo ↗</a>' +
+        '<a href="' + escaparHtml(linkAdmin(n.slug)) + '" target="_blank" rel="noopener">Panel del negocio ↗</a>' +
+        (/^https:\/\//.test(n.planilla) ? '<a href="' + escaparHtml(n.planilla) + '" target="_blank" rel="noopener">Planilla ↗</a>' : '') + '</div>' +
+        '<div class="neg-acciones">' +
+        '<button class="btn-sec btn-chico" data-acc="mes">+1 mes</button>' +
+        (suspendido ? '<button class="btn-azul btn-chico" data-acc="activar">Activar</button>' : '<button class="btn-sec btn-chico" data-acc="suspender">Suspender</button>') +
+        '<button class="btn-sec btn-chico" data-acc="editar">Editar</button>' +
+        '<button class="btn-sec btn-chico" data-acc="copiar">Copiar links</button></div>' +
+        (abiertos[n.slug] ? editorHtml(n) : '') +
+        '</div>';
+    }).join('');
+  }
+
+  function editorHtml(n) {
+    return '<form class="editor" data-editor>' +
+      '<label class="campo">Nombre<input name="nombre" value="' + escaparHtml(n.nombre) + '" maxlength="60"></label>' +
+      '<label class="campo">Vence el<input name="vence" type="date" value="' + escaparHtml(n.vence) + '"></label>' +
+      '<label class="campo">Contacto<input name="contacto" value="' + escaparHtml(n.contacto) + '" maxlength="120"></label>' +
+      '<label class="campo">Notas<input name="notas" value="' + escaparHtml(n.notas) + '" maxlength="200"></label>' +
+      '<label class="campo ancho">Nueva clave para el negocio<input name="clave" placeholder="Dejalo vacío para no cambiarla" minlength="6"><small>Usalo si el negocio se olvidó la clave</small></label>' +
+      '<div class="ancho" style="display:flex;gap:8px"><button class="btn-azul btn-chico">Guardar</button><button type="button" class="btn-sec btn-chico" data-acc="cerrar">Cancelar</button></div></form>';
+  }
+
+  async function actualizar(slug, cambios, mensaje) {
+    try {
+      await maestro('maestro_actualizar', { slug: slug, cambios: cambios });
+      await cargar();
+      avisar(mensaje);
+    } catch (err) { avisar('Error: ' + err.message); }
+  }
+
+  $('lista').addEventListener('click', async e => {
+    const b = e.target.closest('button[data-acc]');
+    if (!b) return;
+    const caja = b.closest('.negocio');
+    const n = negocios.find(x => x.slug === caja.dataset.slug);
+    const acc = b.dataset.acc;
+    if (acc === 'editar') { abiertos[n.slug] = true; pintar(); return; }
+    if (acc === 'cerrar') { delete abiertos[n.slug]; pintar(); return; }
+    if (acc === 'copiar') {
+      const texto = n.nombre + '\nCatálogo para compartir: ' + linkCatalogo(n.slug) + '\nPanel de administración: ' + linkAdmin(n.slug);
+      try { await navigator.clipboard.writeText(texto); avisar('Links copiados'); } catch (err) { avisar(texto); }
+      return;
+    }
+    b.disabled = true;
+    if (acc === 'mes') await actualizar(n.slug, { vence: sumarMeses(n.vence, 1) }, 'Renovado hasta el ' + fecha(sumarMeses(n.vence, 1)));
+    if (acc === 'suspender') await actualizar(n.slug, { estado: 'SUSPENDIDO' }, n.nombre + ' suspendido: su catálogo y su panel dejan de funcionar');
+    if (acc === 'activar') await actualizar(n.slug, { estado: 'ACTIVO' }, n.nombre + ' activado');
+  });
+
+  $('lista').addEventListener('submit', async e => {
+    const f = e.target.closest('form[data-editor]');
+    if (!f) return;
+    e.preventDefault();
+    const slug = f.closest('.negocio').dataset.slug;
+    const cambios = { nombre: f.nombre.value, vence: f.vence.value, contacto: f.contacto.value, notas: f.notas.value };
+    if (f.clave.value) {
+      if (f.clave.value.length < 6) { avisar('La clave tiene que tener al menos 6 caracteres'); return; }
+      cambios.clave = f.clave.value;
+    }
+    delete abiertos[slug];
+    await actualizar(slug, cambios, 'Cambios guardados' + (cambios.clave ? '. Pasale la clave nueva al negocio.' : ''));
+  });
+
+  /* ---------- Alta ---------- */
+  const alta = $('form-alta');
+  function slugDe(t) {
+    return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  }
+  let slugTocado = false;
+  alta.slug.addEventListener('input', () => { slugTocado = true; mostrarLink(); });
+  alta.nombre.addEventListener('input', () => { if (!slugTocado) alta.slug.value = slugDe(alta.nombre.value); mostrarLink(); });
+  function mostrarLink() {
+    const s = slugDe(alta.slug.value);
+    $('vista-link').textContent = s ? 'Catálogo: ' + linkCatalogo(s) : '';
+  }
+  $('generar').addEventListener('click', () => {
+    const letras = 'abcdefghjkmnpqrstuvwxyz23456789';
+    const azar = new Uint32Array(10);
+    crypto.getRandomValues(azar);
+    alta.clave.value = Array.from(azar, n => letras[n % letras.length]).join('');
+  });
+
+  alta.addEventListener('submit', async e => {
+    e.preventDefault();
+    if (!alta.nombre.value.trim()) { avisar('Falta el nombre'); alta.nombre.focus(); return; }
+    if (alta.clave.value.length < 6) { avisar('La clave tiene que tener al menos 6 caracteres'); alta.clave.focus(); return; }
+    $('btn-alta').disabled = true;
+    const datos = { nombre: alta.nombre.value, slug: slugDe(alta.slug.value || alta.nombre.value), clave: alta.clave.value,
+      vence: alta.vence.value, contacto: alta.contacto.value, notas: alta.notas.value, planillaId: alta.planillaId.value.trim() };
+    try {
+      const r = await maestro('maestro_crear', { datos: datos });
+      const mensaje = '¡Hola! Ya está listo el catálogo de ' + datos.nombre + '.\n\n' +
+        '📱 Catálogo para compartir con tus clientes:\n' + linkCatalogo(r.slug) + '\n\n' +
+        '🔐 Tu panel de administración:\n' + linkAdmin(r.slug) + '\nClave: ' + datos.clave + '\n\n' +
+        'En el panel, entrá a "Configuración" para cargar tu logo, colores, WhatsApp e Instagram.';
+      $('resultado-alta').innerHTML = '<div class="resultado"><b>✓ ' + escaparHtml(datos.nombre) + ' creado.</b> Mensaje listo para mandarle:' +
+        '<pre id="mensaje-alta">' + escaparHtml(mensaje) + '</pre><button class="btn-sec btn-chico" id="copiar-alta">Copiar mensaje</button></div>';
+      $('copiar-alta').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(mensaje); avisar('Mensaje copiado'); } catch (err) { avisar('Copialo a mano desde el recuadro'); }
+      });
+      alta.reset();
+      slugTocado = false;
+      mostrarLink();
+      await cargar();
+    } catch (err) { avisar('No se pudo crear: ' + err.message); }
+    $('btn-alta').disabled = false;
+  });
+}
+</script>
+</body>
+</html>

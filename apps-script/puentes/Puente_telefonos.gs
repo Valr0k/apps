@@ -10,8 +10,8 @@
  *
  * Solo responde a pedidos firmados por tu Panel (HMAC-SHA256, válidos 5 minutos y de un solo uso).
  */
-// Link del panel de cada negocio (repo Negocios-Tecnologicos en GitHub Pages)
-const URL_ADMIN_NEGOCIOS = 'https://valr0k.github.io/Negocios-Tecnologicos/admin.html?n=';
+// Link del panel de cada negocio (carpeta telefonos del repo apps)
+const URL_ADMIN_NEGOCIOS = 'https://valr0k.github.io/apps/telefonos/admin.html?n=';
 
 function puenteHub(p) {
   const op = verificarPuente(p);

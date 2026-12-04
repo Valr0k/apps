@@ -1,0 +1,263 @@
+CATÁLOGO Y STOCK CON IA
+
+Manual del administrador
+
+Instalación, alta de negocios, cobros y mantenimiento del sistema
+
+Para vos, el dueño del sistema. No se entrega a los clientes.
+
+Versión 1 · Diciembre 2026
+
+1. Cómo está armado el sistema
+
+El sistema es una sola aplicación para todos tus clientes. Cada negocio tiene su propio catálogo, su propio panel con clave y su propia planilla, pero todo corre desde tu cuenta de Google y vos lo controlás desde el panel maestro.
+
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Pieza                              Dónde está                                  Para qué sirve
+  ---------------------------------- ------------------------------------------- ------------------------------------------------------------------------------------------------
+  Planilla maestra (hoja Negocios)   Tu Google Drive                             Lista de todos los negocios: link, estado, vencimiento, clave cifrada y su planilla.
+
+  Apps Script                        Dentro de la planilla maestra               Es el "motor": lee los listados, calcula precios, guarda y entrega los datos.
+
+  Planilla de cada negocio           Carpeta Catálogos - planillas de negocios   Hojas Stock, Historial y Config de ese negocio. Se crea sola al darlo de alta.
+
+  Logos                              Carpeta Catálogos - logos                   Los logos que suben los negocios (compartidos solo para ver).
+
+  Páginas web                        GitHub Pages                                index.html (catálogo), admin.html (panel del negocio), superadmin.html (tu panel) y config.js.
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Los links
+
+Con tu repositorio de GitHub Pages en https://TU-USUARIO.github.io/TU-REPO/, los links quedan así:
+
+  -------------------------------------------------------------------------------------------------
+  Link                   Quién lo usa                          Ejemplo
+  ---------------------- ------------------------------------- ------------------------------------
+  Catálogo del negocio   Los clientes del negocio (público)    …/TU-REPO/?n=tienda-demo
+
+  Panel del negocio      El dueño del negocio (con su clave)   …/TU-REPO/admin.html?n=tienda-demo
+
+  Panel maestro          Solo vos (con la clave maestra)       …/TU-REPO/superadmin.html
+  -------------------------------------------------------------------------------------------------
+
+  Nota: La parte ?n=tienda-demo es el link del negocio: identifica de qué negocio es cada catálogo y cada panel. Se arma solo con el nombre cuando lo das de alta.
+
+2. Qué necesitás antes de empezar
+
+-   Una cuenta de Google. Se recomienda un Gmail personal: algunas cuentas de empresa (Google Workspace) no permiten compartir archivos públicamente, y entonces los logos no se verían.
+
+-   Una cuenta de GitHub para publicar las páginas con GitHub Pages (gratis).
+
+-   Una clave de la IA de Google (Gemini), que se saca gratis en aistudio.google.com → Get API key. Se usa solo cuando un listado tiene un formato que el lector propio todavía no conoce.
+
+-   Los 5 archivos del sistema: Code.gs, index.html, admin.html, superadmin.html y config.js. Si los recibiste con .txt al final, sacáselo antes de usarlos.
+
+3. Instalación (una sola vez)
+
+3.1 Planilla maestra y motor
+
+1.  Entrá a sheets.google.com y creá una planilla en blanco. Ponele de nombre Sistema de catálogos - Maestra.
+
+2.  Andá a Extensiones → Apps Script. Borrá todo lo que aparece, pegá el contenido completo de Code.gs y guardá (ícono del disquete).
+
+3.  Arriba, en el desplegable de funciones, elegí instalar y tocá Ejecutar.
+
+4.  Google pide permisos: Revisar permisos → elegí tu cuenta → Configuración avanzada → Ir a (nombre del proyecto) (no seguro) → Permitir. Los permisos son para manejar planillas y guardar archivos (planillas de negocios y logos) en tu Drive.
+
+5.  Volvé a la planilla: tiene que aparecer la hoja Negocios. En tu Drive aparecen las carpetas Catálogos - planillas de negocios y Catálogos - logos.
+
+3.2 Claves
+
+1.  En Apps Script, tocá el engranaje ⚙️ Configuración del proyecto y bajá hasta Propiedades del script → Editar propiedades del script.
+
+2.  Vas a ver CLAVE_MAESTRA con una clave generada sola. Cambiala por una tuya, larga y que no uses en otro lado. Es la que abre tu panel maestro.
+
+3.  Tocá Agregar propiedad: nombre GEMINI_API_KEY, valor tu clave de Gemini. Guardá.
+
+3.3 Publicar el motor
+
+1.  Andá a Implementar → Nueva implementación. En el engranaje de tipo elegí Aplicación web.
+
+2.  Ejecutar como: Yo · Quién tiene acceso: Cualquier usuario. Tocá Implementar.
+
+3.  Copiá la URL de la aplicación web (termina en /exec). Es la dirección del motor.
+
+  Importante: "Cualquier usuario" es necesario para que los clientes vean los catálogos sin iniciar sesión. Los datos siguen protegidos: el panel de cada negocio pide su clave y el panel maestro pide la tuya.
+
+3.4 Publicar las páginas
+
+1.  Abrí config.js con un editor de texto y reemplazá PEGAR_AQUI_LA_URL_DEL_APPS_SCRIPT por la URL /exec (dejala entre las comillas).
+
+2.  En GitHub creá un repositorio público (por ejemplo catalogos).
+
+3.  Add file → Upload files: subí index.html, admin.html, superadmin.html y config.js. Tocá Commit changes.
+
+4.  Settings → Pages: en Source elegí Deploy from a branch, rama main, carpeta /(root) y Save. En 1 o 2 minutos las páginas quedan publicadas.
+
+5.  Abrí https://TU-USUARIO.github.io/TU-REPO/superadmin.html y entrá con tu clave maestra. Si entra, la instalación está completa.
+
+4. El panel maestro
+
+Arriba ves el resumen: total de negocios, activos, los que vencen en los próximos 7 días y los suspendidos o vencidos. Debajo, el formulario de alta y la lista de negocios.
+
+[Imagen: Panel maestro: resumen y alta de un negocio]
+
+4.1 Dar de alta un negocio
+
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Campo                         Qué poner
+  ----------------------------- --------------------------------------------------------------------------------------------------------------------------------------
+  Nombre del negocio *          El nombre comercial. Después el negocio lo puede cambiar desde su panel.
+
+  Link                          Se arma solo con el nombre (ej. "Celulares del Centro" → celulares-del-centro). Solo letras, números y guiones. No se puede repetir.
+
+  Clave inicial *               Mínimo 6 caracteres. Con Generar se crea una al azar. El negocio la puede cambiar después.
+
+  Vence el                      Fecha hasta la que está pago. Vacío = sin vencimiento.
+
+  Contacto / Notas              Para vos: dueño, teléfono, plan, precio, etc. El negocio no los ve.
+
+  Usar una planilla existente   Solo para migrar un negocio que ya tenía planilla (ver 4.3). Vacío = se crea una nueva.
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Al tocar Crear negocio se crea su planilla y aparece un mensaje listo para mandarle con el link del catálogo, el link del panel y la clave. Tocá Copiar mensaje y mandáselo por WhatsApp.
+
+  Consejo: Pedile al negocio que entre a Configuración apenas reciba el mensaje, para cargar su logo, colores, WhatsApp e Instagram antes de compartir el catálogo.
+
+4.2 Administrar los negocios
+
+[Imagen: Cada negocio con su estado, vencimiento, links y acciones]
+
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Botón                                           Qué hace
+  ----------------------------------------------- --------------------------------------------------------------------------------------------------------------------------------------------------------------
+  +1 mes                                          Extiende el vencimiento un mes. Si ya estaba vencido, cuenta desde hoy. Si el día no existe en el mes siguiente (ej. 31/01), queda el último día de ese mes.
+
+  Suspender / Activar                             Suspender corta el servicio al instante: el catálogo muestra "no disponible" y el panel no deja operar. Activar lo devuelve. No se borra ningún dato.
+
+  Editar                                          Cambiar nombre, vencimiento, contacto y notas. También sirve para darle una clave nueva si el negocio se la olvidó.
+
+  Copiar links                                    Copia el nombre con el link del catálogo y el del panel.
+
+  Catálogo ↗ / Panel del negocio ↗ / Planilla ↗   Abren el catálogo, el panel (te pide la clave del negocio) o su planilla.
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+  --------------------------------------------------------------------------------------------------------------------
+  Estado               Significado
+  -------------------- -----------------------------------------------------------------------------------------------
+  Activo               Funciona normalmente.
+
+  Vence en N días      Vence dentro de los próximos 7 días. Buen momento para cobrar.
+
+  Vencido              Pasó la fecha de vencimiento: se corta solo, igual que si lo suspendieras. Con +1 mes vuelve.
+
+  Suspendido           Lo cortaste vos a mano.
+  --------------------------------------------------------------------------------------------------------------------
+
+4.3 Migrar un negocio que ya tenía planilla
+
+Si un negocio ya usaba la versión anterior de la app (por ejemplo Luxury Imports), no hace falta cargar todo de nuevo:
+
+1.  Abrí su planilla actual y copiá el link de la barra del navegador.
+
+2.  En el panel maestro completá nombre y clave, y pegá el link en Usar una planilla existente.
+
+3.  Al crear, el sistema usa esa planilla, conserva el stock y le agrega lo que falte (hojas y opciones nuevas de Config).
+
+  Importante: La planilla tiene que ser tuya (o estar compartida con tu cuenta como editor). Si es de otra cuenta, primero hacé una copia en tu Drive y pegá el link de la copia.
+
+5. Cobros y vencimientos
+
+Un flujo simple para un plan mensual:
+
+-   Al dar de alta, poné como vencimiento la fecha hasta la que está pago.
+
+-   Revisá el panel maestro cada tanto: los que dicen Vence en N días son los que hay que cobrar.
+
+-   Cuando paga, tocá +1 mes. Si no paga, al pasar la fecha se corta solo; cuando pague, +1 mes lo reactiva y no pierde nada.
+
+-   Para un cliente sin vencimiento (por ejemplo tu propio negocio), dejá la fecha vacía.
+
+6. Actualizar el sistema
+
+Cuando recibís un Code.gs nuevo
+
+1.  En Apps Script, abrí Code.gs, borrá todo, pegá el nuevo y guardá.
+
+2.  Andá a Implementar → Gestionar implementaciones → tocá el lápiz ✏️ → en Versión elegí Nueva versión → Implementar.
+
+  Importante: Usá siempre Gestionar implementaciones. Si hacés una Nueva implementación, la URL /exec cambia y todos los catálogos dejan de funcionar hasta que actualices config.js.
+
+Cuando recibís páginas nuevas
+
+Reemplazá en GitHub el archivo que cambió (index.html, admin.html o superadmin.html). Si te llega un config.js nuevo, volvé a pegar tu URL /exec antes de subirlo. Los cambios aparecen para todos los negocios a la vez.
+
+7. Datos, respaldos y seguridad
+
+Dónde están los datos
+
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Hoja                          Contenido
+  ----------------------------- --------------------------------------------------------------------------------------------------------------------------------------
+  Negocios (planilla maestra)   slug, nombre, planilla_id, estado, vence, clave_hash, sal, contacto, notas, creado.
+
+  Stock (cada negocio)          Un renglón por variante: costo, precio de venta, cantidad, si está disponible, categoría, detalle y la línea original del proveedor.
+
+  Historial (cada negocio)      Cada alta, cambio de precio, venta, salida de stock y recálculo, con fecha.
+
+  Config (cada negocio)         Datos de contacto, colores, tipografía, logo, moneda, ganancias y redondeo.
+  --------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+-   No renombres hojas ni columnas y no toques clave_hash ni sal: el sistema las usa para funcionar.
+
+-   Respaldo: de vez en cuando hacé Archivo → Crear una copia de la planilla maestra. Google Sheets además guarda el historial de versiones (Archivo → Historial de versiones).
+
+Seguridad
+
+-   Las claves de los negocios se guardan cifradas: ni vos podés verlas. Si un negocio se la olvida, le das una nueva desde Editar.
+
+-   Después de 10 claves incorrectas en 10 minutos, ese panel se bloquea unos minutos.
+
+-   El catálogo público nunca muestra costos, ganancias ni la planilla.
+
+-   Tu clave maestra se cambia en Propiedades del script → CLAVE_MAESTRA. No la compartas con nadie.
+
+8. La IA y los límites de Google
+
+-   El sistema tiene un lector propio que entiende al instante los formatos de listados más comunes (celulares nuevos y usados, sellados, Mac, iPad, Watch, notebooks, parlantes, consolas, accesorios), sin usar la IA.
+
+-   Solo las líneas que el lector no entiende se mandan a la IA. En la revisión el negocio ve ⚡ Leído al instante, sin IA o 🤖 N líneas leídas con IA.
+
+-   Si un cliente sube un formato nuevo que tarda, pedile ese listado: se puede agregar al lector para que la próxima vez sea instantáneo.
+
+-   La IA usa tu clave de Gemini y tu cuota gratuita, compartida entre todos los negocios. Si está saturada, el sistema reintenta solo y pasa a un modelo de respaldo.
+
+-   Google limita cada ejecución del motor a 6 minutos y tiene cuotas diarias. Para negocios chicos sobra, porque los listados normales se procesan en segundos.
+
+9. Solución de problemas
+
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  Qué pasa                                           Qué hacer
+  -------------------------------------------------- ----------------------------------------------------------------------------------------------------------------------------
+  "Falta ejecutar instalar en la planilla maestra"   Ejecutá la función instalar desde Apps Script (punto 3.1).
+
+  El panel maestro dice "Clave incorrecta"           Revisá CLAVE_MAESTRA en Propiedades del script (mayúsculas y espacios cuentan).
+
+  "Demasiados intentos"                              Hubo 10 claves mal en poco tiempo. Esperá 10 minutos.
+
+  Un catálogo no carga o da error                    Revisá que la URL de config.js termine en /exec y que la implementación tenga acceso Cualquier usuario.
+
+  Cambié Code.gs y no se nota                        Falta publicar: Gestionar implementaciones → ✏️ → Nueva versión.
+
+  "No existe ese catálogo"                           El link está mal escrito. Copialo de nuevo desde el panel maestro (Copiar links).
+
+  "Este catálogo no está disponible"                 El negocio está suspendido o vencido. Revisá su estado en el panel maestro.
+
+  Un negocio se olvidó la clave                      Panel maestro → Editar → "Nueva clave para el negocio" → Guardar, y pasásela.
+
+  El logo no se ve en el catálogo                    Tu cuenta no permite compartir archivos públicamente (pasa con cuentas de empresa). Usá un Gmail personal para el sistema.
+
+  "La IA está saturada" (errores 429 o 503)          Es un límite temporal de Google. Esperar un minuto y volver a intentar.
+
+  "Falta cargar GEMINI_API_KEY"                      Agregá la propiedad GEMINI_API_KEY (punto 3.2).
+  -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
