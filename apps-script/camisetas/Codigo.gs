@@ -14,7 +14,7 @@
  * 4) Implementar → Gestionar implementaciones → ✏️ → Nueva versión (la URL /exec no cambia).
  */
 const CLAVE = "cambia-esta-clave";          // solo se usa si no cargaste CLAVE_DUENO en Propiedades
-const URL_PAGINA = "https://valr0k.github.io/Vestuario/index.html?n=";   // ajustá si tu repo tiene otro nombre
+const URL_PAGINA = "https://valr0k.github.io/vestuario/index.html?n=";   // repo Valr0k/vestuario en GitHub Pages
 const CARPETA_NEGOCIOS = "Vestuario - planillas de negocios";
 const HOJA_NEGOCIOS = "Negocios";
 const COLUMNAS_NEGOCIOS = ["slug", "nombre", "planilla_id", "estado", "vence", "clave_hash", "sal", "contacto", "creado"];
