@@ -62,6 +62,26 @@ footer a{color:inherit;text-decoration:underline}footer{background:#0f141b;color
 footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
 @media(max-width:860px){.hero .w,.registro{grid-template-columns:minmax(0,1fr)}header b{font-size:15px}}
 </style>
+<style>
+.comp{background:color-mix(in srgb,var(--a) 9%,#fff)}
+.comp table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(16,24,40,.06);font-size:16px}
+.comp th,.comp td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.comp thead th{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);background:#fafbfc}
+.comp thead th.yo{background:var(--c);color:#fff}
+.comp td.yo{background:color-mix(in srgb,var(--a) 14%,#fff);font-weight:600;color:var(--ink)}
+.comp td.yo::before{content:"✓ ";color:var(--c);font-weight:800}
+.comp td{color:var(--mut)}.comp tbody th{color:var(--ink);font-size:16px}
+.comp tr:last-child td,.comp tr:last-child th{border-bottom:0}
+@media (max-width:760px){
+  .comp table,.comp tbody,.comp tr,.comp th,.comp td{display:block}.comp thead{display:none}
+  .comp tr{border-bottom:8px solid color-mix(in srgb,var(--a) 9%,#fff)}
+  .comp tbody th{background:#fafbfc;border-bottom:0;padding-bottom:6px}
+  .comp td{border-bottom:0;padding:6px 16px}.comp td::after{content:none}
+  .comp td[data-l]:not(.yo)::before{content:attr(data-l) ": ";font-weight:700;color:var(--ink)}
+  .comp td.yo{margin:6px 0 0;padding:12px 16px}
+}
+</style>
+<style>.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>
 </head>
 <body>
 <header><div class="w"><b>Gestión de Kioscos</b><a class="btn" href="#probar">Probar gratis</a></div></header>
@@ -78,10 +98,11 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
 
 <section><div class="w"><h2>Todo lo que necesitás, en una sola app</h2><p class="lead">Pensada para el día a día de un negocio real, no para expertos en sistemas.</p><div class="func"><article><span class="ic" aria-hidden="true">🧾</span><h3>Ventas por ticket</h3><p>Varios productos por venta, en efectivo, Mercado Pago o mixto. El stock se descuenta solo.</p></article><article><span class="ic" aria-hidden="true">💰</span><h3>Cierre de caja sin errores</h3><p>Separa efectivo, Mercado Pago y cigarrillos, y te marca si sobra o falta plata.</p></article><article><span class="ic" aria-hidden="true">👥</span><h3>Cada uno con su rol</h3><p>Administración ve todo; gerente y empleado solo lo suyo, desde equipos autorizados.</p></article><article><span class="ic" aria-hidden="true">🚚</span><h3>Proveedores y deudas</h3><p>Mercadería que te dejan a pagar, pagos parciales y lo que vence en la semana.</p></article><article><span class="ic" aria-hidden="true">📈</span><h3>Gráficos del negocio</h3><p>Cada día comparado con el mismo día de la semana anterior.</p></article><article><span class="ic" aria-hidden="true">📱</span><h3>Sin instalar nada</h3><p>Funciona en el navegador de la PC, la tablet o el celular.</p></article></div></div></section>
 
+<section class="comp" id="por-que"><div class="w"><h2>¿Por qué esta y no otra?</h2><p class="lead">El problema de los sistemas genéricos es que están pensados para cualquier comercio. Esta app está hecha para cómo trabaja un kiosco.</p><table><thead><tr><th scope="col"><span class="sr">Tema</span></th><th scope="col">Cuaderno o Excel</th><th scope="col">Sistema genérico</th><th scope="col" class="yo">Gestión de Kioscos</th></tr></thead><tbody><tr><th scope="row">Cierre de caja</th><td data-l="Cuaderno o Excel">Se cuenta a mano y casi nunca da</td><td data-l="Sistema genérico">Una caja general para todo</td><td class="yo">Separa efectivo, Mercado Pago y cigarrillos, y te marca si sobra o falta</td></tr><tr><th scope="row">Empleados</th><td data-l="Cuaderno o Excel">Todos ven todo, o nadie anota</td><td data-l="Sistema genérico">Depende del sistema</td><td class="yo">Cada uno con su clave: gerente y empleado ven solo lo suyo, vos ves todo</td></tr><tr><th scope="row">Proveedores</th><td data-l="Cuaderno o Excel">Anotado en un cuaderno aparte</td><td data-l="Sistema genérico">Suele ser un módulo aparte, si lo tiene</td><td class="yo">Mercadería a pagar, pagos parciales y lo que vence esta semana, en la misma app</td></tr><tr><th scope="row">Para empezar</th><td data-l="Cuaderno o Excel">Gratis, pero todo a mano</td><td data-l="Sistema genérico">Muchas veces licencia o instalación en una PC</td><td class="yo">Un link y una clave: lo usás desde el celular, 14 días gratis y sin tarjeta</td></tr><tr><th scope="row">Si te trabás</th><td data-l="Cuaderno o Excel">Nadie te ayuda</td><td data-l="Sistema genérico">Soporte general</td><td class="yo">Manual paso a paso y te ayudamos a cargar tus primeros datos</td></tr></tbody></table></div></section>
 <section class="alt"><div class="w"><h2>Así se ve</h2><p class="lead">Deslizá para ver más pantallas.</p><div class="galeria"><figure><img src="img/kioscos-1.webp" width="1200" height="755" alt="Resumen del mes" loading="lazy" decoding="async"><figcaption>Resumen del mes</figcaption></figure><figure><img src="img/kioscos-2.webp" width="1200" height="755" alt="Registrar venta" loading="lazy" decoding="async"><figcaption>Registrar venta</figcaption></figure><figure><img src="img/kioscos-3.webp" width="1200" height="755" alt="Cierre de caja del gerente" loading="lazy" decoding="async"><figcaption>Cierre de caja del gerente</figcaption></figure><figure><img src="img/kioscos-4.webp" width="1200" height="755" alt="Gráficos de ventas" loading="lazy" decoding="async"><figcaption>Gráficos de ventas</figcaption></figure></div></div></section>
 
 <section id="probar"><div class="w registro">
-  <div><h2>Probala gratis 14 días</h2><p class="lead">Completá tus datos y te dejamos la app lista para tu negocio.</p>
+  <div><h2>Probala gratis 14 días</h2><p class="lead">Completá tus datos y te dejamos la app lista para tu negocio.</p><p class="precio" data-precio="kioscos" hidden style="font-weight:700;margin:-8px 0 16px"></p>
     <ul class="incluye"><li>Todas las funciones, sin límites</li><li>Sin tarjeta de crédito</li><li>Te ayudamos a cargar tus primeros datos</li><li>Si no seguís, no pagás nada</li></ul></div>
   <form id="form" novalidate>
     <label>Tu nombre<input name="nombre" autocomplete="name" maxlength="60" required></label>
@@ -101,6 +122,7 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
 <footer><div class="w"><span>Gestión de Kioscos · Desarrollado por Nicolás Ríos</span><span>Contacto: <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a></span><div class="legales" style="display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:10px;width:100%"><a href="terminos.html">Términos y condiciones</a><a href="privacidad.html">Política de privacidad</a><a href="arrepentimiento.html?tipo=arrepentimiento" style="border:2px solid #e57373;color:#e57373;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px">BOTÓN DE ARREPENTIMIENTO</a><a href="arrepentimiento.html?tipo=baja" style="border:2px solid #e57373;color:#e57373;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px">BOTÓN DE BAJA DE SERVICIO</a></div></div></footer>
 
 <script src="config.js"></script>
+<script src="precios.js" defer></script>
 <script>
 {
   const inicio = Date.now(), form = document.getElementById('form'), msg = document.getElementById('msg'), boton = document.getElementById('enviar');

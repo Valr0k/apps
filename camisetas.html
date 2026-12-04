@@ -62,6 +62,26 @@ footer a{color:inherit;text-decoration:underline}footer{background:#0f141b;color
 footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
 @media(max-width:860px){.hero .w,.registro{grid-template-columns:minmax(0,1fr)}header b{font-size:15px}}
 </style>
+<style>
+.comp{background:color-mix(in srgb,var(--a) 9%,#fff)}
+.comp table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(16,24,40,.06);font-size:16px}
+.comp th,.comp td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.comp thead th{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);background:#fafbfc}
+.comp thead th.yo{background:var(--c);color:#fff}
+.comp td.yo{background:color-mix(in srgb,var(--a) 14%,#fff);font-weight:600;color:var(--ink)}
+.comp td.yo::before{content:"✓ ";color:var(--c);font-weight:800}
+.comp td{color:var(--mut)}.comp tbody th{color:var(--ink);font-size:16px}
+.comp tr:last-child td,.comp tr:last-child th{border-bottom:0}
+@media (max-width:760px){
+  .comp table,.comp tbody,.comp tr,.comp th,.comp td{display:block}.comp thead{display:none}
+  .comp tr{border-bottom:8px solid color-mix(in srgb,var(--a) 9%,#fff)}
+  .comp tbody th{background:#fafbfc;border-bottom:0;padding-bottom:6px}
+  .comp td{border-bottom:0;padding:6px 16px}.comp td::after{content:none}
+  .comp td[data-l]:not(.yo)::before{content:attr(data-l) ": ";font-weight:700;color:var(--ink)}
+  .comp td.yo{margin:6px 0 0;padding:12px 16px}
+}
+</style>
+<style>.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>
 </head>
 <body>
 <header><div class="w"><b>Gestión de Indumentaria Deportiva</b><a class="btn" href="#probar">Probar gratis</a></div></header>
@@ -78,10 +98,11 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
 
 <section><div class="w"><h2>Todo lo que necesitás, en una sola app</h2><p class="lead">Pensada para el día a día de un negocio real, no para expertos en sistemas.</p><div class="func"><article><span class="ic" aria-hidden="true">👕</span><h3>Stock por modelo y talle</h3><p>Adulto y niño, con alerta cuando un talle se está por terminar.</p></article><article><span class="ic" aria-hidden="true">⚽</span><h3>Ventas personalizadas</h3><p>Nombre y número, canal, medio de pago, envío y estado de cada venta.</p></article><article><span class="ic" aria-hidden="true">📦</span><h3>Encargos</h3><p>Lo que pedís a pedido no descuenta stock y queda a la vista hasta que lo entregás.</p></article><article><span class="ic" aria-hidden="true">📊</span><h3>Resumen del mes</h3><p>Facturación, unidades, margen bruto, resultado y caja, más los clubes más vendidos.</p></article><article><span class="ic" aria-hidden="true">🧑‍🤝‍🧑</span><h3>Clientes y gastos</h3><p>Agenda de clientes con sus compras y gastos por categoría.</p></article><article><span class="ic" aria-hidden="true">🔄</span><h3>PC y celular juntos</h3><p>Se sincroniza sola y tiene respaldo de datos.</p></article></div></div></section>
 
+<section class="comp" id="por-que"><div class="w"><h2>¿Por qué esta y no otra?</h2><p class="lead">Los sistemas de ropa genéricos manejan talle y color, pero una tienda de camisetas necesita más.</p><table><thead><tr><th scope="col"><span class="sr">Tema</span></th><th scope="col">Cuaderno o Excel</th><th scope="col">Sistema genérico</th><th scope="col" class="yo">Gestión de Indumentaria Deportiva</th></tr></thead><tbody><tr><th scope="row">Personalización</th><td data-l="Cuaderno o Excel">En una nota o en el chat</td><td data-l="Sistema genérico">Sin campo para estampado</td><td class="yo">Cada venta guarda nombre y número, y se ve en el pedido</td></tr><tr><th scope="row">Encargos</th><td data-l="Cuaderno o Excel">Se pierden en WhatsApp</td><td data-l="Sistema genérico">Depende del sistema</td><td class="yo">Quedan a la vista hasta que los entregás, sin descontar stock</td></tr><tr><th scope="row">Ventas por redes</th><td data-l="Cuaderno o Excel">Hay que anotarlas aparte</td><td data-l="Sistema genérico">Pensados para el mostrador</td><td class="yo">Canal (Instagram, WhatsApp, local), envío y estado de cada venta</td></tr><tr><th scope="row">Qué se vende</th><td data-l="Cuaderno o Excel">No lo sabés hasta fin de mes</td><td data-l="Sistema genérico">Reportes generales</td><td class="yo">Clubes más vendidos, margen y resultado del mes de un vistazo</td></tr><tr><th scope="row">Para empezar</th><td data-l="Cuaderno o Excel">Gratis, pero todo a mano</td><td data-l="Sistema genérico">Muchas veces licencia o instalación en una PC</td><td class="yo">Desde el celular y la PC, sincronizados, 14 días gratis y sin tarjeta</td></tr></tbody></table></div></section>
 <section class="alt"><div class="w"><h2>Así se ve</h2><p class="lead">Deslizá para ver más pantallas.</p><div class="galeria"><figure><img src="img/camisetas-1.webp" width="1200" height="755" alt="Resumen del mes" loading="lazy" decoding="async"><figcaption>Resumen del mes</figcaption></figure><figure><img src="img/camisetas-2.webp" width="1200" height="755" alt="Nueva venta con personalización" loading="lazy" decoding="async"><figcaption>Nueva venta con personalización</figcaption></figure><figure><img src="img/camisetas-3.webp" width="1200" height="755" alt="Stock por talle" loading="lazy" decoding="async"><figcaption>Stock por talle</figcaption></figure><figure><img src="img/camisetas-4.webp" width="1200" height="755" alt="Ventas" loading="lazy" decoding="async"><figcaption>Ventas</figcaption></figure></div></div></section>
 
 <section id="probar"><div class="w registro">
-  <div><h2>Probala gratis 14 días</h2><p class="lead">Completá tus datos y te dejamos la app lista para tu negocio.</p>
+  <div><h2>Probala gratis 14 días</h2><p class="lead">Completá tus datos y te dejamos la app lista para tu negocio.</p><p class="precio" data-precio="camisetas" hidden style="font-weight:700;margin:-8px 0 16px"></p>
     <ul class="incluye"><li>Todas las funciones, sin límites</li><li>Sin tarjeta de crédito</li><li>Te ayudamos a cargar tus primeros datos</li><li>Si no seguís, no pagás nada</li></ul></div>
   <form id="form" novalidate>
     <label>Tu nombre<input name="nombre" autocomplete="name" maxlength="60" required></label>
@@ -101,6 +122,7 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
 <footer><div class="w"><span>Gestión de Indumentaria Deportiva · Desarrollado por Nicolás Ríos</span><span>Contacto: <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a></span><div class="legales" style="display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:10px;width:100%"><a href="terminos.html">Términos y condiciones</a><a href="privacidad.html">Política de privacidad</a><a href="arrepentimiento.html?tipo=arrepentimiento" style="border:2px solid #e57373;color:#e57373;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px">BOTÓN DE ARREPENTIMIENTO</a><a href="arrepentimiento.html?tipo=baja" style="border:2px solid #e57373;color:#e57373;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px">BOTÓN DE BAJA DE SERVICIO</a></div></div></footer>
 
 <script src="config.js"></script>
+<script src="precios.js" defer></script>
 <script>
 {
   const inicio = Date.now(), form = document.getElementById('form'), msg = document.getElementById('msg'), boton = document.getElementById('enviar');

@@ -62,6 +62,26 @@ footer a{color:inherit;text-decoration:underline}footer{background:#0f141b;color
 footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
 @media(max-width:860px){.hero .w,.registro{grid-template-columns:minmax(0,1fr)}header b{font-size:15px}}
 </style>
+<style>
+.comp{background:color-mix(in srgb,var(--a) 9%,#fff)}
+.comp table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(16,24,40,.06);font-size:16px}
+.comp th,.comp td{padding:14px 16px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+.comp thead th{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--mut);background:#fafbfc}
+.comp thead th.yo{background:var(--c);color:#fff}
+.comp td.yo{background:color-mix(in srgb,var(--a) 14%,#fff);font-weight:600;color:var(--ink)}
+.comp td.yo::before{content:"✓ ";color:var(--c);font-weight:800}
+.comp td{color:var(--mut)}.comp tbody th{color:var(--ink);font-size:16px}
+.comp tr:last-child td,.comp tr:last-child th{border-bottom:0}
+@media (max-width:760px){
+  .comp table,.comp tbody,.comp tr,.comp th,.comp td{display:block}.comp thead{display:none}
+  .comp tr{border-bottom:8px solid color-mix(in srgb,var(--a) 9%,#fff)}
+  .comp tbody th{background:#fafbfc;border-bottom:0;padding-bottom:6px}
+  .comp td{border-bottom:0;padding:6px 16px}.comp td::after{content:none}
+  .comp td[data-l]:not(.yo)::before{content:attr(data-l) ": ";font-weight:700;color:var(--ink)}
+  .comp td.yo{margin:6px 0 0;padding:12px 16px}
+}
+</style>
+<style>.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}</style>
 </head>
 <body>
 <header><div class="w"><b>Stock y Catálogo de Tecnología</b><a class="btn" href="#probar">Probar gratis</a></div></header>
@@ -78,10 +98,11 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
 
 <section><div class="w"><h2>Todo lo que necesitás, en una sola app</h2><p class="lead">Pensada para el día a día de un negocio real, no para expertos en sistemas.</p><div class="func"><article><span class="ic" aria-hidden="true">🤖</span><h3>Carga con IA</h3><p>Pegás el listado tal cual llega: lee modelo, capacidad, batería, estado y precio.</p></article><article><span class="ic" aria-hidden="true">✅</span><h3>Verificación doble</h3><p>Lo lee dos veces y controla cada dato contra tu mensaje antes de cargar.</p></article><article><span class="ic" aria-hidden="true">💵</span><h3>Tu ganancia, automática</h3><p>Monto fijo o porcentaje por categoría, con redondeo hacia arriba.</p></article><article><span class="ic" aria-hidden="true">🛍️</span><h3>Catálogo con tu marca</h3><p>Tu logo, tus colores y tus redes, en un link para compartir.</p></article><article><span class="ic" aria-hidden="true">💬</span><h3>Consultas por WhatsApp</h3><p>El cliente elige modelo, capacidad y color, y te escribe con todo armado.</p></article><article><span class="ic" aria-hidden="true">🔋</span><h3>Nuevos y usados</h3><p>Batería con indicador en los usados y categorías para celulares, Mac, consolas y más.</p></article></div></div></section>
 
+<section class="comp" id="por-que"><div class="w"><h2>¿Por qué esta y no otra?</h2><p class="lead">Un sistema de stock común te hace cargar precio por precio. Esta app lee el listado del proveedor por vos.</p><table><thead><tr><th scope="col"><span class="sr">Tema</span></th><th scope="col">Cuaderno o Excel</th><th scope="col">Sistema genérico</th><th scope="col" class="yo">Stock y Catálogo de Tecnología</th></tr></thead><tbody><tr><th scope="row">Cargar el listado</th><td data-l="Cuaderno o Excel">Copiar y pegar precio por precio</td><td data-l="Sistema genérico">Carga manual o importando una planilla</td><td class="yo">Pegás el mensaje de WhatsApp tal cual, de cualquier proveedor</td></tr><tr><th scope="row">Errores</th><td data-l="Cuaderno o Excel">Un número mal copiado y vendés a pérdida</td><td data-l="Sistema genérico">Lo que cargues, queda</td><td class="yo">Lo lee dos veces y controla cada dato contra tu mensaje; lo dudoso queda para revisar</td></tr><tr><th scope="row">Tu ganancia</th><td data-l="Cuaderno o Excel">Fórmulas a mano en cada fila</td><td data-l="Sistema genérico">Depende del sistema</td><td class="yo">Monto fijo o porcentaje por categoría, redondeado hacia arriba, automático</td></tr><tr><th scope="row">Mostrar el stock</th><td data-l="Cuaderno o Excel">Fotos de listas que nadie entiende</td><td data-l="Sistema genérico">Tienda online aparte, que hay que mantener</td><td class="yo">Catálogo con tu marca en un link, siempre actualizado</td></tr><tr><th scope="row">Consultas</th><td data-l="Cuaderno o Excel">&quot;¿Tenés el 15 Pro en azul?&quot; por chat</td><td data-l="Sistema genérico">Carrito y checkout</td><td class="yo">El cliente elige modelo, capacidad y color y te escribe por WhatsApp con todo armado</td></tr></tbody></table></div></section>
 <section class="alt"><div class="w"><h2>Así se ve</h2><p class="lead">Deslizá para ver más pantallas.</p><div class="galeria"><figure><img src="img/telefonos-1.webp" width="1200" height="755" alt="Chat para pegar el listado" loading="lazy" decoding="async"><figcaption>Chat para pegar el listado</figcaption></figure><figure><img src="img/telefonos-2.webp" width="1200" height="755" alt="Verificación antes de cargar" loading="lazy" decoding="async"><figcaption>Verificación antes de cargar</figcaption></figure><figure><img src="img/telefonos-3.webp" width="1200" height="755" alt="Catálogo público" loading="lazy" decoding="async"><figcaption>Catálogo público</figcaption></figure><figure><img src="img/telefonos-4.webp" width="1200" height="755" alt="Detalle del equipo" loading="lazy" decoding="async"><figcaption>Detalle del equipo</figcaption></figure></div></div></section>
 
 <section id="probar"><div class="w registro">
-  <div><h2>Probala gratis 14 días</h2><p class="lead">Completá tus datos y te dejamos la app lista para tu negocio.</p>
+  <div><h2>Probala gratis 14 días</h2><p class="lead">Completá tus datos y te dejamos la app lista para tu negocio.</p><p class="precio" data-precio="telefonos" hidden style="font-weight:700;margin:-8px 0 16px"></p>
     <ul class="incluye"><li>Todas las funciones, sin límites</li><li>Sin tarjeta de crédito</li><li>Te ayudamos a cargar tus primeros datos</li><li>Si no seguís, no pagás nada</li></ul></div>
   <form id="form" novalidate>
     <label>Tu nombre<input name="nombre" autocomplete="name" maxlength="60" required></label>
@@ -101,6 +122,7 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
 <footer><div class="w"><span>Stock y Catálogo de Tecnología · Desarrollado por Nicolás Ríos</span><span>Contacto: <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a></span><div class="legales" style="display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:10px;width:100%"><a href="terminos.html">Términos y condiciones</a><a href="privacidad.html">Política de privacidad</a><a href="arrepentimiento.html?tipo=arrepentimiento" style="border:2px solid #e57373;color:#e57373;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px">BOTÓN DE ARREPENTIMIENTO</a><a href="arrepentimiento.html?tipo=baja" style="border:2px solid #e57373;color:#e57373;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px">BOTÓN DE BAJA DE SERVICIO</a></div></div></footer>
 
 <script src="config.js"></script>
+<script src="precios.js" defer></script>
 <script>
 {
   const inicio = Date.now(), form = document.getElementById('form'), msg = document.getElementById('msg'), boton = document.getElementById('enviar');
