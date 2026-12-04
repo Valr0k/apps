@@ -4,9 +4,9 @@ const URL_HUB = 'https://script.google.com/macros/s/AKfycbxYSU2WCKIMbUFKgOJoLuV3
 
 // 2) Dirección pública de cada landing (para armar los links de publicidad del panel)
 const URL_LANDINGS = {
-  kioscos:   'https://tuappdenegocio.com.ar/kioscos.html',
-  camisetas: 'https://tuappdenegocio.com.ar/camisetas.html',
-  telefonos: 'https://tuappdenegocio.com.ar/telefonos.html'
+  kioscos:   'https://valr0k.github.io/apps/kioscos.html',
+  camisetas: 'https://valr0k.github.io/apps/camisetas.html',
+  telefonos: 'https://valr0k.github.io/apps/telefonos.html'
 };
 
 // 3) Opcional: medición de anuncios. Dejalos vacíos si no los usás (no se carga nada).

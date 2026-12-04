@@ -29,7 +29,7 @@
 3. Abrí `config.js` en GitHub (lápiz ✏️) y pegá la URL del paso 1.5 en `URL_HUB`.
 4. **Settings → Pages →** rama `main` → Save.
 5. Queda en:
-   - Portada: `https://tuappdenegocio.com.ar/`
+   - Portada: `https://valr0k.github.io/apps/`
    - Landings: `.../apps/kioscos.html`, `.../apps/camisetas.html`, `.../apps/telefonos.html`
    - Tu panel: `.../apps/admin.html`
 
