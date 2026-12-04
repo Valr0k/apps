@@ -1,6 +1,6 @@
 // ── Configuración del sitio (landings + panel) ──
 // 1) Pegá acá la URL de la implementación de Panel.gs (termina en /exec)
-const URL_HUB = 'https://script.google.com/macros/s/AKfycbwsS8bJkbYQmEpUSphrzeOGrRtKQ2jnEnsKMCeNQJvjMQtJISc6GdKb8X68CmrdhGmY/exec';
+const URL_HUB = 'https://script.google.com/macros/s/AKfycbxYSU2WCKIMbUFKgOJoLuV3Uxz2aJ1-TZeCaxl_B80Yg0q-cklydsF3Pvkhw8gv7dxhHw/exec';
 
 // 2) Dirección pública de cada landing (para armar los links de publicidad del panel)
 const URL_LANDINGS = {
