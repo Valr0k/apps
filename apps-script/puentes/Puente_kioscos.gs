@@ -10,6 +10,9 @@
  *
  * Solo responde a pedidos firmados por tu Panel (HMAC-SHA256, válidos 5 minutos y de un solo uso).
  */
+// Página de la app en tu dominio (repo apps, carpeta kioscos/app)
+const URL_APP_KIOSCOS = 'https://tuappdenegocio.com.ar/kioscos/app/?k=';
+
 function puenteHub(p) {
   const op = verificarPuente(p);
   const d = op.datos || {};
@@ -17,7 +20,7 @@ function puenteHub(p) {
     const clave = claveAlAzarPuente();
     const r = crearKiosco({ negocio: d.negocio, responsable: d.nombre, email: d.email, telefono: d.telefono,
       claveAdmin: clave, codigo: d.slug, codigoAlta: CODIGO_DE_ALTA });
-    return { ok: true, acceso: r.link, clave: clave, codigoApp: r.codigo };
+    return { ok: true, acceso: URL_APP_KIOSCOS + encodeURIComponent(r.codigo), clave: clave, codigoApp: r.codigo };
   }
   if (op.operacion === 'suspender' || op.operacion === 'activar') {
     conCandado(function () {
