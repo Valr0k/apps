@@ -183,6 +183,31 @@ window.addEventListener("load", function() {
   }
   .grilla-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
   .grilla-2 > .tarjeta { margin-bottom: 0; }
+  /* ── Mi marca ── */
+  .marca-editor { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin: 14px 0; align-items: start; }
+  .etiqueta-campo { font-size: 14px; font-weight: 600; display: block; margin-bottom: 6px; }
+  .marca-logo-fila { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .color-campo { display: grid !important; grid-template-columns: 52px 1fr; gap: 0 12px; align-items: center; margin-bottom: 12px; font-weight: 600; font-size: 14px; }
+  .color-campo span { align-self: end; } .color-campo small { align-self: start; }
+  .color-campo input[type=color] { grid-row: span 2; width: 52px; height: 44px; padding: 2px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; cursor: pointer; }
+  .color-campo small { color: var(--suave); font-weight: 400; font-size: 12.5px; }
+  .marca-vista { display: grid; grid-template-columns: 130px 1fr; border-radius: 12px; overflow: hidden; border: 1px solid var(--borde); min-height: 150px; font-size: 12px; }
+  .mv-lateral { background: var(--lateral); color: #fff; padding: 10px 8px; display: grid; align-content: start; gap: 6px; }
+  .mv-logo { width: 30px; height: 30px; border-radius: 8px; background: var(--amarillo); display: grid; place-items: center; overflow: hidden; }
+  .mv-logo img { width: 100%; height: 100%; object-fit: cover; }
+  .mv-nombre { font-weight: 700; font-size: 12.5px; margin-bottom: 4px; }
+  .mv-item { padding: 5px 6px; border-radius: 6px; opacity: .85; } .mv-item.activa { background: var(--amarillo); color: var(--texto-acento, var(--texto)); opacity: 1; font-weight: 700; }
+  .mv-cuerpo { background: var(--fondo); padding: 12px; display: grid; align-content: start; gap: 10px; }
+  .mv-boton { justify-self: start; background: var(--primario); color: #fff; padding: 6px 12px; border-radius: 8px; font-weight: 700; }
+  .mv-barra { height: 10px; border-radius: 99px; background: linear-gradient(90deg, var(--primario) 0 60%, var(--primario-claro) 60%); }
+  #pestanias button.activa { color: var(--texto-acento, var(--texto)) !important; }
+  /* ── Sucursales ── */
+  .selector-sucursal { max-width: 220px; }
+  .tabla-sucursales td.num, .tabla-sucursales th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tabla-sucursales tr.actual td:first-child { font-weight: 700; }
+  .tabla-sucursales tr.total td { border-top: 2px solid var(--texto); font-weight: 800; }
+  .chip-suc { display: inline-block; font-size: 11.5px; border-radius: 99px; padding: 1px 8px; background: var(--primario-claro); color: var(--primario-oscuro); margin-left: 6px; font-weight: 600; }
+  .chip-suc.mal { background: var(--rojo-claro); color: var(--rojo); }
   /* ── Resumen explicado ── */
   .rs-ayuda { font-size: 13.5px; color: var(--suave); margin: -4px 0 12px; line-height: 1.45; }
   .rs-avisos { display: grid; gap: 10px; margin-bottom: 16px; }
@@ -376,6 +401,7 @@ window.addEventListener("load", function() {
     <button data-roles="admin" data-vista="proveedores" title="Proveedores y deudas"><span class="icono">🚚</span><span class="texto-menu">Proveedores y deudas</span></button>
     <button data-roles="admin" data-vista="gastos" title="Gastos"><span class="icono">💸</span><span class="texto-menu">Gastos</span></button>
     <button data-roles="admin" data-vista="agenda" title="Agenda"><span class="icono">📇</span><span class="texto-menu">Agenda</span></button>
+    <button data-roles="admin" data-vista="sucursales" title="Mis sucursales"><span class="icono">🏬</span><span class="texto-menu">Mis sucursales</span></button>
     <button data-roles="admin" data-vista="accesos" title="Accesos"><span class="icono">🔐</span><span class="texto-menu">Accesos</span></button>
   </nav>
   <div class="pie-lateral">
@@ -389,6 +415,7 @@ window.addEventListener("load", function() {
 <div class="barra-superior">
   <button class="boton-icono" id="botonMenu" title="Mostrar / ocultar menú" aria-label="Menú">☰</button>
   <h1 id="tituloSeccion">🏪</h1>
+  <select id="selectorSucursal" title="Cambiar de sucursal" data-roles="admin" class="solo-sesion selector-sucursal oculto" aria-label="Sucursal"></select>
   <select id="filtroMes" title="Mes a mostrar" data-roles="admin" class="solo-sesion"></select>
   <button class="boton-icono solo-sesion" id="botonRecargar" title="Volver a leer la planilla" data-roles="admin">⟳</button>
   <button class="boton-retiro solo-sesion" id="botonRetiro">🚪 Me retiro</button>
@@ -482,6 +509,24 @@ window.addEventListener("load", function() {
   </section>
 
   
+  <section class="vista" id="vista-sucursales">
+    <div class="tarjeta">
+      <h3>Todas tus sucursales juntas</h3>
+      <p class="rs-ayuda">Lo de este mes de cada sucursal, para comparar cuál vende más y dónde hay algo para revisar. Tocá <b>Abrir</b> para entrar a una sin volver a poner la clave.</p>
+      <div id="grupoTotales"></div>
+      <div class="tabla-contenedor" id="tablaSucursales"><p class="vacio">Cargando…</p></div>
+    </div>
+    <div class="tarjeta">
+      <h3>Agregar una sucursal</h3>
+      <p class="rs-ayuda">Se crea con tu misma clave de administración y tu misma marca. Tiene su propia caja, su stock, sus proveedores y sus empleados. Cada sucursal tiene su propio plan y arranca con la prueba gratis.</p>
+      <form id="formSucursal" class="acciones" style="align-items:flex-end">
+        <label style="flex:1;min-width:220px">Nombre de la sucursal <input name="nombre" maxlength="40" required placeholder="Ej: Sucursal Once"></label>
+        <button class="boton" type="submit">➕ Crear sucursal</button>
+      </form>
+      <p class="nota" id="notaSucursal"></p>
+    </div>
+  </section>
+
   <section class="vista" id="vista-vender">
     <div class="caja-inicial" data-roles="empleado">
       <div><span>Caja inicial de tu turno</span><strong id="cajaInicialEmpleado">—</strong></div>
@@ -662,20 +707,36 @@ window.addEventListener("load", function() {
       </form>
     </div>
     <div class="tarjeta">
-      <h2>Datos del negocio</h2>
-      <p class="nota" style="margin:-6px 0 12px">Se ven en el menú, en la pantalla de ingreso y en la pestaña del navegador.</p>
+      <h2>🎨 Mi marca</h2>
+      <p class="nota" style="margin:-6px 0 12px">Así se ve tu app: en el menú, en la pantalla de ingreso y en la pestaña del navegador. Si tenés varias sucursales, la marca es la misma para todas.</p>
       <form id="formNegocio" autocomplete="off">
         <div class="campos" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
-          <label>Nombre <input name="nombre" maxlength="40" placeholder="Ej: Kiosco Central"></label>
-          <label>Segunda línea (opcional) <input name="subtitulo" maxlength="40" placeholder="Ej: 24 horas"></label>
-          <label style="grid-column:1/-1">Logo: link de la imagen (sirve el link "compartir" de Google Drive)
-            <input name="logo" placeholder="https://drive.google.com/file/d/…/view?usp=sharing"></label>
+          <label>Nombre del negocio <input name="nombre" maxlength="40" placeholder="Ej: Kiosco Central"></label>
+          <label>Segunda línea o nombre de esta sucursal <input name="subtitulo" maxlength="40" placeholder="Ej: Sucursal Once · 24 horas"></label>
         </div>
-        <p class="nota">La imagen de Drive tiene que estar compartida como "Cualquier persona con el enlace".</p>
-        <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
-          <img id="vistaLogo" class="vista-logo oculto" alt="Vista previa del logo">
-          <div class="acciones" style="margin:0"><button class="boton" type="submit">Guardar datos del negocio</button></div>
+        <div class="marca-editor">
+          <div class="marca-logo">
+            <span class="etiqueta-campo">Logo</span>
+            <div class="marca-logo-fila">
+              <img id="vistaLogo" class="vista-logo oculto" alt="Vista previa del logo">
+              <label class="boton secundario" style="cursor:pointer">📷 Subir logo<input type="file" id="archivoLogo" accept="image/png,image/jpeg,image/webp" hidden></label>
+              <button type="button" class="boton secundario chico" id="quitarLogo">Quitar</button>
+            </div>
+            <p class="nota">PNG, JPG o WEBP de hasta 1 MB. Mejor si es cuadrado.</p>
+            <details class="nota"><summary>O pegá un link de Google Drive</summary><input name="logo" placeholder="https://drive.google.com/file/d/…/view?usp=sharing" style="margin-top:6px;width:100%"></details>
+          </div>
+          <div class="marca-colores">
+            <label class="color-campo"><input type="color" name="colorPrincipal" value="#1d4ed8"><span>Color principal</span><small>Botones, títulos y menú</small></label>
+            <label class="color-campo"><input type="color" name="colorAcento" value="#ffc93c"><span>Color de acento</span><small>Opción elegida del menú y detalles</small></label>
+            <button type="button" class="boton secundario chico" id="coloresOriginales">Volver a los colores originales</button>
+            <p class="nota" id="avisoContraste"></p>
+          </div>
+          <div class="marca-vista" id="vistaMarca" aria-hidden="true">
+            <div class="mv-lateral"><div class="mv-logo" id="mvLogo">🏪</div><div class="mv-nombre" id="mvNombre">Kiosco</div><div class="mv-item activa">📊 Resumen</div><div class="mv-item">🛒 Registrar venta</div></div>
+            <div class="mv-cuerpo"><div class="mv-boton">Guardar</div><div class="mv-barra"></div></div>
+          </div>
         </div>
+        <div class="acciones"><button class="boton" type="submit">Guardar mi marca</button></div>
       </form>
     </div>
     <div class="tarjeta">
@@ -2301,6 +2362,9 @@ function aplicarMarca(negocio) {
     subtitulo: SUBTITULO_NEGOCIO,
     logo: negocio.logo || LOGO_URL
   };
+  marca.colorPrincipal = negocio.colorPrincipal || "";
+  marca.colorAcento = negocio.colorAcento || "";
+  aplicarColores(marca.colorPrincipal, marca.colorAcento);
   document.getElementById("nombreNegocio").innerHTML = escapar(marca.nombre) + (marca.subtitulo ? `<small>${escapar(marca.subtitulo)}</small>` : "");
   document.title = textoMarca() || "Kiosco";
   if (!sesion || document.body.classList.contains("sin-menu")) document.getElementById("tituloSeccion").textContent = "🏪 " + textoMarca();
@@ -2450,6 +2514,8 @@ function abrirApp() {
     } catch (e) {}
     cambiarVista(vista);
     cargarTodo();
+    dibujarSelectorSucursal();
+    refrescarSucursales();
   } else {
     cambiarVista("vender");
     cargarCatalogoCaja();
@@ -3122,6 +3188,9 @@ async function cargarAccesos() {
     f.subtitulo.value = configAccesos.negocio.subtitulo || "";
     f.logo.value = configAccesos.negocio.logo || "";
     mostrarVistaLogo(configAccesos.negocio.logo || "");
+    f.colorPrincipal.value = configAccesos.negocio.colorPrincipal || COLORES_ORIGINALES.principal;
+    f.colorAcento.value = configAccesos.negocio.colorAcento || COLORES_ORIGINALES.acento;
+    vistaPreviaMarca();
   } catch (e) {
     document.getElementById("notaClaves").textContent = "No se pudieron leer las claves: " + e.message;
   }
@@ -3217,7 +3286,9 @@ async function guardarNegocio(evento) {
         negocio: {
           nombre: f.nombre.value,
           subtitulo: f.subtitulo.value,
-          logo: f.logo.value
+          logo: f.logo.value,
+          colorPrincipal: f.colorPrincipal.value,
+          colorAcento: f.colorAcento.value
         }
       }
     });
@@ -3225,7 +3296,7 @@ async function guardarNegocio(evento) {
     guardarLocal("kiosco_marca", configAccesos.negocio);
     aplicarMarca(configAccesos.negocio);
     mostrarVistaLogo(configAccesos.negocio.logo);
-    mostrarAviso("Datos del negocio guardados");
+    mostrarAviso("Tu marca quedó guardada");
   } catch (e) {
     mostrarAviso(e.message, true);
   } finally {
@@ -3252,6 +3323,147 @@ async function archivarAhora() {
   }
 }
 
+/* ── Mi marca: colores ── */
+const COLORES_ORIGINALES = { principal: "#1d4ed8", acento: "#ffc93c" };
+function hexARgb(h) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function rgbAHex(c) { return "#" + c.map(x => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join(""); }
+function mezclar(h, con, p) { const a = hexARgb(h), b = hexARgb(con); return rgbAHex(a.map((x, i) => x + (b[i] - x) * p)); }
+function luminancia(h) { return hexARgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0); }
+function contraste(a, b) { const x = luminancia(a), y = luminancia(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); }
+
+function aplicarColores(principal, acento) {
+  const raiz = document.documentElement.style;
+  principal = hexARgb(principal) ? principal : COLORES_ORIGINALES.principal;
+  acento = hexARgb(acento) ? acento : COLORES_ORIGINALES.acento;
+  const original = principal === COLORES_ORIGINALES.principal && acento === COLORES_ORIGINALES.acento;
+  ["--primario", "--primario-oscuro", "--primario-claro", "--lateral", "--amarillo", "--amarillo-claro", "--texto-acento"].forEach(v => raiz.removeProperty(v));
+  if (original) return;
+  raiz.setProperty("--primario", principal);
+  raiz.setProperty("--primario-oscuro", mezclar(principal, "#000000", .35));
+  raiz.setProperty("--primario-claro", mezclar(principal, "#ffffff", .88));
+  raiz.setProperty("--lateral", mezclar(principal, "#000000", .55));
+  raiz.setProperty("--amarillo", acento);
+  raiz.setProperty("--amarillo-claro", mezclar(acento, "#ffffff", .85));
+  raiz.setProperty("--texto-acento", contraste(acento, "#14213d") >= contraste(acento, "#ffffff") ? "#14213d" : "#ffffff");
+}
+
+function vistaPreviaMarca() {
+  const f = document.getElementById("formNegocio").elements;
+  aplicarColores(f.colorPrincipal.value, f.colorAcento.value);
+  document.getElementById("mvNombre").textContent = f.nombre.value || "Mi negocio";
+  const logo = linkDeImagenLocal(f.logo.value);
+  document.getElementById("mvLogo").innerHTML = /^https:\/\//.test(logo) ? `<img src="${escapar(logo)}" alt="">` : "🏪";
+  const avisos = [];
+  if (contraste(f.colorPrincipal.value, "#ffffff") < 3) avisos.push("⚠️ El color principal es muy claro: el texto blanco de los botones puede no leerse.");
+  if (contraste(mezclar(f.colorPrincipal.value, "#000000", .55), "#ffffff") < 4.5) avisos.push("⚠️ El menú va a quedar muy claro para leer el texto blanco.");
+  document.getElementById("avisoContraste").textContent = avisos.join(" ");
+}
+
+async function subirLogoArchivo(archivo) {
+  if (!archivo) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(archivo.type)) return mostrarAviso("El logo tiene que ser una imagen PNG, JPG o WEBP", true);
+  if (archivo.size > 1024 * 1024) return mostrarAviso("La imagen pesa más de 1 MB. Probá con una más chica.", true);
+  const base64 = await new Promise((ok, falla) => { const lector = new FileReader(); lector.onload = () => ok(lector.result); lector.onerror = falla; lector.readAsDataURL(archivo); });
+  mostrarAviso("Subiendo logo…");
+  try {
+    const r = await llamarApi("subirLogo", { datos: { tipo: archivo.type, base64: base64 } });
+    const f = document.getElementById("formNegocio");
+    f.elements.logo.value = r.logo;
+    mostrarVistaLogo(r.logo);
+    vistaPreviaMarca();
+    f.requestSubmit();
+  } catch (e) {
+    mostrarAviso(e.message, true);
+  }
+}
+
+/* ── Sucursales ── */
+function dibujarSelectorSucursal(lista) {
+  const sel = document.getElementById("selectorSucursal");
+  lista = lista || (sesion && sesion.sucursales) || [];
+  if (!esAdmin() || lista.length < 2) { sel.classList.add("oculto"); return; }
+  sel.innerHTML = lista.map(x => `<option value="${escapar(x.codigo)}"${x.codigo === kioscoActual ? " selected" : ""}>🏬 ${escapar(x.negocio)}</option>`).join("") +
+    '<option value="__todas">📊 Todas las sucursales</option>';
+  sel.value = kioscoActual;
+  sel.classList.remove("oculto");
+}
+
+async function refrescarSucursales() {
+  if (!esAdmin() || !MODO_MULTI) return;
+  try {
+    const lista = await llamarApi("sucursales");
+    sesion.sucursales = lista;
+    guardarLocal("kiosco_sesion", sesion);
+    dibujarSelectorSucursal(lista);
+  } catch (e) {}
+}
+
+async function irASucursal(codigo) {
+  if (!codigo || codigo === kioscoActual) return;
+  mostrarAviso("Abriendo la sucursal…");
+  try {
+    const r = await llamarApi("abrirSucursal", { destino: codigo });
+    try {
+      localStorage.setItem("kiosco_sesion@" + codigo, JSON.stringify({ sesion: r.sesion, rol: r.rol, nombre: r.nombre, vence: r.vence, sucursales: r.sucursales || [] }));
+      localStorage.setItem("kiosco_marca@" + codigo, JSON.stringify(r.negocio || {}));
+      localStorage.setItem("kiosco_codigo", codigo);
+    } catch (e) {}
+    location.href = location.pathname + "?k=" + encodeURIComponent(codigo);
+  } catch (e) {
+    mostrarAviso(e.message, true);
+    dibujarSelectorSucursal();
+  }
+}
+
+async function cargarSucursales() {
+  const tabla = document.getElementById("tablaSucursales"), totales = document.getElementById("grupoTotales");
+  tabla.innerHTML = '<p class="vacio">Cargando…</p>'; totales.innerHTML = "";
+  try {
+    const filas = await llamarApi("resumenGrupo", { mes: mesSeleccionado });
+    sesion.sucursales = filas.map(f => ({ codigo: f.codigo, negocio: f.negocio, estado: f.estado, actual: f.actual }));
+    guardarLocal("kiosco_sesion", sesion);
+    dibujarSelectorSucursal();
+    const ok = filas.filter(f => !f.bloqueado);
+    const suma = k => ok.reduce((t, f) => t + (Number(f[k]) || 0), 0);
+    const quedo = f => (Number(f.ventas) || 0) - (Number(f.pagos) || 0) - (Number(f.gastos) || 0);
+    totales.innerHTML = filas.length > 1 ? `<div class="rs-partes" style="margin-bottom:14px">
+      <div class="rs-parte" style="--c:var(--primario)"><div class="p-etq">Vendieron entre todas</div><div class="p-val">${pesos(suma("ventas"))}</div></div>
+      <div class="rs-parte" style="--c:#2a9d55"><div class="p-etq">Les quedó entre todas</div><div class="p-val">${pesos(ok.reduce((t, f) => t + quedo(f), 0))}</div><div class="p-pct">ventas − proveedores − gastos</div></div>
+      <div class="rs-parte" style="--c:var(--rojo)"><div class="p-etq">Deuda con proveedores</div><div class="p-val">${pesos(suma("deuda"))}</div><div class="p-pct">${suma("vencido") > 0 ? pesos(suma("vencido")) + " vencido" : "nada vencido"}</div></div>
+    </div>` : '<p class="nota" style="margin-bottom:12px">Por ahora tenés una sola sucursal. Agregá otra más abajo y acá vas a poder compararlas.</p>';
+    tabla.innerHTML = `<table class="tabla-sucursales"><thead><tr><th>Sucursal</th><th class="num">Vendió</th><th class="num">Le quedó</th><th class="num">Caja</th><th class="num">Deuda</th><th></th></tr></thead><tbody>
+      ${filas.map(f => f.bloqueado ? `<tr><td>${escapar(f.negocio)}<span class="chip-suc mal">${escapar(f.estado || "Bloqueada")}</span><br><small class="nota">${escapar(f.mensaje || "")}</small></td><td colspan="5" class="nota">No se puede abrir mientras esté bloqueada.</td></tr>`
+        : `<tr class="${f.actual ? "actual" : ""}"><td>${escapar(f.negocio)}${f.actual ? '<span class="chip-suc">estás acá</span>' : ""}${f.sinRevisar ? `<span class="chip-suc mal">${f.sinRevisar} cierre${f.sinRevisar === 1 ? "" : "s"} sin revisar</span>` : ""}</td>
+          <td class="num">${pesos(f.ventas)}</td><td class="num ${quedo(f) < 0 ? "negativo" : ""}">${pesos(quedo(f))}</td>
+          <td class="num ${f.diferencias < 0 ? "negativo" : ""}">${f.diferencias === 0 ? "Justo" : (f.diferencias > 0 ? "Sobró " : "Faltó ") + pesos(Math.abs(f.diferencias))}</td>
+          <td class="num">${pesos(f.deuda)}${f.vencido > 0 ? `<br><small style="color:var(--rojo)">${pesos(f.vencido)} vencido</small>` : ""}</td>
+          <td class="botones">${f.actual ? "" : `<button class="boton chico" data-abrir-sucursal="${escapar(f.codigo)}">Abrir</button>`}</td></tr>`).join("")}
+      ${ok.length > 1 ? `<tr class="total"><td>Total</td><td class="num">${pesos(suma("ventas"))}</td><td class="num">${pesos(ok.reduce((t, f) => t + quedo(f), 0))}</td><td class="num">${pesos(suma("diferencias"))}</td><td class="num">${pesos(suma("deuda"))}</td><td></td></tr>` : ""}
+    </tbody></table>`;
+  } catch (e) {
+    tabla.innerHTML = `<p class="vacio">No se pudieron leer las sucursales (${escapar(e.message)}).</p>`;
+  }
+}
+
+async function crearSucursalUI(evento) {
+  evento.preventDefault();
+  const form = evento.target, boton = form.querySelector("button[type=submit]"), nota = document.getElementById("notaSucursal");
+  boton.disabled = true; nota.textContent = "Creando la sucursal… tarda unos segundos.";
+  try {
+    const r = await llamarApi("crearSucursal", { datos: { nombre: form.elements.nombre.value } });
+    form.reset();
+    nota.innerHTML = `✓ Listo. La sucursal ya funciona con tu misma clave. Link para el equipo de esa sucursal: <b>${escapar(r.link)}</b>`;
+    sesion.sucursales = r.sucursales; guardarLocal("kiosco_sesion", sesion);
+    dibujarSelectorSucursal();
+    cargarSucursales();
+  } catch (e) {
+    nota.textContent = "";
+    mostrarAviso(e.message, true);
+  } finally {
+    boton.disabled = false;
+  }
+}
+
 function cambiarVista(nombre) {
   const boton = document.querySelector(`#pestanias [data-vista="${nombre}"]`);
   if (!sesion || !boton || !boton.dataset.roles.split(" ").includes(sesion.rol)) nombre = esAdmin() ? "resumen" : "vender";
@@ -3269,6 +3481,7 @@ function cambiarVista(nombre) {
   if (nombre === "graficos" && esAdmin()) cargarGraficos();
   if (nombre === "caja") cargarResumenCaja();
   if (nombre === "accesos" && esAdmin()) cargarAccesos();
+  if (nombre === "sucursales" && esAdmin()) cargarSucursales();
 }
 
 function alternarMenu() {
@@ -3443,6 +3656,14 @@ function iniciar() {
     dibujarUsuarios();
   });
   document.getElementById("formNegocio").addEventListener("submit", guardarNegocio);
+  ["nombre", "colorPrincipal", "colorAcento", "logo"].forEach(n => document.getElementById("formNegocio").elements[n].addEventListener("input", vistaPreviaMarca));
+  document.getElementById("archivoLogo").addEventListener("change", e => { subirLogoArchivo(e.target.files[0]); e.target.value = ""; });
+  document.getElementById("quitarLogo").addEventListener("click", () => { const f = document.getElementById("formNegocio"); f.elements.logo.value = ""; mostrarVistaLogo(""); vistaPreviaMarca(); f.requestSubmit(); });
+  document.getElementById("coloresOriginales").addEventListener("click", () => { const f = document.getElementById("formNegocio").elements; f.colorPrincipal.value = COLORES_ORIGINALES.principal; f.colorAcento.value = COLORES_ORIGINALES.acento; vistaPreviaMarca(); });
+  document.getElementById("formSucursal").addEventListener("submit", crearSucursalUI);
+  document.getElementById("selectorSucursal").addEventListener("change", e => { if (e.target.value === "__todas") { e.target.value = kioscoActual; cambiarVista("sucursales"); } else irASucursal(e.target.value); });
+  document.getElementById("filtroMes").addEventListener("change", () => { if (document.getElementById("vista-sucursales").classList.contains("activa")) setTimeout(cargarSucursales, 0); });
+  document.addEventListener("click", e => { const b = e.target.closest("[data-abrir-sucursal]"); if (b) irASucursal(b.dataset.abrirSucursal); });
   document.getElementById("formNegocio").elements.logo.addEventListener("change", e => mostrarVistaLogo(linkDeImagenLocal(e.target.value)));
   document.getElementById("botonArchivar").addEventListener("click", archivarAhora);
   document.getElementById("formKiosco").addEventListener("submit", enviarCodigoKiosco);

@@ -27,7 +27,7 @@ const APPS = {
 const ESTADOS = ['PRUEBA', 'ACTIVO', 'SUSPENDIDO', 'BAJA'];
 const HOJAS = {
   Clientes: ['id', 'app', 'negocio', 'nombre', 'email', 'telefono', 'ciudad', 'estado', 'plan', 'alta', 'vence',
-    'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado'],
+    'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado', 'grupo'],
   Eventos: ['fecha', 'cliente_id', 'tipo', 'detalle'],
   Pagos: ['id', 'fecha', 'cliente_id', 'app', 'negocio', 'monto', 'meses', 'medio', 'nota', 'ref', 'email'],
   // Botón de arrepentimiento y Botón de baja de servicio (Disposición 954/2025)
@@ -80,6 +80,7 @@ function doPost(e) {
   try {
     if (p.accion === 'registrar') return json(registrar(p));
     if (p.accion === 'solicitud') return json(solicitudConsumidor(p));
+    if (p.accion === 'sucursal') return json(altaSucursal(p));
     if (p.accion === 'ingresar') return json(ingresar(p.clave));
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
@@ -171,6 +172,44 @@ function registrar(p) {
   try { cliente = aprovisionar(nuevo) || nuevo; } catch (err) { evento(nuevo.id, 'puente', 'Error: ' + err.message); }
   try { enviarMail(cliente, 0); } catch (err) { evento(nuevo.id, 'mail', 'No se pudo enviar: ' + err.message); }
   return { ok: true };
+}
+
+/* ═════════════ SUCURSALES (un dueño con varios kioscos) ═════════════
+ * La app de kioscos avisa, firmado con SECRETO_PUENTE, cuando el dueño crea una sucursal.
+ * Queda como un cliente más (con su prueba, sus mails y su plan) y con "grupo" = id del cliente principal.
+ */
+function altaSucursal(p) {
+  const cuerpo = String(p.cuerpo || '');
+  if (!firmaValida(cuerpo, p.firma)) throw new Error('Firma inválida');
+  const d = JSON.parse(cuerpo);
+  if (Math.abs(Date.now() - Number(d.ts)) > 5 * 60 * 1000) throw new Error('Pedido vencido');
+  const cache = CacheService.getScriptCache();
+  if (cache.get('suc_' + String(p.firma).slice(0, 40))) throw new Error('Pedido repetido');
+  cache.put('suc_' + String(p.firma).slice(0, 40), '1', 600);
+  const codigo = texto(d.codigo, 40), origen = texto(d.origen, 40);
+  if (!/^[a-z0-9-]{2,40}$/.test(codigo)) throw new Error('Código inválido');
+  const acceso = /^https:\/\//.test(String(d.link || '')) ? String(d.link).slice(0, 300) : 'PENDIENTE';
+  const r = bloqueado(() => {
+    const t = tabla('Clientes');
+    if (t.filas.some(f => f.app === 'kioscos' && f.slug === codigo)) return { repetido: true };
+    const i = t.filas.findIndex(f => f.app === 'kioscos' && f.slug === origen);
+    const madre = i >= 0 ? t.filas[i] : null;
+    if (madre && !madre.grupo) { madre.grupo = madre.id; guardarFila(t, i); }
+    const c = {
+      id: Utilities.getUuid().slice(0, 8), app: 'kioscos', negocio: texto(d.negocio, 60), nombre: madre ? madre.nombre : '', email: madre ? madre.email : '',
+      telefono: madre ? madre.telefono : '', ciudad: madre ? madre.ciudad : '', estado: 'PRUEBA', plan: 'Prueba gratis',
+      alta: hoy(), vence: sumarDias(hoy(), APPS.kioscos.diasPrueba), origen: 'sucursal', campania: '', medio: '',
+      slug: codigo, acceso: acceso, notas: madre ? 'Sucursal de ' + madre.negocio : 'Sucursal (kiosco principal no está en el panel: ' + origen + ')',
+      paso_mail: 0, ultimo_mail: '', sin_mails: '', token_baja: Utilities.getUuid().replace(/-/g, ''), actualizado: ahora(),
+      grupo: madre ? madre.grupo : ''
+    };
+    agregarFila(t, c);
+    evento(c.id, 'alta', 'Sucursal creada desde la app' + (madre ? ' por ' + madre.negocio : ''));
+    if (madre) evento(madre.id, 'sucursal', 'Agregó la sucursal ' + c.negocio);
+    return c;
+  });
+  limpiarCacheResumen();
+  return { ok: true, repetido: !!r.repetido };
 }
 
 /* ═════════════ BOTÓN DE ARREPENTIMIENTO / BOTÓN DE BAJA DE SERVICIO ═════════════

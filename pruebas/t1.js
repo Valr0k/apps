@@ -159,3 +159,18 @@ console.log(`\n${ok} ok, ${mal} mal`);
   const v = S2.ctx.tabla('Clientes').filas[0].vence;
   S2.ctx.instalar();
   console.log((v === '2026-12-18' && S2.hojas.Clientes.c[1][10] === '2026-12-18') ? '✔ fecha en texto largo se corrige' : '✘ fecha en texto largo ' + v + ' / ' + S2.hojas.Clientes.c[1][10]); }
+// ── Sucursal avisada por la app de kioscos ──
+{ const S3 = require('./sim').crear('../apps-script/Panel.gs'); S3.ctx.instalar();
+  S3.post({ accion: 'registrar', app: 'kioscos', negocio: 'Kiosco Ana', nombre: 'Ana', email: 'ana@k.com', telefono: '1', t: 8000 });
+  const madre = S3.ctx.tabla('Clientes').filas[0];
+  const firmar = c => require('crypto').createHmac('sha256', S3.props.SECRETO_PUENTE).update(c).digest('hex');
+  const cuerpo = JSON.stringify({ ts: Date.now(), origen: madre.slug, codigo: madre.slug + '-centro', negocio: 'Kiosco Ana – Centro', link: 'https://tuappdenegocio.com.ar/kioscos/app/?k=x' });
+  const r1 = S3.post({ accion: 'sucursal', cuerpo, firma: firmar(cuerpo) });
+  const filas = S3.ctx.tabla('Clientes').filas;
+  const ok1 = r1.ok && filas.length === 2 && filas[1].grupo === madre.id && filas[0].grupo === madre.id && filas[1].email === 'ana@k.com' && filas[1].estado === 'PRUEBA';
+  const r2 = S3.post({ accion: 'sucursal', cuerpo, firma: 'f'.repeat(64) });
+  const c2 = JSON.stringify({ ts: Date.now() - 10 * 60e3, origen: madre.slug, codigo: 'otro', negocio: 'x', link: '' });
+  const r3 = S3.post({ accion: 'sucursal', cuerpo: c2, firma: firmar(c2) });
+  console.log(ok1 ? '✔ sucursal: alta agrupada con la principal' : '✘ sucursal alta ' + JSON.stringify([r1, filas]));
+  console.log(!r2.ok && !r3.ok ? '✔ sucursal: firma falsa o vencida rechazada' : '✘ sucursal seguridad');
+}
