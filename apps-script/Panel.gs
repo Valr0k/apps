@@ -28,8 +28,10 @@ const ESTADOS = ['PRUEBA', 'ACTIVO', 'SUSPENDIDO', 'BAJA'];
 const HOJAS = {
   Clientes: ['id', 'app', 'negocio', 'nombre', 'email', 'telefono', 'ciudad', 'estado', 'plan', 'alta', 'vence',
     'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado'],
-  Eventos: ['fecha', 'cliente_id', 'tipo', 'detalle']
+  Eventos: ['fecha', 'cliente_id', 'tipo', 'detalle'],
+  Pagos: ['id', 'fecha', 'cliente_id', 'app', 'negocio', 'monto', 'meses', 'medio', 'nota']
 };
+const MEDIOS_PAGO = ['Mercado Pago', 'Transferencia', 'Efectivo', 'Otro'];
 const SESION_SEG = 6 * 3600;          // máximo que permite CacheService
 const MAX_FALLOS = 5, BLOQUEO_SEG = 15 * 60;
 
@@ -68,6 +70,9 @@ function doPost(e) {
       case 'reintentarAlta':return json({ ok: true, datos: aprovisionar(buscar(texto(p.id, 40))) });
       case 'cambiarClave':  return json(cambiarClave(p.actual, p.nueva));
       case 'config':        return json({ ok: true, datos: configPublica() });
+      case 'guardarConfig': return json({ ok: true, datos: guardarConfig(p.datos || {}) });
+      case 'registrarPago': return json({ ok: true, datos: registrarPago(texto(p.id, 40), p.datos || {}) });
+      case 'pagos':         return json({ ok: true, datos: pagosDe(texto(p.id || '', 40)) });
       case 'salir':         CacheService.getScriptCache().remove('ses_' + p.token); return json({ ok: true });
       default:              return json({ ok: false, error: 'Acción desconocida' });
     }
@@ -181,11 +186,78 @@ function cambiarClave(actual, nueva) {
 }
 
 function configPublica() {
-  const p = PropertiesService.getScriptProperties();
+  const p = PropertiesService.getScriptProperties(), precios = leerPrecios();
+  let envia = '';
+  try { envia = Session.getEffectiveUser().getEmail(); } catch (e) {}
   return {
-    apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre, diasPrueba: APPS[k].diasPrueba, conectada: !!p.getProperty('URL_APP_' + k) })),
-    cuotaMails: MailApp.getRemainingDailyQuota(), remitente: p.getProperty('REMITENTE') || ''
+    apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre, diasPrueba: APPS[k].diasPrueba, conectada: !!p.getProperty('URL_APP_' + k), precio: precios[k] })),
+    cuotaMails: MailApp.getRemainingDailyQuota(), remitente: p.getProperty('REMITENTE') || '',
+    responderA: p.getProperty('RESPONDER_A') || '', envia: envia, mediosPago: MEDIOS_PAGO
   };
+}
+
+/** Precio mensual de cada app (en pesos). Se usa para el ingreso mensual estimado y para sugerir el monto al cobrar. */
+function leerPrecios() {
+  let guardados = {};
+  try { guardados = JSON.parse(PropertiesService.getScriptProperties().getProperty('PRECIOS') || '{}'); } catch (e) {}
+  const r = {}; Object.keys(APPS).forEach(k => { r[k] = Number(guardados[k]) || 0; }); return r;
+}
+
+function guardarConfig(d) {
+  const p = PropertiesService.getScriptProperties();
+  if (d.precios) {
+    const precios = {};
+    Object.keys(APPS).forEach(k => {
+      const v = Number(d.precios[k]);
+      if (!(v >= 0 && v <= 10000000)) throw new Error('Precio inválido para ' + APPS[k].nombre);
+      precios[k] = Math.round(v);
+    });
+    p.setProperty('PRECIOS', JSON.stringify(precios));
+  }
+  if (d.remitente !== undefined) {
+    const n = texto(d.remitente, 60).replace(/^'/, '');
+    if (n.length < 2) throw new Error('Poné el nombre que ven tus clientes');
+    p.setProperty('REMITENTE', n);
+  }
+  if (d.responderA !== undefined) {
+    const m = String(d.responderA || '').trim().toLowerCase();
+    if (m && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(m)) throw new Error('El mail para respuestas no es válido');
+    if (m) p.setProperty('RESPONDER_A', m); else p.deleteProperty('RESPONDER_A');
+  }
+  limpiarCacheResumen();
+  return configPublica();
+}
+
+/** Cobro: guarda el pago, corre el vencimiento los meses pagados y deja al cliente ACTIVO. */
+function registrarPago(id, d) {
+  const monto = Math.round(Number(d.monto));
+  const meses = Number(d.meses);
+  if (!(monto > 0 && monto <= 100000000)) throw new Error('Monto inválido');
+  if ([1, 2, 3, 6, 12].indexOf(meses) < 0) throw new Error('Meses inválidos');
+  const medio = MEDIOS_PAGO.indexOf(d.medio) >= 0 ? d.medio : 'Otro';
+  const r = bloqueado(() => {
+    const t = tabla('Clientes'), i = indice(t, id), c = t.filas[i];
+    if (c.estado === 'BAJA') throw new Error('El cliente está dado de baja: reactivalo primero');
+    const base = c.vence > hoy() ? c.vence : hoy();
+    c.vence = sumarMeses(base, meses);
+    const antes = c.estado;
+    c.estado = 'ACTIVO';
+    if (c.plan === 'Prueba gratis' || !c.plan) c.plan = 'Mensual';
+    guardarFila(t, i);
+    const pago = { id: 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fecha: hoy(), cliente_id: c.id, app: c.app,
+      negocio: c.negocio, monto: String(monto), meses: String(meses), medio: medio, nota: texto(d.nota, 200) };
+    hoja('Pagos').appendRow(fila({ cab: HOJAS.Pagos }, pago));
+    evento(c.id, 'pago', '$' + monto + ' · ' + meses + (meses === 1 ? ' mes' : ' meses') + ' · ' + medio + ' → vence ' + c.vence);
+    return { cliente: c, pago: pago, reactivar: antes !== 'ACTIVO' };
+  });
+  limpiarCacheResumen();
+  try { llamarApp(r.cliente, 'activar'); } catch (e) { /* queda en Eventos; el pago ya está guardado */ }
+  return { cliente: r.cliente, pago: r.pago };
+}
+
+function pagosDe(id) {
+  const filas = tabla('Pagos').filas;
+  return (id ? filas.filter(f => f.cliente_id === id) : filas).slice(-300).reverse();
 }
 
 function leerClientes() {
@@ -195,11 +267,22 @@ function leerClientes() {
 function resumen() {
   const cache = CacheService.getScriptCache(), guardado = cache.get('resumen');
   if (guardado) return JSON.parse(guardado);
-  const filas = tabla('Clientes').filas, h = hoy(), r = { porApp: {}, porOrigen: {}, porDia: {}, total: filas.length, porVencer: [] };
-  Object.keys(APPS).forEach(k => { r.porApp[k] = { PRUEBA: 0, ACTIVO: 0, SUSPENDIDO: 0, BAJA: 0 }; });
+  const filas = tabla('Clientes').filas, h = hoy(), precios = leerPrecios();
+  const r = { porApp: {}, porOrigen: {}, porDia: {}, total: filas.length, porVencer: [], precios: precios, ingresosPorMes: {} };
+  Object.keys(APPS).forEach(k => { r.porApp[k] = { PRUEBA: 0, ACTIVO: 0, SUSPENDIDO: 0, BAJA: 0, registros: 0, ingresosMes: 0, ingresosMesAnterior: 0, ingresosTotal: 0, mrr: 0 }; });
+  const mes = h.slice(0, 7), mesAnt = sumarMeses(mes + '-01', -1).slice(0, 7);
+  for (let m = -5; m <= 0; m++) r.ingresosPorMes[sumarMeses(mes + '-01', m).slice(0, 7)] = {};
+  tabla('Pagos').filas.forEach(pg => {
+    const a = r.porApp[pg.app], monto = Number(pg.monto) || 0, m = String(pg.fecha).slice(0, 7);
+    if (!a) return;
+    a.ingresosTotal += monto;
+    if (m === mes) a.ingresosMes += monto;
+    if (m === mesAnt) a.ingresosMesAnterior += monto;
+    if (r.ingresosPorMes[m]) r.ingresosPorMes[m][pg.app] = (r.ingresosPorMes[m][pg.app] || 0) + monto;
+  });
   const hace30 = sumarDias(h, -29);
   filas.forEach(f => {
-    if (r.porApp[f.app] && r.porApp[f.app][f.estado] !== undefined) r.porApp[f.app][f.estado]++;
+    if (r.porApp[f.app] && r.porApp[f.app][f.estado] !== undefined) { r.porApp[f.app][f.estado]++; r.porApp[f.app].registros++; }
     const o = f.origen || 'directo';
     r.porOrigen[o] = r.porOrigen[o] || { registros: 0, activos: 0 };
     r.porOrigen[o].registros++; if (f.estado === 'ACTIVO') r.porOrigen[o].activos++;
@@ -208,6 +291,7 @@ function resumen() {
       r.porVencer.push({ id: f.id, app: f.app, negocio: f.negocio, estado: f.estado, vence: f.vence });
   });
   r.porVencer.sort((a, b) => a.vence < b.vence ? -1 : 1);
+  Object.keys(r.porApp).forEach(k => { r.porApp[k].mrr = r.porApp[k].ACTIVO * precios[k]; });
   cache.put('resumen', JSON.stringify(r), 120);
   return r;
 }
@@ -336,6 +420,7 @@ function enviarMail(c, paso) {
   ][paso];
   MailApp.sendEmail({
     to: c.email, subject: textos[0], name: p.getProperty('REMITENTE') || 'Soporte',
+    replyTo: p.getProperty('RESPONDER_A') || undefined,
     htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + textos[1] +
       '<p style="color:#5a6577;font-size:13px;margin-top:28px">Recibís este mail porque te registraste en ' + esc(app) + '. <a href="' + baja + '">No quiero recibir más mails</a>.</p></div>'
   });
@@ -406,4 +491,11 @@ function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).set
 function hoy() { return Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd'); }
 function ahora() { return Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd HH:mm'); }
 function sumarDias(f, n) { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function sumarMeses(f, n) {
+  const d = new Date(f + 'T12:00:00Z'), dia = d.getUTCDate();
+  d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n);
+  const ultimo = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(dia, ultimo));
+  return d.toISOString().slice(0, 10);
+}
 function fechaLinda(f) { return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }

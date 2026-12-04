@@ -36,6 +36,7 @@ function crear(rutaGs) {
       formatDate: (d, tz, f) => { const x = new Date(d.getTime() - 3 * 3600e3).toISOString(); return f === 'yyyy-MM-dd' ? x.slice(0, 10) : x.slice(0, 10) + ' ' + x.slice(11, 16); },
       sleep: () => {}
     },
+    Session: { getEffectiveUser: () => ({ getEmail: () => 'ventas.apps@gmail.com' }) },
     MailApp: { sendEmail: o => mails.push(o), getRemainingDailyQuota: () => 95 },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/HUB/exec' }), getProjectTriggers: () => [], deleteTrigger() {},
       newTrigger: () => ({ timeBased: () => ({ everyHours: () => ({ create() {} }) }) }) },

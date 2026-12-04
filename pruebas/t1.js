@@ -63,5 +63,26 @@ c('mail de bienvenida con clave y el código de la app', mails.some(m=>/abc123XY
 c('estado firmado para las apps', JSON.parse(ctx.doGet({ parameter: { estado: ult[14], firma } }).t).activo === true);
 c('estado con firma falsa rechazado', !JSON.parse(ctx.doGet({ parameter: { estado: ult[14], firma: 'f'.repeat(64) } }).t).ok);
 
+// ingresos
+const T4 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token;
+let cf = post({ accion: 'guardarConfig', token: T4, datos: { precios: { kioscos: 15000, camisetas: 18000, telefonos: 20000 }, remitente: 'Apps de Nicolás', responderA: 'Ventas@Mis-Apps.com' } });
+c('guarda precios, remitente y responder-a', cf.ok && cf.datos.apps[0].precio === 15000 && cf.datos.responderA === 'ventas@mis-apps.com' && cf.datos.envia === 'ventas.apps@gmail.com', cf);
+c('precio negativo rechazado', !post({ accion: 'guardarConfig', token: T4, datos: { precios: { kioscos: -1, camisetas: 1, telefonos: 1 } } }).ok);
+c('responder-a inválido rechazado', !post({ accion: 'guardarConfig', token: T4, datos: { responderA: 'nada' } }).ok);
+const idT = ult[0];
+let pg = post({ accion: 'registrarPago', token: T4, id: idT, datos: { monto: 20000, meses: 3, medio: 'Mercado Pago', nota: '=HACK()' } });
+c('registrar pago: activa, corre vence 3 meses', pg.ok && pg.datos.cliente.estado === 'ACTIVO' && pg.datos.cliente.plan === 'Mensual' && pg.datos.cliente.vence > ctx.sumarDias(ctx.hoy(), 80), pg);
+c('pago guardado sin fórmula', hojas.Pagos.c.length === 2 && String(hojas.Pagos.c[1][8]).startsWith("'"));
+c('pago pide activar a la app', JSON.parse(JSON.parse(fetches[fetches.length - 1].o.payload).cuerpo).operacion === 'activar');
+c('monto inválido rechazado', !post({ accion: 'registrarPago', token: T4, id: idT, datos: { monto: 0, meses: 1 } }).ok);
+c('meses inválidos rechazados', !post({ accion: 'registrarPago', token: T4, id: idT, datos: { monto: 10, meses: 5 } }).ok);
+c('pago sin sesión rechazado', post({ accion: 'registrarPago', id: idT, datos: { monto: 10, meses: 1 } }).codigo === 'SESION');
+const rs = post({ accion: 'resumen', token: T4 }).datos;
+c('resumen con ingresos por app y mensual estimado', rs.porApp.telefonos.ingresosMes === 20000 && rs.porApp.telefonos.mrr === 20000 && Object.keys(rs.ingresosPorMes).length === 6, rs.porApp.telefonos);
+c('lista de pagos', post({ accion: 'pagos', token: T4, id: idT }).datos.length === 1);
+mails.length = 0; ctx.enviarMail(Object.assign({}, ctx.buscar(idT), { sin_mails: '' }), 1);
+c('mails con responder-a', mails[0] && mails[0].replyTo === 'ventas@mis-apps.com' && mails[0].name === 'Apps de Nicolás');
+c('sumarMeses fin de mes', ctx.sumarMeses('2026-01-31', 1) === '2026-02-28' && ctx.sumarMeses('2026-12-15', -1) === '2026-11-15');
+
 const T3 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token; const sa = post({ accion: 'salir', token: T3 }), re = post({ accion: 'resumen', token: T3 }); c('salir invalida el token', sa.ok && re.codigo === 'SESION', [sa, re.codigo, re.error]);
 console.log(`\n${ok} ok, ${mal} mal`);

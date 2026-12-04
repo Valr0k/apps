@@ -23,7 +23,7 @@ nav button.on{color:var(--ink);border-bottom-color:var(--azul)}
 main{max-width:1200px;margin:0 auto;padding:20px max(3vw,12px) 60px}
 h2{font-size:22px;margin:0 0 14px}h3{font-size:16px;margin:0 0 10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
-.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));margin-bottom:16px}.grid>.card{margin-bottom:0}
 .kpi{display:flex;flex-direction:column;gap:4px}.kpi .n{font-size:32px;font-weight:800;line-height:1}.kpi small{color:var(--mut)}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .chip{font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
@@ -54,9 +54,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .copiar span{flex:1}.copiar button{flex:none;min-height:34px}
 .piezas{display:flex;gap:10px;flex-wrap:wrap}.piezas a{display:block;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:150px;text-decoration:none;color:var(--ink);font-size:13px}
 .piezas img{width:100%;aspect-ratio:1;object-fit:cover;display:block}.piezas span{display:block;padding:6px 8px}
+.apilada{display:flex;align-items:flex-end;gap:10px;height:160px;border-bottom:1px solid var(--line)}
+.apilada>div{flex:1;display:flex;flex-direction:column-reverse;height:100%}.apilada i{display:block;min-height:0}
+.ley{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mut);margin-top:8px}.ley b{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+.sube{color:var(--verde);font-weight:600}.baja{color:var(--rojo);font-weight:600}
+.form2{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));align-items:end}
+.form2 label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+.demo{background:var(--amar);color:#151b26;text-align:center;font-weight:600;font-size:14px;padding:6px}
 .utm{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin-bottom:8px}
-@media(max-width:700px){.top b{display:none}thead{display:none}tbody tr{display:grid;grid-template-columns:1fr auto;padding:8px 0;border-bottom:1px solid var(--line)}
- td{border:0;padding:2px 8px}td.ocultar-m{display:none}}
+@media(max-width:700px){.top b{display:none}#v-clientes thead{display:none}#tClientes tr{display:grid;grid-template-columns:1fr auto;padding:8px 0;border-bottom:1px solid var(--line)}
+ #tClientes td{border:0;padding:2px 8px}#tClientes td.ocultar-m{display:none}}
 </style>
 </head>
 <body>
@@ -64,9 +71,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <h2>Panel de suscripciones</h2>
   <form id="fLogin"><input id="clave" type="password" autocomplete="current-password" placeholder="Clave de administrador" required>
     <button class="btn" id="bLogin">Entrar</button><p id="eLogin" style="color:var(--rojo);margin:0"></p></form>
+  <div id="sinConectar" hidden><p class="mut">El panel todavía no está conectado a tu planilla (falta la URL en <code>config.js</code>). Mientras tanto podés recorrerlo con datos de ejemplo.</p>
+    <button class="btn sec" id="bDemo" type="button" style="width:100%">Ver demostración</button></div>
 </section>
 
 <div id="app" hidden>
+  <div class="demo" id="avisoDemo" hidden>Demostración con datos de ejemplo · nada de esto se guarda</div>
   <header class="top"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>Panel de suscripciones</b>
     <nav id="nav"><button data-v="resumen" class="on">Resumen</button><button data-v="clientes">Clientes</button><button data-v="publicidad">Publicidad</button><button data-v="config">Configuración</button></nav>
   </header>
@@ -93,11 +103,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NOMBRES = { kioscos: 'Kioscos', camisetas: 'Camisetas', telefonos: 'Teléfonos' };
-let token = '', clientes = [], vista = 'resumen';
+const COLORES = { kioscos: 'var(--azul)', camisetas: 'var(--verde)', telefonos: 'var(--rojo)' };
+const pesos = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+let demo = false;
+let token = '', clientes = [], vista = 'resumen', PRECIOS = {}, MEDIOS = ['Mercado Pago', 'Transferencia', 'Efectivo', 'Otro'];
 try { token = sessionStorage.getItem('panel_token') || ''; } catch (e) {}   // solo dura mientras la pestaña esté abierta
 
 function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2800); }
 async function api(accion, datos) {
+  if (demo) return window.DEMO_API(accion, datos || {});
   if (!URL_HUB) throw new Error('Falta pegar la URL del panel en config.js');
   const r = await fetch(URL_HUB, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion, token, ...datos }) });
   const j = await r.json();
@@ -106,6 +121,7 @@ async function api(accion, datos) {
   return j;
 }
 function salir(msg) {
+  if (demo) { location.reload(); return; }
   token = ''; try { sessionStorage.removeItem('panel_token'); } catch (e) {}
   $('app').hidden = true; $('login').hidden = false; $('eLogin').textContent = msg || '';
 }
@@ -120,6 +136,13 @@ $('fLogin').addEventListener('submit', async e => {
   $('bLogin').disabled = false;
 });
 
+if (!URL_HUB) $('sinConectar').hidden = false;
+$('bDemo').onclick = () => {
+  const sc = document.createElement('script'); sc.src = 'demo.js';
+  sc.onload = () => { demo = true; $('avisoDemo').hidden = false; abrir(); };
+  sc.onerror = () => toast('No se pudo cargar la demostración');
+  document.head.appendChild(sc);
+};
 function abrir() { $('login').hidden = true; $('app').hidden = false; mostrar(vista); }
 $('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) mostrar(b.dataset.v); });
 function mostrar(v) {
@@ -143,12 +166,33 @@ async function cargarResumen() {
     for (let i = 29; i >= 0; i--) { const d = new Date(hoy); d.setDate(d.getDate() - i); dias.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); }
     const max = Math.max(1, ...dias.map(d => r.porDia[d] || 0));
     const origenes = Object.entries(r.porOrigen).sort((a, b) => b[1].registros - a[1].registros);
+    const apps = Object.entries(r.porApp);
+    const ingMes = apps.reduce((t, [, a]) => t + a.ingresosMes, 0), ingAnt = apps.reduce((t, [, a]) => t + a.ingresosMesAnterior, 0);
+    const mrr = apps.reduce((t, [, a]) => t + a.mrr, 0), regs = apps.reduce((t, [, a]) => t + a.registros, 0);
+    const conv = regs ? Math.round(tot.ACTIVO / regs * 100) : 0;
+    const dif = ingAnt ? Math.round((ingMes - ingAnt) / ingAnt * 100) : null;
+    const sinPrecios = Object.values(r.precios || {}).every(v => !v);
+    const meses = Object.keys(r.ingresosPorMes || {}).sort();
+    const totMes = m => Object.values(r.ingresosPorMes[m]).reduce((t, v) => t + v, 0);
+    const maxMes = Math.max(1, ...meses.map(totMes));
     el.innerHTML = `<h2>Resumen</h2>
+      ${sinPrecios ? '<div class="card" style="border-color:var(--amar)">Cargá el precio mensual de cada app en <b>Configuración</b> para ver el ingreso mensual estimado.</div>' : ''}
       <div class="grid">
-        <div class="card kpi"><small>Clientes activos</small><span class="n" style="color:var(--verde)">${tot.ACTIVO}</span><small>${tot.PRUEBA} en prueba · ${tot.SUSPENDIDO} suspendidos</small></div>
-        ${Object.entries(r.porApp).map(([k, a]) => `<div class="card kpi"><small>${esc(NOMBRES[k] || k)}</small><span class="n">${a.ACTIVO + a.PRUEBA}</span>
-          <div class="chips"><span class="chip ACTIVO">${a.ACTIVO} activos</span><span class="chip PRUEBA">${a.PRUEBA} prueba</span><span class="chip SUSPENDIDO">${a.SUSPENDIDO} susp.</span></div></div>`).join('')}
+        <div class="card kpi"><small>Cobrado este mes</small><span class="n">${pesos(ingMes)}</span><small>${dif === null ? 'Mes anterior: ' + pesos(ingAnt) : `<span class="${dif >= 0 ? 'sube' : 'baja'}">${dif >= 0 ? '▲' : '▼'} ${Math.abs(dif)}%</span> vs. mes anterior (${pesos(ingAnt)})`}</small></div>
+        <div class="card kpi"><small>Ingreso mensual estimado</small><span class="n" style="color:var(--verde)">${pesos(mrr)}</span><small>clientes activos × precio de cada app</small></div>
+        <div class="card kpi"><small>Clientes activos</small><span class="n">${tot.ACTIVO}</span><small>${tot.PRUEBA} en prueba · ${tot.SUSPENDIDO} suspendidos</small></div>
+        <div class="card kpi"><small>Conversión a pago</small><span class="n">${conv}%</span><small>de ${regs} registros, ${tot.ACTIVO} pagan</small></div>
       </div>
+      <h3>Por app</h3>
+      <div class="grid">
+        ${apps.map(([k, a]) => `<div class="card kpi" style="border-top:4px solid ${COLORES[k]}"><small>${esc(NOMBRES[k] || k)}</small><span class="n">${pesos(a.ingresosMes)}</span><small>cobrado este mes · total histórico ${pesos(a.ingresosTotal)}</small>
+          <div class="chips"><span class="chip ACTIVO">${a.ACTIVO} activos</span><span class="chip PRUEBA">${a.PRUEBA} prueba</span><span class="chip SUSPENDIDO">${a.SUSPENDIDO} susp.</span></div>
+          <small style="margin-top:8px">Estimado mensual <b>${pesos(a.mrr)}</b> · ${r.precios && r.precios[k] ? pesos(r.precios[k]) + '/mes' : 'sin precio'} · conversión ${a.registros ? Math.round(a.ACTIVO / a.registros * 100) : 0}%</small></div>`).join('')}
+      </div>
+      <div class="card"><h3>Cobrado por mes</h3>
+        <div class="apilada">${meses.map(m => `<div title="${MESES[+m.slice(5) - 1]}: ${pesos(totMes(m))}">${apps.map(([k]) => `<i style="background:${COLORES[k]};height:${((r.ingresosPorMes[m][k] || 0) / maxMes * 100).toFixed(1)}%"></i>`).join('')}</div>`).join('')}</div>
+        <div class="ejes">${meses.map(m => `<span>${MESES[+m.slice(5) - 1]}<br><b style="color:var(--ink)">${pesos(totMes(m))}</b></span>`).join('')}</div>
+        <div class="ley">${apps.map(([k]) => `<span><b style="background:${COLORES[k]}"></b>${esc(NOMBRES[k])}</span>`).join('')}</div></div>
       <div class="card"><h3>Registros de los últimos 30 días</h3>
         <div class="barras">${dias.map(d => `<div style="height:${((r.porDia[d] || 0) / max * 100).toFixed(0)}%" title="${d.slice(8)}/${d.slice(5, 7)}: ${r.porDia[d] || 0}"></div>`).join('')}</div>
         <div class="ejes"><span>${dias[0].slice(8)}/${dias[0].slice(5, 7)}</span><span>hoy</span></div></div>
@@ -165,7 +209,11 @@ const fecha = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(2, 4
 $('fApp').innerHTML += Object.entries(NOMBRES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 async function cargarClientes() {
   $('tClientes').innerHTML = '<tr><td colspan="6" class="vacio">Cargando…</td></tr>';
-  try { clientes = (await api('clientes')).datos; pintarClientes(); }
+  try {
+    const [cl, cf] = await Promise.all([api('clientes'), api('config')]);
+    clientes = cl.datos; cf.datos.apps.forEach(a => { PRECIOS[a.id] = a.precio; }); MEDIOS = cf.datos.mediosPago || MEDIOS;
+    pintarClientes();
+  }
   catch (err) { $('tClientes').innerHTML = `<tr><td colspan="6" class="vacio">${esc(err.message)}</td></tr>`; }
 }
 function pintarClientes() {
@@ -202,6 +250,15 @@ async function abrirCliente(id) {
       <button class="btn sec" data-dias="7">+7 días</button><button class="btn sec" data-dias="30">+30 días</button>
       ${c.estado !== 'BAJA' ? '<button class="btn sec" data-estado="BAJA">Dar de baja</button>' : ''}
       ${c.acceso === 'PENDIENTE' ? '<button class="btn sec" data-alta>Reintentar alta en la app</button>' : ''}</div>
+    <h3>Registrar pago</h3>
+    <form id="fPago" class="form2">
+      <label>Monto<input name="monto" type="number" min="1" step="1" inputmode="numeric" required value="${PRECIOS[c.app] || ''}"></label>
+      <label>Meses<select name="meses"><option>1</option><option>2</option><option>3</option><option>6</option><option>12</option></select></label>
+      <label>Medio<select name="medio">${MEDIOS.map(m => `<option>${esc(m)}</option>`).join('')}</select></label>
+      <label style="grid-column:1/-1">Nota<input name="nota" maxlength="200" placeholder="N° de operación, comentario…"></label>
+      <button class="btn verde">Guardar pago</button></form>
+    <p class="mut" style="font-size:13px;margin:6px 0 0">Al guardar, el cliente queda activo y el vencimiento se corre los meses pagados.</p>
+    <div id="pagosCliente" style="margin-top:8px"></div>
     <h3>Notas</h3>
     <form id="fNotas" class="acciones" style="flex-direction:column;align-items:stretch">
       <label class="mut" style="display:flex;flex-direction:column;gap:4px;font-size:13px">Plan<input name="plan" value="${esc(c.plan)}" maxlength="30"></label>
@@ -210,6 +267,9 @@ async function abrirCliente(id) {
       <button class="btn">Guardar</button></form>
     <h3>Historial</h3><div id="eventos" class="mut">Cargando…</div>`;
   $('cajon').hidden = false;
+  api('pagos', { id }).then(r => {
+    $('pagosCliente').innerHTML = r.datos.length ? '<b style="font-size:14px">Pagos</b>' + r.datos.map(p => `<div class="ev">${esc(fecha(p.fecha))} · <b>${pesos(p.monto)}</b> · ${esc(p.meses)} ${p.meses === '1' ? 'mes' : 'meses'} · ${esc(p.medio)}${p.nota ? ' · ' + esc(p.nota) : ''}</div>`).join('') : '';
+  }).catch(() => {});
   try {
     const ev = (await api('eventos', { id })).datos;
     $('eventos').innerHTML = ev.length ? ev.map(x => `<div class="ev"><span class="mut">${esc(x.fecha)}</span> · <b>${esc(x.tipo)}</b> · ${esc(x.detalle)}</div>`).join('') : 'Sin movimientos.';
@@ -230,6 +290,14 @@ $('cajon').addEventListener('click', async e => {
   } catch (err) { toast(err.message); b.disabled = false; }
 });
 $('cajon').addEventListener('submit', async e => {
+  if (e.target.id === 'fPago') {
+    e.preventDefault(); const f = e.target.elements, b = e.target.querySelector('button'); b.disabled = true;
+    try {
+      const r = await api('registrarPago', { id: $('detalle').dataset.id, datos: { monto: Number(f.monto.value), meses: Number(f.meses.value), medio: f.medio.value, nota: f.nota.value } });
+      toast('Pago guardado · vence ' + fecha(r.datos.cliente.vence)); actualizarCliente(r.datos.cliente);
+    } catch (err) { toast(err.message); b.disabled = false; }
+    return;
+  }
   if (e.target.id !== 'fNotas') return; e.preventDefault();
   const f = e.target.elements;
   try { const r = await api('editar', { id: $('detalle').dataset.id, campos: { plan: f.plan.value, acceso: f.acceso.value, notas: f.notas.value } }); toast('Guardado'); actualizarCliente(r.datos); }
@@ -253,7 +321,7 @@ function pintarPublicidad() {
       <h3 style="margin-top:16px">Google Ads · títulos (máx. 30)</h3>${v.google.titulos.map(t => copiable(t)).join('')}
       <h3 style="margin-top:16px">Google Ads · descripciones (máx. 90)</h3>${v.google.descripciones.map(t => copiable(t)).join('')}
       <h3 style="margin-top:16px">Palabras clave</h3>${copiable(v.google.palabras.join('\n'))}</div>`).join('')}
-    <div class="card"><h3>Mails automáticos</h3><p class="mut" style="margin:0">Salen solos desde tu Gmail: bienvenida al registrarse, seguimiento al día 2, aviso 3 días antes de que termine la prueba y aviso de fin de prueba. Todos llevan el link para darse de baja.</p></div>`;
+    <div class="card"><h3>Mails automáticos</h3><p class="mut" style="margin:0">Salen solos desde la cuenta de Google dueña del panel: bienvenida al registrarse, seguimiento al día 2, aviso 3 días antes de que termine la prueba y aviso de fin de prueba. Todos llevan el link para darse de baja.</p></div>`;
   ['uApp', 'uCanal', 'uCamp'].forEach(id => $(id).addEventListener('input', armarLink)); armarLink();
 }
 let nCopia = 0;
@@ -275,8 +343,18 @@ async function cargarConfig() {
   try {
     const c = (await api('config')).datos;
     el.innerHTML = `<h2>Configuración</h2>
-      <div class="card"><h3>Apps</h3>${c.apps.map(a => `<div class="ev"><b>${esc(a.nombre)}</b> · prueba de ${a.diasPrueba} días · ${a.conectada ? '<span class="chip ACTIVO">Alta automática conectada</span>' : '<span class="chip PRUEBA">Sin conectar: altas manuales</span>'}</div>`).join('')}
-        <p class="mut" style="margin-bottom:0">Mails que te quedan hoy: ${Number(c.cuotaMails)} · Remitente: ${esc(c.remitente)}</p></div>
+      <div class="card"><h3>Apps</h3>${c.apps.map(a => `<div class="ev"><b>${esc(a.nombre)}</b> · prueba de ${a.diasPrueba} días · ${a.conectada ? '<span class="chip ACTIVO">Alta automática conectada</span>' : '<span class="chip PRUEBA">Sin conectar: altas manuales</span>'}</div>`).join('')}</div>
+      <div class="card"><h3>Precios mensuales</h3><form id="fPrecios" class="form2">
+        ${c.apps.map(a => `<label>${esc(NOMBRES[a.id] || a.nombre)}<input name="${esc(a.id)}" type="number" min="0" step="1" inputmode="numeric" value="${Number(a.precio) || ''}" placeholder="$ por mes"></label>`).join('')}
+        <button class="btn">Guardar precios</button></form>
+        <p class="mut" style="font-size:13px;margin-bottom:0">Se usan para el ingreso mensual estimado y para completar el monto al registrar un pago.</p></div>
+      <div class="card"><h3>Mails a clientes</h3>
+        <p style="margin-top:0">Salen desde: <b>${esc(c.envia || 'la cuenta de Google dueña de la planilla')}</b> · quedan ${Number(c.cuotaMails)} hoy</p>
+        <form id="fMail" class="form2">
+          <label>Nombre que ven tus clientes<input name="remitente" value="${esc(c.remitente)}" maxlength="60" required></label>
+          <label>Las respuestas llegan a<input name="responderA" type="email" value="${esc(c.responderA)}" placeholder="opcional: otro mail"></label>
+          <button class="btn">Guardar</button></form>
+        <p class="mut" style="font-size:13px;margin-bottom:0">Para que salgan desde otro Gmail, la planilla del panel tiene que ser de esa cuenta (ver la guía).</p></div>
       <div class="card"><h3>Cambiar clave</h3><form id="fClave" class="acciones" style="flex-direction:column;align-items:stretch;max-width:380px">
         <input name="actual" type="password" autocomplete="current-password" placeholder="Clave actual" required>
         <input name="nueva" type="password" autocomplete="new-password" placeholder="Clave nueva (12+ con letras y números)" minlength="12" required>
@@ -286,6 +364,14 @@ async function cargarConfig() {
       e.preventDefault(); const f = e.target.elements;
       try { await api('cambiarClave', { actual: f.actual.value, nueva: f.nueva.value }); toast('Clave cambiada'); $('avisoClave').hidden = true; e.target.reset(); }
       catch (err) { toast(err.message); }
+    });
+    $('fPrecios').addEventListener('submit', async e => {
+      e.preventDefault(); const precios = {}; c.apps.forEach(a => { precios[a.id] = Number(e.target.elements[a.id].value) || 0; });
+      try { await api('guardarConfig', { datos: { precios } }); toast('Precios guardados'); c.apps.forEach(a => { PRECIOS[a.id] = precios[a.id]; }); } catch (err) { toast(err.message); }
+    });
+    $('fMail').addEventListener('submit', async e => {
+      e.preventDefault(); const f = e.target.elements;
+      try { await api('guardarConfig', { datos: { remitente: f.remitente.value, responderA: f.responderA.value } }); toast('Guardado'); } catch (err) { toast(err.message); }
     });
     $('bSalir').onclick = async () => { try { await api('salir'); } catch (e) {} salir(); };
   } catch (err) { el.innerHTML = `<p class="vacio">${esc(err.message)}</p>`; }
