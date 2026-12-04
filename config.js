@@ -10,5 +10,5 @@ const URL_LANDINGS = {
 };
 
 // 3) Opcional: medición de anuncios. Dejalos vacíos si no los usás (no se carga nada).
-const GA4_ID = '';          // Google Analytics 4, ej: 'G-ABC123XYZ'
+const GA4_ID = 'G-267JSLGVG0';          // Google Analytics 4, ej: 'G-ABC123XYZ'
 const META_PIXEL_ID = '';   // Píxel de Meta (Instagram/Facebook), ej: '123456789012345'
