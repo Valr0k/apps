@@ -1,0 +1,335 @@
+/**
+ * VESTUARIO — Gestión de indumentaria deportiva · versión MULTI-NEGOCIO
+ * ---------------------------------------------------------------------------
+ * Esta planilla es la TUYA (One Touch) y además el panel de todos los negocios:
+ *   - Tu negocio sigue funcionando igual: la página sin ?n= usa esta planilla y la CLAVE de abajo.
+ *   - Cada negocio nuevo (alta automática desde el Panel de suscripciones) tiene su propia planilla,
+ *     su propia clave (guardada con hash) y su link: .../index.html?n=codigo-del-negocio
+ *
+ * Instalar:
+ * 1) Reemplazá el Codigo.gs viejo por este y pegá también Puente.gs (viene abajo en este mismo archivo).
+ * 2) Ejecutá una vez la función instalar (crea la hoja "Negocios").
+ * 3) Propiedades del script: CLAVE_DUENO = tu clave actual (así la sacás del código) y
+ *    SECRETO_PUENTE = el mismo valor que tiene el Panel de suscripciones.
+ * 4) Implementar → Gestionar implementaciones → ✏️ → Nueva versión (la URL /exec no cambia).
+ */
+const CLAVE = "cambia-esta-clave";          // solo se usa si no cargaste CLAVE_DUENO en Propiedades
+const URL_PAGINA = "https://valr0k.github.io/Vestuario/index.html?n=";   // ajustá si tu repo tiene otro nombre
+const CARPETA_NEGOCIOS = "Vestuario - planillas de negocios";
+const HOJA_NEGOCIOS = "Negocios";
+const COLUMNAS_NEGOCIOS = ["slug", "nombre", "planilla_id", "estado", "vence", "clave_hash", "sal", "contacto", "creado"];
+const DIAS_DE_GRACIA = 3;
+
+// [campo en la página, tipo, título de la columna en la planilla]
+const ESQUEMA = {
+  productos: { hoja: "Productos", campos: [
+    ["id", "texto", "ID"], ["club", "texto", "Club"], ["liga", "texto", "Liga"], ["temporada", "texto", "Temporada"],
+    ["modelo", "texto", "Modelo"], ["version", "texto", "Versión"], ["tipoTalle", "texto", "Tipo de talle"],
+    ["costo", "numero", "Costo"], ["precio", "numero", "Precio"], ["stock", "numero", "Stock total"],
+    ["talles", "json", "Talles (no editar)"], ["tallesActivos", "json", "Talles que manejo (no editar)"],
+    ["notas", "texto", "Notas"], ["creado", "numero", "Creado"]] },
+  ventas: { hoja: "Ventas", campos: [
+    ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["clienteNombre", "texto", "Cliente"], ["clienteId", "texto", "ID cliente"],
+    ["detalle", "texto", "Detalle"], ["unidades", "numero", "Unidades"], ["total", "numero", "Total"],
+    ["descuento", "numero", "Descuento"], ["envio", "numero", "Envío"], ["canal", "texto", "Canal"],
+    ["medioPago", "texto", "Medio de pago"], ["estado", "texto", "Estado"], ["encargo", "logico", "Encargo"],
+    ["descontoStock", "logico", "Descontó stock"], ["nota", "texto", "Nota"], ["items", "json", "Ítems (no editar)"],
+    ["creado", "numero", "Creado"]] },
+  clientes: { hoja: "Clientes", campos: [
+    ["id", "texto", "ID"], ["nombre", "texto", "Nombre"], ["telefono", "texto", "Teléfono"], ["instagram", "texto", "Instagram"],
+    ["ciudad", "texto", "Ciudad"], ["notas", "texto", "Notas"], ["creado", "numero", "Creado"]] },
+  gastos: { hoja: "Gastos", campos: [
+    ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["categoria", "texto", "Categoría"],
+    ["descripcion", "texto", "Descripción"], ["monto", "numero", "Monto"], ["creado", "numero", "Creado"]] },
+};
+
+let LIBRO = null;   // planilla del negocio que se está atendiendo
+
+function instalar() { hojaNegocios(); }
+
+function doGet() {
+  return responder({ ok: true, mensaje: "Vestuario está conectado. Usá la página para ver tus datos." });
+}
+
+function doPost(e) {
+  try {
+    const pedido = JSON.parse(e.postData.contents);
+    if (pedido.accion === "hub") return responder(puenteHub(pedido));
+
+    const slug = normalizarSlug(pedido.negocio);
+    controlarIntentos(slug || "dueno", false);
+    if (!slug) {
+      // Tu negocio (One Touch): esta misma planilla y tu clave
+      const claveDueno = PropertiesService.getScriptProperties().getProperty("CLAVE_DUENO") || CLAVE;
+      if (!igualSeguro(String(pedido.clave || ""), claveDueno)) { controlarIntentos("dueno", true); return responder({ ok: false, error: "clave" }); }
+      LIBRO = SpreadsheetApp.getActiveSpreadsheet();
+    } else {
+      const n = buscarNegocio(slug);
+      if (!n || !pedido.clave || !igualSeguro(hashClave(pedido.clave, n.sal), n.clave_hash)) {
+        controlarIntentos(slug, true); return responder({ ok: false, error: "clave" });
+      }
+      if (!negocioActivo(n)) return responder({ ok: false, error: "suspendido", mensaje: "Tu cuenta está suspendida o vencida." });
+      LIBRO = SpreadsheetApp.openById(n.planilla_id);
+      if (pedido.accion === "cambiarClave") return responder(cambiarClave(n, pedido.claveNueva));
+    }
+
+    if (pedido.accion === "leer") return responder({ ok: true, datos: leerTodo() });
+    if (pedido.accion === "escribir") {
+      const candado = LockService.getScriptLock();
+      candado.waitLock(25000); // si escriben la PC y el celular a la vez, van de a uno
+      try { aplicarCambios(pedido.ops || []); } finally { candado.releaseLock(); }
+      return responder({ ok: true, datos: leerTodo() });
+    }
+    return responder({ ok: false, error: "accion" });
+  } catch (err) {
+    return responder({ ok: false, error: String(err.message || err) });
+  }
+}
+
+function responder(objeto) {
+  return ContentService.createTextOutput(JSON.stringify(objeto)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ===================== Negocios ===================== */
+
+function hojaNegocios() {
+  const libro = SpreadsheetApp.getActiveSpreadsheet();
+  let hoja = libro.getSheetByName(HOJA_NEGOCIOS);
+  if (!hoja) {
+    hoja = libro.insertSheet(HOJA_NEGOCIOS);
+    hoja.getRange(1, 1, 1, COLUMNAS_NEGOCIOS.length).setValues([COLUMNAS_NEGOCIOS]).setFontWeight("bold");
+    hoja.setFrozenRows(1);
+  }
+  return hoja;
+}
+
+function leerNegocios() {
+  const hoja = hojaNegocios();
+  if (hoja.getLastRow() < 2) return [];
+  return hoja.getRange(2, 1, hoja.getLastRow() - 1, COLUMNAS_NEGOCIOS.length).getValues().map((f, i) => {
+    const n = { fila: i + 2 };
+    COLUMNAS_NEGOCIOS.forEach((c, j) => { n[c] = f[j] instanceof Date ? Utilities.formatDate(f[j], Session.getScriptTimeZone(), "yyyy-MM-dd") : String(f[j]); });
+    return n;
+  }).filter(n => n.slug);
+}
+
+/** Con caché de 1 minuto: un cambio en la hoja Negocios tarda hasta 1 minuto en aplicarse. */
+function buscarNegocio(slug) {
+  const cache = CacheService.getScriptCache();
+  const guardado = cache.get("neg_" + slug);
+  if (guardado) return JSON.parse(guardado);
+  const n = leerNegocios().filter(x => x.slug === slug)[0] || null;
+  if (n) cache.put("neg_" + slug, JSON.stringify(n), 60);
+  return n;
+}
+
+function negocioActivo(n) {
+  if (String(n.estado).toUpperCase() === "SUSPENDIDO") return false;
+  if (!n.vence) return true;
+  const limite = new Date(n.vence + "T23:59:59");
+  limite.setDate(limite.getDate() + DIAS_DE_GRACIA);
+  return new Date() <= limite;
+}
+
+function crearNegocio(d) {
+  const nombre = String(d.negocio || "").trim().slice(0, 60);
+  if (nombre.length < 2) throw new Error("Falta el nombre del negocio");
+  const slug = normalizarSlug(d.slug || nombre);
+  if (slug.length < 3) throw new Error("Código de negocio inválido");
+  const candado = LockService.getScriptLock();
+  candado.waitLock(20000);
+  try {
+    if (leerNegocios().some(n => n.slug === slug)) throw new Error("Ya existe el negocio " + slug);
+    const ss = SpreadsheetApp.create("Vestuario · " + nombre + " (" + slug + ")");
+    LIBRO = ss;
+    Object.keys(ESQUEMA).forEach(obtenerHoja);
+    ss.getSheets().forEach(h => { if (!Object.keys(ESQUEMA).some(k => ESQUEMA[k].hoja === h.getName()) && ss.getSheets().length > 1) ss.deleteSheet(h); });
+    try { DriveApp.getFileById(ss.getId()).moveTo(carpeta()); } catch (e) { console.warn("No se pudo mover: " + e.message); }
+    const clave = Utilities.getUuid().replace(/-/g, "").slice(0, 10);
+    const sal = Utilities.getUuid();
+    const hoja = hojaNegocios();
+    hoja.appendRow([slug, nombre, ss.getId(), "ACTIVO", "", hashClave(clave, sal), sal,
+      [d.nombre, d.email, d.telefono].filter(String).join(" · ").slice(0, 150), new Date()]);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(d.vence || "")) hoja.getRange(hoja.getLastRow(), 5).setNumberFormat("@").setValue(d.vence);
+    return { slug: slug, clave: clave };
+  } finally { candado.releaseLock(); }
+}
+
+function cambiarEstadoNegocio(slug, estado, vence) {
+  const n = leerNegocios().filter(x => x.slug === normalizarSlug(slug))[0];
+  if (!n) throw new Error("No existe el negocio " + slug);
+  const hoja = hojaNegocios();
+  hoja.getRange(n.fila, 4).setValue(estado);
+  if (vence && /^\d{4}-\d{2}-\d{2}$/.test(vence)) hoja.getRange(n.fila, 5).setNumberFormat("@").setValue(vence);
+  CacheService.getScriptCache().remove("neg_" + n.slug);
+}
+
+function cambiarClave(n, claveNueva) {
+  if (!claveNueva || String(claveNueva).length < 8) throw new Error("La clave nueva tiene que tener al menos 8 caracteres");
+  const sal = Utilities.getUuid();
+  const hoja = hojaNegocios();
+  hoja.getRange(n.fila, 6, 1, 2).setValues([[hashClave(claveNueva, sal), sal]]);
+  CacheService.getScriptCache().remove("neg_" + n.slug);
+  return { ok: true };
+}
+
+function carpeta() {
+  const it = DriveApp.getFoldersByName(CARPETA_NEGOCIOS);
+  return it.hasNext() ? it.next() : DriveApp.createFolder(CARPETA_NEGOCIOS);
+}
+
+/* ===================== Seguridad ===================== */
+
+function normalizarSlug(t) {
+  return String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+}
+
+function hashClave(clave, sal) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + "|" + clave, Utilities.Charset.UTF_8)
+    .map(b => ("0" + (b & 255).toString(16)).slice(-2)).join("");
+}
+
+function igualSeguro(a, b) {
+  a = String(a); b = String(b);
+  let d = a.length === b.length ? 0 : 1;
+  for (let i = 0; i < a.length && i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+/** 5 claves mal seguidas → 15 minutos bloqueado (por negocio). */
+function controlarIntentos(clave, fallo) {
+  const cache = CacheService.getScriptCache(), k = "int_" + clave;
+  const n = Number(cache.get(k) || 0);
+  if (!fallo && n >= 5) throw new Error("Demasiados intentos. Probá en 15 minutos.");
+  if (fallo) cache.put(k, String(n + 1), 900);
+}
+
+/* ===================== Datos (igual que antes, sobre LIBRO) ===================== */
+
+/** Devuelve la hoja de una colección, creándola o completando columnas si hace falta. */
+function obtenerHoja(coleccion) {
+  const def = ESQUEMA[coleccion];
+  const libro = LIBRO || SpreadsheetApp.getActiveSpreadsheet();
+  let hoja = libro.getSheetByName(def.hoja);
+  if (!hoja) hoja = libro.insertSheet(def.hoja);
+  if (hoja.getLastRow() === 0) {
+    hoja.getRange(1, 1, 1, def.campos.length).setValues([def.campos.map(c => c[2])]).setFontWeight("bold");
+    hoja.setFrozenRows(1);
+  }
+  const encabezados = hoja.getRange(1, 1, 1, Math.max(hoja.getLastColumn(), 1)).getValues()[0].map(String);
+  def.campos.forEach(c => {
+    if (encabezados.indexOf(c[2]) === -1) {
+      hoja.getRange(1, encabezados.length + 1).setValue(c[2]).setFontWeight("bold");
+      encabezados.push(c[2]);
+    }
+  });
+  return { hoja, def, columnas: def.campos.map(c => encabezados.indexOf(c[2])), ancho: encabezados.length };
+}
+
+function leerTodo() {
+  const datos = {};
+  Object.keys(ESQUEMA).forEach(c => { datos[c] = leerColeccion(c); });
+  return datos;
+}
+
+function leerColeccion(coleccion) {
+  const { hoja, def, columnas, ancho } = obtenerHoja(coleccion);
+  const cantidad = hoja.getLastRow() - 1;
+  if (cantidad < 1) return [];
+  const filas = hoja.getRange(2, 1, cantidad, ancho).getValues();
+  return filas
+    .filter(f => String(f[columnas[0]]).trim() !== "")
+    .map(f => {
+      const objeto = {};
+      def.campos.forEach((c, i) => { objeto[c[0]] = valorLeido(f[columnas[i]], c[1]); });
+      return objeto;
+    });
+}
+
+function valorLeido(v, tipo) {
+  if (tipo === "numero") return Number(v) || 0;
+  if (tipo === "logico") return v === true || String(v).toUpperCase() === "TRUE";
+  if (tipo === "json") {
+    if (v === "" || v === null) return null;
+    try { return JSON.parse(v); } catch (e) { return null; }
+  }
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return v === null ? "" : String(v);
+}
+
+function valorEscrito(v, tipo) {
+  if (tipo === "numero") return Number(v) || 0;
+  if (tipo === "logico") return v === true;
+  if (tipo === "json") return v === null || v === undefined ? "" : JSON.stringify(v);
+  const texto = v === null || v === undefined ? "" : String(v);
+  return /^[=+\-@]/.test(texto) ? "'" + texto : texto; // que nunca se lea como fórmula
+}
+
+/** ops: [{col, tipo: "guardar", obj}] o [{col, tipo: "borrar", id}] */
+function aplicarCambios(ops) {
+  if (!Array.isArray(ops) || ops.length > 500) throw new Error("Demasiados cambios juntos");
+  const porColeccion = {};
+  ops.forEach(op => {
+    if (!ESQUEMA[op.col]) throw new Error("Colección desconocida: " + op.col);
+    (porColeccion[op.col] = porColeccion[op.col] || []).push(op);
+  });
+  Object.keys(porColeccion).forEach(coleccion => {
+    const { hoja, def, columnas, ancho } = obtenerHoja(coleccion);
+    const cantidad = hoja.getLastRow() - 1;
+    const ids = cantidad > 0 ? hoja.getRange(2, columnas[0] + 1, cantidad, 1).getValues().map(f => String(f[0])) : [];
+    const filaDe = {};
+    ids.forEach((id, i) => { if (id) filaDe[id] = i + 2; });
+    const filasABorrar = [];
+    porColeccion[coleccion].forEach(op => {
+      if (op.tipo === "guardar") {
+        const objeto = op.obj || {};
+        const id = String(objeto.id || "");
+        if (!id) return;
+        let fila = filaDe[id];
+        if (!fila) { fila = hoja.getLastRow() + 1; filaDe[id] = fila; }
+        const rango = hoja.getRange(fila, 1, 1, ancho);
+        const valores = rango.getValues()[0];          // conserva columnas que agregues vos
+        const formatos = rango.getNumberFormats()[0];
+        def.campos.forEach((c, i) => {
+          valores[columnas[i]] = valorEscrito(objeto[c[0]], c[1]);
+          formatos[columnas[i]] = (c[1] === "numero" || c[1] === "logico") ? "General" : "@";
+        });
+        rango.setNumberFormats([formatos]);
+        rango.setValues([valores]);
+      } else if (op.tipo === "borrar") {
+        const fila = filaDe[String(op.id)];
+        if (fila) { filasABorrar.push(fila); delete filaDe[String(op.id)]; }
+      }
+    });
+    filasABorrar.sort((a, b) => b - a).forEach(f => hoja.deleteRow(f));
+  });
+}
+
+/* ===================== Puente con el Panel de suscripciones ===================== */
+
+function puenteHub(p) {
+  const op = verificarPuente(p);
+  const d = op.datos || {};
+  if (op.operacion === "crear") {
+    const r = crearNegocio(d);
+    return { ok: true, acceso: URL_PAGINA + r.slug, clave: r.clave, codigoApp: r.slug };
+  }
+  if (op.operacion === "suspender") { cambiarEstadoNegocio(d.slug, "SUSPENDIDO"); return { ok: true }; }
+  if (op.operacion === "activar") { cambiarEstadoNegocio(d.slug, "ACTIVO", d.vence); return { ok: true }; }
+  throw new Error("Operación desconocida");
+}
+
+function verificarPuente(p) {
+  const secreto = PropertiesService.getScriptProperties().getProperty("SECRETO_PUENTE");
+  if (!secreto || secreto.length < 40) throw new Error("Puente sin configurar");
+  const cuerpo = String(p.cuerpo || ""), firma = String(p.firma || "");
+  const esperada = Utilities.computeHmacSha256Signature(cuerpo, secreto).map(b => ("0" + (b & 255).toString(16)).slice(-2)).join("");
+  if (!igualSeguro(esperada, firma)) throw new Error("Firma inválida");
+  const op = JSON.parse(cuerpo);
+  if (Math.abs(Date.now() - Number(op.ts)) > 5 * 60 * 1000) throw new Error("Pedido vencido");
+  const cache = CacheService.getScriptCache();
+  if (cache.get("hub_" + firma)) throw new Error("Pedido repetido");
+  cache.put("hub_" + firma, "1", 600);
+  return op;
+}

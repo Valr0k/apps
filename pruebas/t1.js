@@ -1,0 +1,67 @@
+const { crear } = require('./sim');
+const S = crear(process.argv[2]||'../apps-script/Panel.gs'); const { post, ctx, mails, hojas, fetches } = S;
+let ok = 0, mal = 0; const c = (n, v, x) => { if (v) { ok++; console.log('✔', n); } else { mal++; console.log('✘', n, x === undefined ? '' : JSON.stringify(x)); } };
+ctx.instalar();
+const base = { accion: 'registrar', app: 'kioscos', negocio: 'Kiosco Ana', nombre: 'Ana', email: 'ana@mail.com', telefono: '+54 9 11 1234-5678', t: 8000, utm_source: 'instagram', utm_campaign: 'lanzamiento' };
+c('registro válido', post(base).ok);
+c('se guardó con estado PRUEBA y vence +14', hojas.Clientes.c.length === 2 && hojas.Clientes.c[1][7] === 'PRUEBA');
+c('mail de bienvenida enviado con link de baja', mails.length === 1 && /baja=/.test(mails[0].htmlBody));
+c('sin puente: acceso PENDIENTE', hojas.Clientes.c[1][15] === 'PENDIENTE');
+c('honeypot: no guarda', post({ ...base, email: 'bot@x.com', web: 'http://spam' }).ok && hojas.Clientes.c.length === 2);
+c('muy rápido: no guarda', post({ ...base, email: 'r@x.com', t: 500 }).ok && hojas.Clientes.c.length === 2);
+c('duplicado no se crea', post(base).ok && hojas.Clientes.c.length === 2);
+c('mail inválido', /mail/.test(post({ ...base, email: 'malo' }).error));
+c('app desconocida', !post({ ...base, app: 'x', email: 'z@z.com' }).ok);
+post({ ...base, email: 'f@x.com', negocio: '=HYPERLINK("http://mal")', nombre: '+cmd' });
+c('inyección de fórmula neutralizada', hojas.Clientes.c[2][2].startsWith("'=") && hojas.Clientes.c[2][3].startsWith("'+"));
+// login
+c('sin token: SESION', post({ accion: 'clientes' }).codigo === 'SESION');
+c('token falso: SESION', post({ accion: 'clientes', token: 'x'.repeat(72) }).codigo === 'SESION');
+let L = post({ accion: 'ingresar', clave: 'cambiar-esta-clave' });
+c('login con clave inicial avisa cambiarla', L.ok && L.claveInicial);
+const T = L.token;
+c('lista clientes sin token_baja', post({ accion: 'clientes', token: T }).datos.every(x => !('token_baja' in x)));
+c('clave nueva corta rechazada', /12/.test(post({ accion: 'cambiarClave', token: T, actual: 'cambiar-esta-clave', nueva: 'corta1' }).error));
+c('cambio de clave', post({ accion: 'cambiarClave', token: T, actual: 'cambiar-esta-clave', nueva: 'MiClaveSegura2026' }).ok);
+c('clave vieja ya no entra', !post({ accion: 'ingresar', clave: 'cambiar-esta-clave' }).ok);
+c('clave nueva entra', post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).ok);
+for (let i = 0; i < 5; i++) post({ accion: 'ingresar', clave: 'mala' });
+c('5 fallos: bloqueado aunque ponga la buena', /Demasiados/.test(post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).error));
+S.avanzar(16 * 60e3);
+c('después de 15 min vuelve a entrar', post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).ok);
+const T2 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token;
+const id = post({ accion: 'clientes', token: T2 }).datos[0].id;
+c('resumen', post({ accion: 'resumen', token: T2 }).datos.porApp.kioscos.PRUEBA === 2);
+c('activar', post({ accion: 'cambiarEstado', token: T2, id, estado: 'ACTIVO' }).datos.estado === 'ACTIVO');
+c('estado inválido', !post({ accion: 'cambiarEstado', token: T2, id, estado: 'HACKEADO' }).ok);
+c('extender 30', post({ accion: 'extender', token: T2, id, dias: 30 }).ok);
+c('editar solo campos permitidos', (() => { const r = post({ accion: 'editar', token: T2, id, campos: { notas: 'pagó', email: 'otro@x.com', estado: 'BAJA' } }).datos; return r.notas === 'pagó' && r.email === 'ana@mail.com' && r.estado === 'ACTIVO'; })());
+c('eventos registrados', post({ accion: 'eventos', token: T2, id }).datos.length >= 4);
+// baja de mails
+const tok = hojas.Clientes.c[1][20];
+c('baja de mails por link', /no vas a recibir/.test(ctx.doGet({ parameter: { baja: tok } }).h) && hojas.Clientes.c[1][19] === 'SI');
+c('link de baja falso', /no es válido/.test(ctx.doGet({ parameter: { baja: 'xxx' } }).h));
+// seguimiento y vencimiento
+const nMails = mails.length;
+S.avanzar(3 * 86400e3); ctx.procesarSeguimientos();
+c('día 2: mail de seguimiento solo a quien no se dio de baja', mails.length === nMails + 1);
+S.avanzar(9 * 86400e3); ctx.procesarSeguimientos();
+c('faltan 3 días: aviso', mails.some(m => /quedan 3 días/i.test(m.subject)));
+S.avanzar(4 * 86400e3); ctx.procesarSeguimientos();
+const f2 = hojas.Clientes.c[2];
+c('prueba vencida → SUSPENDIDO', f2[7] === 'SUSPENDIDO', f2[7]);
+c('mail de fin de prueba', mails.some(m => /Terminó tu prueba/.test(m.subject)));
+c('el activo no se suspende (vence más tarde)', hojas.Clientes.c[1][7] === 'ACTIVO');
+// puente
+S.props.URL_APP_telefonos = 'https://script.google.com/macros/s/APP/exec';
+S.ctx.__respuestaApp={ok:true,acceso:'https://app.ejemplo/x',clave:'abc123XYZ',codigoApp:'tech-store-zz99'};
+post({ ...base, app: 'telefonos', email: 'tel@x.com', negocio: 'Tech Store' });
+const ult = hojas.Clientes.c[hojas.Clientes.c.length - 1];
+c('con puente: pide crear con firma y guarda acceso', fetches.length === 1 && JSON.parse(fetches[0].o.payload).firma.length === 64 && ult[15].startsWith('https://'));
+const firma = ctx.firmar(ult[14]);
+c('mail de bienvenida con clave y el código de la app', mails.some(m=>/abc123XYZ/.test(m.htmlBody)) && ult[14]==='tech-store-zz99' && !JSON.stringify(hojas).includes('abc123XYZ'));
+c('estado firmado para las apps', JSON.parse(ctx.doGet({ parameter: { estado: ult[14], firma } }).t).activo === true);
+c('estado con firma falsa rechazado', !JSON.parse(ctx.doGet({ parameter: { estado: ult[14], firma: 'f'.repeat(64) } }).t).ok);
+
+const T3 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token; const sa = post({ accion: 'salir', token: T3 }), re = post({ accion: 'resumen', token: T3 }); c('salir invalida el token', sa.ok && re.codigo === 'SESION', [sa, re.codigo, re.error]);
+console.log(`\n${ok} ok, ${mal} mal`);

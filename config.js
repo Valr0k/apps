@@ -1,0 +1,14 @@
+// ── Configuración del sitio (landings + panel) ──
+// 1) Pegá acá la URL de la implementación de Panel.gs (termina en /exec)
+const URL_HUB = '';
+
+// 2) Dirección pública de cada landing (para armar los links de publicidad del panel)
+const URL_LANDINGS = {
+  kioscos:   'https://valr0k.github.io/apps/kioscos.html',
+  camisetas: 'https://valr0k.github.io/apps/camisetas.html',
+  telefonos: 'https://valr0k.github.io/apps/telefonos.html'
+};
+
+// 3) Opcional: medición de anuncios. Dejalos vacíos si no los usás (no se carga nada).
+const GA4_ID = '';          // Google Analytics 4, ej: 'G-ABC123XYZ'
+const META_PIXEL_ID = '';   // Píxel de Meta (Instagram/Facebook), ej: '123456789012345'

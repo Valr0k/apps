@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Panel de suscripciones</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#0f1319);--card:light-dark(#fff,#181e27);--ink:light-dark(#151b26,#e9edf3);--mut:light-dark(#5a6577,#9ba6b6);
+--line:light-dark(#e3e7ed,#262e3a);--azul:#226db4;--rojo:#e42527;--verde:#089949;--amar:#f9b21d;--suave:light-dark(#e8f1fa,#1b2c40)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.top{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:0 max(3vw,12px);height:58px}
+.logo{display:grid;grid-template-columns:1fr 1fr;gap:3px;width:26px;height:26px;flex:none}.logo i{border-radius:3px}
+.logo i:nth-child(1){background:var(--rojo)}.logo i:nth-child(2){background:var(--verde)}.logo i:nth-child(3){background:var(--azul)}.logo i:nth-child(4){background:var(--amar)}
+.top b{font-size:16px;white-space:nowrap}
+nav{display:flex;gap:2px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+nav button{border:0;background:none;padding:0 12px;height:58px;font-weight:600;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
+nav button.on{color:var(--ink);border-bottom-color:var(--azul)}
+main{max-width:1200px;margin:0 auto;padding:20px max(3vw,12px) 60px}
+h2{font-size:22px;margin:0 0 14px}h3{font-size:16px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.kpi{display:flex;flex-direction:column;gap:4px}.kpi .n{font-size:32px;font-weight:800;line-height:1}.kpi small{color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.PRUEBA{background:#fff3d6;color:#8a5a00}.ACTIVO{background:#e3f4ec;color:#0b6b41}.SUSPENDIDO{background:#fde6e4;color:#a3221b}.BAJA{background:#eceff3;color:#5a6577}
+.barras{display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid var(--line)}
+.barras div{flex:1;background:var(--azul);border-radius:3px 3px 0 0;min-height:2px;position:relative}
+.ejes{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;margin-top:4px}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12.5px;color:var(--mut);font-weight:600;padding:8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}td.r,th.r{text-align:right;white-space:nowrap}
+tbody tr{cursor:pointer}tbody tr:hover{background:var(--suave)}
+.filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+input,select,textarea{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:9px 11px;min-height:42px;font-size:16px}
+.filtros input{flex:1 1 220px}
+.btn{border:1px solid var(--azul);background:var(--azul);color:#fff;border-radius:8px;min-height:42px;padding:0 14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn.sec{background:transparent;color:var(--azul)}.btn.rojo{border-color:var(--rojo);background:transparent;color:var(--rojo)}.btn.verde{border-color:var(--verde);background:var(--verde)}
+.btn:disabled{opacity:.5;cursor:wait}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--amar);outline-offset:2px}
+.mut{color:var(--mut)}.vacio{color:var(--mut);text-align:center;padding:24px}
+#login{max-width:380px;margin:12vh auto}
+#login form{display:flex;flex-direction:column;gap:10px}
+.cajon{position:fixed;inset:0;z-index:20;background:rgba(10,14,20,.5);display:flex;justify-content:flex-end}
+.cajon>div{background:var(--card);width:min(520px,100%);height:100%;overflow:auto;padding:20px}
+.dato{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 10px;font-size:14px;margin:10px 0 16px}.dato span{color:var(--mut)}
+.acciones{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.ev{font-size:13px;border-top:1px solid var(--line);padding:6px 0}.ev b{font-weight:600}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#151b26;color:#fff;padding:10px 16px;border-radius:10px;z-index:30;max-width:90vw}
+.copiar{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:10px;margin:6px 0;white-space:pre-wrap;font-size:14px}
+.copiar span{flex:1}.copiar button{flex:none;min-height:34px}
+.piezas{display:flex;gap:10px;flex-wrap:wrap}.piezas a{display:block;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:150px;text-decoration:none;color:var(--ink);font-size:13px}
+.piezas img{width:100%;aspect-ratio:1;object-fit:cover;display:block}.piezas span{display:block;padding:6px 8px}
+.utm{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));margin-bottom:8px}
+@media(max-width:700px){.top b{display:none}thead{display:none}tbody tr{display:grid;grid-template-columns:1fr auto;padding:8px 0;border-bottom:1px solid var(--line)}
+ td{border:0;padding:2px 8px}td.ocultar-m{display:none}}
+</style>
+</head>
+<body>
+<section id="login" class="card">
+  <h2>Panel de suscripciones</h2>
+  <form id="fLogin"><input id="clave" type="password" autocomplete="current-password" placeholder="Clave de administrador" required>
+    <button class="btn" id="bLogin">Entrar</button><p id="eLogin" style="color:var(--rojo);margin:0"></p></form>
+</section>
+
+<div id="app" hidden>
+  <header class="top"><span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>Panel de suscripciones</b>
+    <nav id="nav"><button data-v="resumen" class="on">Resumen</button><button data-v="clientes">Clientes</button><button data-v="publicidad">Publicidad</button><button data-v="config">Configuración</button></nav>
+  </header>
+  <main>
+    <div id="avisoClave" class="card" style="border-color:var(--rojo)" hidden><b>Estás usando la clave inicial.</b> Cambiala ahora en Configuración.</div>
+    <section id="v-resumen"></section>
+    <section id="v-clientes" hidden>
+      <div class="filtros"><input id="q" type="search" placeholder="Buscar negocio, nombre, mail…">
+        <select id="fApp"><option value="">Todas las apps</option></select>
+        <select id="fEstado"><option value="">Todos los estados</option><option>PRUEBA</option><option>ACTIVO</option><option>SUSPENDIDO</option><option>BAJA</option></select>
+        <button class="btn sec" id="bRefrescar" type="button">Actualizar</button></div>
+      <div class="card" style="padding:0 8px"><table><thead><tr><th>Negocio</th><th>App</th><th>Estado</th><th class="r">Vence</th><th class="ocultar-m">Origen</th><th class="ocultar-m">Acceso</th></tr></thead><tbody id="tClientes"></tbody></table></div>
+    </section>
+    <section id="v-publicidad" hidden></section>
+    <section id="v-config" hidden></section>
+  </main>
+</div>
+<div class="cajon" id="cajon" hidden><div id="detalle" role="dialog" aria-modal="true"></div></div>
+
+<script src="config.js"></script>
+<script src="kit.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NOMBRES = { kioscos: 'Kioscos', camisetas: 'Camisetas', telefonos: 'Teléfonos' };
+let token = '', clientes = [], vista = 'resumen';
+try { token = sessionStorage.getItem('panel_token') || ''; } catch (e) {}   // solo dura mientras la pestaña esté abierta
+
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2800); }
+async function api(accion, datos) {
+  if (!URL_HUB) throw new Error('Falta pegar la URL del panel en config.js');
+  const r = await fetch(URL_HUB, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ accion, token, ...datos }) });
+  const j = await r.json();
+  if (j.codigo === 'SESION') { salir(j.error); throw new Error(j.error); }
+  if (!j.ok) throw new Error(j.error || 'Error');
+  return j;
+}
+function salir(msg) {
+  token = ''; try { sessionStorage.removeItem('panel_token'); } catch (e) {}
+  $('app').hidden = true; $('login').hidden = false; $('eLogin').textContent = msg || '';
+}
+
+$('fLogin').addEventListener('submit', async e => {
+  e.preventDefault(); $('bLogin').disabled = true; $('eLogin').textContent = '';
+  try {
+    const r = await api('ingresar', { clave: $('clave').value });
+    token = r.token; try { sessionStorage.setItem('panel_token', token); } catch (e) {}
+    $('clave').value = ''; $('avisoClave').hidden = !r.claveInicial; abrir();
+  } catch (err) { $('eLogin').textContent = err.message; }
+  $('bLogin').disabled = false;
+});
+
+function abrir() { $('login').hidden = true; $('app').hidden = false; mostrar(vista); }
+$('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) mostrar(b.dataset.v); });
+function mostrar(v) {
+  vista = v;
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  ['resumen', 'clientes', 'publicidad', 'config'].forEach(x => { $('v-' + x).hidden = x !== v; });
+  if (v === 'resumen') cargarResumen();
+  if (v === 'clientes') cargarClientes();
+  if (v === 'publicidad') pintarPublicidad();
+  if (v === 'config') cargarConfig();
+}
+
+/* ── Resumen ── */
+async function cargarResumen() {
+  const el = $('v-resumen'); el.innerHTML = '<p class="vacio">Cargando…</p>';
+  try {
+    const r = (await api('resumen')).datos;
+    const tot = { PRUEBA: 0, ACTIVO: 0, SUSPENDIDO: 0 };
+    Object.values(r.porApp).forEach(a => Object.keys(tot).forEach(k => { tot[k] += a[k]; }));
+    const dias = [], hoy = new Date();
+    for (let i = 29; i >= 0; i--) { const d = new Date(hoy); d.setDate(d.getDate() - i); dias.push(d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')); }
+    const max = Math.max(1, ...dias.map(d => r.porDia[d] || 0));
+    const origenes = Object.entries(r.porOrigen).sort((a, b) => b[1].registros - a[1].registros);
+    el.innerHTML = `<h2>Resumen</h2>
+      <div class="grid">
+        <div class="card kpi"><small>Clientes activos</small><span class="n" style="color:var(--verde)">${tot.ACTIVO}</span><small>${tot.PRUEBA} en prueba · ${tot.SUSPENDIDO} suspendidos</small></div>
+        ${Object.entries(r.porApp).map(([k, a]) => `<div class="card kpi"><small>${esc(NOMBRES[k] || k)}</small><span class="n">${a.ACTIVO + a.PRUEBA}</span>
+          <div class="chips"><span class="chip ACTIVO">${a.ACTIVO} activos</span><span class="chip PRUEBA">${a.PRUEBA} prueba</span><span class="chip SUSPENDIDO">${a.SUSPENDIDO} susp.</span></div></div>`).join('')}
+      </div>
+      <div class="card"><h3>Registros de los últimos 30 días</h3>
+        <div class="barras">${dias.map(d => `<div style="height:${((r.porDia[d] || 0) / max * 100).toFixed(0)}%" title="${d.slice(8)}/${d.slice(5, 7)}: ${r.porDia[d] || 0}"></div>`).join('')}</div>
+        <div class="ejes"><span>${dias[0].slice(8)}/${dias[0].slice(5, 7)}</span><span>hoy</span></div></div>
+      <div class="grid">
+        <div class="card"><h3>De dónde vienen</h3>${origenes.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Canal</th><th class="r">Registros</th><th class="r">Pagan</th><th class="r">Conversión</th></tr></thead><tbody>
+          ${origenes.map(([o, v]) => `<tr><td>${esc(o)}</td><td class="r">${v.registros}</td><td class="r">${v.activos}</td><td class="r">${Math.round(v.activos / v.registros * 100)}%</td></tr>`).join('')}</tbody></table></div>` : '<p class="vacio">Todavía no hay registros.</p>'}</div>
+        <div class="card"><h3>Vencen en los próximos 7 días</h3>${r.porVencer.length ? r.porVencer.map(v => `<div class="ev"><span class="chip ${esc(v.estado)}">${esc(v.estado)}</span> <b>${esc(v.negocio)}</b> · ${esc(NOMBRES[v.app])} · ${esc(fecha(v.vence))}</div>`).join('') : '<p class="vacio">Nada por vencer.</p>'}</div>
+      </div>`;
+  } catch (err) { el.innerHTML = `<p class="vacio">${esc(err.message)}</p>`; }
+}
+const fecha = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(2, 4) : '—';
+
+/* ── Clientes ── */
+$('fApp').innerHTML += Object.entries(NOMBRES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+async function cargarClientes() {
+  $('tClientes').innerHTML = '<tr><td colspan="6" class="vacio">Cargando…</td></tr>';
+  try { clientes = (await api('clientes')).datos; pintarClientes(); }
+  catch (err) { $('tClientes').innerHTML = `<tr><td colspan="6" class="vacio">${esc(err.message)}</td></tr>`; }
+}
+function pintarClientes() {
+  const q = $('q').value.trim().toLowerCase(), a = $('fApp').value, e = $('fEstado').value;
+  const lista = clientes.filter(c => (!a || c.app === a) && (!e || c.estado === e) &&
+    (!q || (c.negocio + ' ' + c.nombre + ' ' + c.email + ' ' + c.telefono).toLowerCase().includes(q)))
+    .sort((x, y) => (y.alta + y.id).localeCompare(x.alta + x.id));
+  $('tClientes').innerHTML = lista.length ? lista.map(c => `<tr data-id="${esc(c.id)}">
+      <td><b>${esc(c.negocio)}</b><br><span class="mut">${esc(c.nombre)}</span></td><td>${esc(NOMBRES[c.app] || c.app)}</td>
+      <td><span class="chip ${esc(c.estado)}">${esc(c.estado)}</span></td><td class="r">${esc(fecha(c.vence))}</td>
+      <td class="ocultar-m">${esc(c.origen)}</td><td class="ocultar-m">${c.acceso === 'PENDIENTE' ? '<span class="chip PRUEBA">Pendiente</span>' : 'Creado'}</td></tr>`).join('')
+    : '<tr><td colspan="6" class="vacio">No hay clientes con ese filtro.</td></tr>';
+}
+['q', 'fApp', 'fEstado'].forEach(id => $(id).addEventListener('input', pintarClientes));
+$('bRefrescar').onclick = cargarClientes;
+$('tClientes').addEventListener('click', e => { const tr = e.target.closest('tr[data-id]'); if (tr) abrirCliente(tr.dataset.id); });
+
+async function abrirCliente(id) {
+  const c = clientes.find(x => x.id === id); if (!c) return;
+  $('detalle').dataset.id = id;
+  const tel = String(c.telefono || '').replace(/\D/g, '');
+  $('detalle').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0">${esc(c.negocio)}</h2><button class="btn sec" data-cerrar>Cerrar</button></div>
+    <div class="chips"><span class="chip ${esc(c.estado)}">${esc(c.estado)}</span><span class="chip BAJA">${esc(NOMBRES[c.app])}</span></div>
+    <div class="dato"><span>Nombre</span><b>${esc(c.nombre)}</b><span>Mail</span><span>${esc(c.email)}</span><span>Teléfono</span><span>${esc(c.telefono || '—')}</span>
+      <span>Ciudad</span><span>${esc(c.ciudad || '—')}</span><span>Alta</span><span>${esc(fecha(c.alta))}</span><span>Vence</span><b>${esc(fecha(c.vence))}</b>
+      <span>Plan</span><span>${esc(c.plan)}</span><span>Origen</span><span>${esc([c.origen, c.medio, c.campania].filter(Boolean).join(' · '))}</span>
+      <span>Link interno</span><span>${esc(c.slug)}</span><span>Acceso</span><span>${esc(c.acceso)}</span></div>
+    <div class="acciones">${tel ? `<a class="btn verde" style="display:inline-flex;align-items:center;text-decoration:none" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
+      <a class="btn sec" style="display:inline-flex;align-items:center;text-decoration:none" href="mailto:${esc(c.email)}">Mail</a></div>
+    <h3>Suscripción</h3>
+    <div class="acciones">
+      ${c.estado !== 'ACTIVO' ? '<button class="btn" data-estado="ACTIVO">Activar (pagó)</button>' : ''}
+      ${c.estado !== 'SUSPENDIDO' ? '<button class="btn rojo" data-estado="SUSPENDIDO">Suspender</button>' : ''}
+      <button class="btn sec" data-dias="7">+7 días</button><button class="btn sec" data-dias="30">+30 días</button>
+      ${c.estado !== 'BAJA' ? '<button class="btn sec" data-estado="BAJA">Dar de baja</button>' : ''}
+      ${c.acceso === 'PENDIENTE' ? '<button class="btn sec" data-alta>Reintentar alta en la app</button>' : ''}</div>
+    <h3>Notas</h3>
+    <form id="fNotas" class="acciones" style="flex-direction:column;align-items:stretch">
+      <label class="mut" style="display:flex;flex-direction:column;gap:4px;font-size:13px">Plan<input name="plan" value="${esc(c.plan)}" maxlength="30"></label>
+      <label class="mut" style="display:flex;flex-direction:column;gap:4px;font-size:13px">Acceso (link de su app)<input name="acceso" value="${esc(c.acceso)}" maxlength="200"></label>
+      <textarea name="notas" rows="3" maxlength="500" placeholder="Pagos, acuerdos, pedidos…" aria-label="Notas">${esc(c.notas)}</textarea>
+      <button class="btn">Guardar</button></form>
+    <h3>Historial</h3><div id="eventos" class="mut">Cargando…</div>`;
+  $('cajon').hidden = false;
+  try {
+    const ev = (await api('eventos', { id })).datos;
+    $('eventos').innerHTML = ev.length ? ev.map(x => `<div class="ev"><span class="mut">${esc(x.fecha)}</span> · <b>${esc(x.tipo)}</b> · ${esc(x.detalle)}</div>`).join('') : 'Sin movimientos.';
+  } catch (err) { $('eventos').textContent = err.message; }
+}
+function actualizarCliente(c) { clientes = clientes.map(x => x.id === c.id ? c : x); pintarClientes(); abrirCliente(c.id); }
+$('cajon').addEventListener('click', async e => {
+  if (e.target === $('cajon') || e.target.closest('[data-cerrar]')) { $('cajon').hidden = true; return; }
+  const b = e.target.closest('button[data-estado],button[data-dias],button[data-alta]'); if (!b) return;
+  const id = $('detalle').dataset.id;
+  b.disabled = true;
+  try {
+    let r;
+    if (b.dataset.estado) { if (b.dataset.estado === 'BAJA' && !await confirmar('¿Dar de baja este cliente?')) { b.disabled = false; return; } r = await api('cambiarEstado', { id, estado: b.dataset.estado }); }
+    else if (b.dataset.dias) r = await api('extender', { id, dias: Number(b.dataset.dias) });
+    else r = await api('reintentarAlta', { id });
+    toast('Guardado'); actualizarCliente(r.datos);
+  } catch (err) { toast(err.message); b.disabled = false; }
+});
+$('cajon').addEventListener('submit', async e => {
+  if (e.target.id !== 'fNotas') return; e.preventDefault();
+  const f = e.target.elements;
+  try { const r = await api('editar', { id: $('detalle').dataset.id, campos: { plan: f.plan.value, acceso: f.acceso.value, notas: f.notas.value } }); toast('Guardado'); actualizarCliente(r.datos); }
+  catch (err) { toast(err.message); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') $('cajon').hidden = true; });
+function confirmar(t) { return Promise.resolve(window.confirm(t)); }
+
+/* ── Publicidad ── */
+function pintarPublicidad() {
+  const el = $('v-publicidad'); if (el.dataset.listo) return; el.dataset.listo = '1';
+  el.innerHTML = `<h2>Publicidad</h2>
+    <div class="card"><h3>Link con seguimiento</h3><p class="mut" style="margin-top:-4px">Usá este link en cada anuncio o posteo: el panel te muestra de qué canal vino cada cliente.</p>
+      <div class="utm"><select id="uApp">${Object.entries(KIT).map(([k, v]) => `<option value="${k}">${esc(v.nombre)}</option>`).join('')}</select>
+        <select id="uCanal">${CANALES.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select>
+        <input id="uCamp" value="lanzamiento" maxlength="40" aria-label="Campaña"></div>
+      <div class="copiar"><span id="uLink"></span><button class="btn sec" data-copiar="uLink">Copiar</button></div></div>
+    ${Object.entries(KIT).map(([k, v]) => `<div class="card"><h3>${esc(v.nombre)}</h3>
+      <div class="piezas">${v.piezas.map(p => `<a href="${esc(p)}" download><img src="${esc(p)}" alt="" loading="lazy"><span>${p.includes('historia') ? 'Historia 1080×1920' : 'Post 1080×1080'} ↓</span></a>`).join('')}</div>
+      <h3 style="margin-top:16px">Instagram / Facebook</h3>${v.meta.map(t => copiable(t)).join('')}
+      <h3 style="margin-top:16px">Google Ads · títulos (máx. 30)</h3>${v.google.titulos.map(t => copiable(t)).join('')}
+      <h3 style="margin-top:16px">Google Ads · descripciones (máx. 90)</h3>${v.google.descripciones.map(t => copiable(t)).join('')}
+      <h3 style="margin-top:16px">Palabras clave</h3>${copiable(v.google.palabras.join('\n'))}</div>`).join('')}
+    <div class="card"><h3>Mails automáticos</h3><p class="mut" style="margin:0">Salen solos desde tu Gmail: bienvenida al registrarse, seguimiento al día 2, aviso 3 días antes de que termine la prueba y aviso de fin de prueba. Todos llevan el link para darse de baja.</p></div>`;
+  ['uApp', 'uCanal', 'uCamp'].forEach(id => $(id).addEventListener('input', armarLink)); armarLink();
+}
+let nCopia = 0;
+function copiable(t) { const id = 'cp' + (++nCopia); return `<div class="copiar"><span id="${id}">${esc(t)}</span><button class="btn sec" data-copiar="${id}">Copiar</button></div>`; }
+function armarLink() {
+  const canal = CANALES.find(c => c.id === $('uCanal').value), camp = $('uCamp').value.trim().toLowerCase().replace(/[^a-z0-9-]+/g, '-');
+  const u = new URL(URL_LANDINGS[$('uApp').value]);
+  u.searchParams.set('utm_source', canal.id); u.searchParams.set('utm_medium', canal.medio); if (camp) u.searchParams.set('utm_campaign', camp);
+  $('uLink').textContent = u.href;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-copiar]'); if (!b) return;
+  try { await navigator.clipboard.writeText($(b.dataset.copiar).textContent); toast('Copiado'); } catch (err) { toast('No se pudo copiar: seleccioná el texto'); }
+});
+
+/* ── Configuración ── */
+async function cargarConfig() {
+  const el = $('v-config'); el.innerHTML = '<p class="vacio">Cargando…</p>';
+  try {
+    const c = (await api('config')).datos;
+    el.innerHTML = `<h2>Configuración</h2>
+      <div class="card"><h3>Apps</h3>${c.apps.map(a => `<div class="ev"><b>${esc(a.nombre)}</b> · prueba de ${a.diasPrueba} días · ${a.conectada ? '<span class="chip ACTIVO">Alta automática conectada</span>' : '<span class="chip PRUEBA">Sin conectar: altas manuales</span>'}</div>`).join('')}
+        <p class="mut" style="margin-bottom:0">Mails que te quedan hoy: ${Number(c.cuotaMails)} · Remitente: ${esc(c.remitente)}</p></div>
+      <div class="card"><h3>Cambiar clave</h3><form id="fClave" class="acciones" style="flex-direction:column;align-items:stretch;max-width:380px">
+        <input name="actual" type="password" autocomplete="current-password" placeholder="Clave actual" required>
+        <input name="nueva" type="password" autocomplete="new-password" placeholder="Clave nueva (12+ con letras y números)" minlength="12" required>
+        <button class="btn">Cambiar clave</button></form></div>
+      <div class="card"><button class="btn rojo" id="bSalir">Cerrar sesión</button></div>`;
+    $('fClave').addEventListener('submit', async e => {
+      e.preventDefault(); const f = e.target.elements;
+      try { await api('cambiarClave', { actual: f.actual.value, nueva: f.nueva.value }); toast('Clave cambiada'); $('avisoClave').hidden = true; e.target.reset(); }
+      catch (err) { toast(err.message); }
+    });
+    $('bSalir').onclick = async () => { try { await api('salir'); } catch (e) {} salir(); };
+  } catch (err) { el.innerHTML = `<p class="vacio">${esc(err.message)}</p>`; }
+}
+
+if (token) abrir();
+}
+</script>
+</body>
+</html>

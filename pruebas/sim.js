@@ -1,0 +1,53 @@
+// Simulador de Apps Script para probar Panel.gs sin Google (planilla, caché, propiedades, mail, fetch)
+const fs = require('fs'), vm = require('vm'), crypto = require('crypto');
+function crear(rutaGs) {
+  const hojas = {}, props = {}, cache = {}, mails = [], fetches = [];
+  let reloj = Date.now();
+  class Hoja {
+    constructor(n) { this.n = n; this.c = []; }
+    getLastRow() { return this.c.length; }
+    getDataRange() { const h = this; return { getValues: () => h.c.map(f => f.slice()) }; }
+    appendRow(f) { this.c.push(f.map(String)); }
+    getRange(r, col, nr, nc) {
+      const h = this;
+      if (typeof r === 'string') return { setNumberFormat() { return this; } };
+      return {
+        setValues(vs) { vs.forEach((f, i) => { while (h.c.length < r + i) h.c.push([]); h.c[r - 1 + i] = f.map(String); }); return this; },
+        setFontWeight() { return this; }
+      };
+    }
+    setFrozenRows() {}
+  }
+  const hex = b => Array.from(b).map(x => (x > 127 ? x - 256 : x));
+  const ctx = {
+    console,
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => hojas[n] || null, insertSheet: n => (hojas[n] = new Hoja(n)) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); }, deleteProperty: k => { delete props[k]; } }) },
+    CacheService: { getScriptCache: () => ({
+      get: k => (cache[k] && cache[k].hasta > reloj ? cache[k].v : null),
+      put: (k, v, s) => { cache[k] = { v: String(v), hasta: reloj + (s || 600) * 1000 }; },
+      remove: k => { delete cache[k]; } }) },
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    Utilities: {
+      getUuid: () => crypto.randomUUID(),
+      DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
+      computeDigest: (a, s) => hex(crypto.createHash('sha256').update(s, 'utf8').digest()),
+      computeHmacSha256Signature: (s, k) => hex(crypto.createHmac('sha256', k).update(s, 'utf8').digest()),
+      formatDate: (d, tz, f) => { const x = new Date(d.getTime() - 3 * 3600e3).toISOString(); return f === 'yyyy-MM-dd' ? x.slice(0, 10) : x.slice(0, 10) + ' ' + x.slice(11, 16); },
+      sleep: () => {}
+    },
+    MailApp: { sendEmail: o => mails.push(o), getRemainingDailyQuota: () => 95 },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/HUB/exec' }), getProjectTriggers: () => [], deleteTrigger() {},
+      newTrigger: () => ({ timeBased: () => ({ everyHours: () => ({ create() {} }) }) }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
+    HtmlService: { createHtmlOutput: h => ({ h }) },
+    UrlFetchApp: { fetch: (u, o) => { fetches.push({ u, o }); const r = ctx.__respuestaApp || { ok: true, acceso: 'https://app.ejemplo/' + 'x' }; return { getContentText: () => JSON.stringify(r), getResponseCode: () => 200 }; } },
+    Logger: { log() {} }
+  };
+  ctx.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(reloj); } static now() { return reloj; } };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(rutaGs, 'utf8'), ctx);
+  const post = o => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } }).t);
+  return { ctx, hojas, props, cache, mails, fetches, post, avanzar: ms => { reloj += ms; } };
+}
+module.exports = { crear };

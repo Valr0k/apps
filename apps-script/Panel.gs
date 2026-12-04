@@ -1,0 +1,409 @@
+/**
+ * PANEL DE SUSCRIPCIONES — backend central (Google Apps Script)
+ * ------------------------------------------------------------------
+ * Una planilla con tus clientes de las 3 apps (Kioscos, Camisetas, Teléfonos).
+ *
+ *  - Las landings mandan acá cada registro de prueba gratis (acción "registrar").
+ *  - El panel de administrador (admin.html) lee y gestiona todo con tu clave.
+ *  - Un activador por hora manda los mails de seguimiento y vence las pruebas.
+ *  - "Puente": si cargás la URL de una app en las propiedades del script,
+ *    el alta y la suspensión se hacen solas dentro de esa app (etapa 2).
+ *
+ * Seguridad:
+ *  - La clave de administrador se guarda con hash + sal (nunca en texto plano).
+ *  - Sesiones con token que vence en 6 h; 5 claves mal = bloqueo de 15 min.
+ *  - Registro público con anti-spam: campo trampa, tiempo mínimo, límite por mail y por minuto.
+ *  - Todo texto que entra se limpia y se evita la "inyección de fórmulas" en la planilla.
+ *  - Las llamadas a las apps van firmadas (HMAC-SHA256) con un secreto que solo vos tenés.
+ *
+ * Instalación: ver INSTRUCCIONES.md
+ */
+
+const APPS = {
+  kioscos:   { nombre: 'Gestión de Kioscos',   diasPrueba: 14 },
+  camisetas: { nombre: 'Gestión de Indumentaria Deportiva', diasPrueba: 14 },
+  telefonos: { nombre: 'Stock y Catálogo de Tecnología',    diasPrueba: 14 }
+};
+const ESTADOS = ['PRUEBA', 'ACTIVO', 'SUSPENDIDO', 'BAJA'];
+const HOJAS = {
+  Clientes: ['id', 'app', 'negocio', 'nombre', 'email', 'telefono', 'ciudad', 'estado', 'plan', 'alta', 'vence',
+    'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado'],
+  Eventos: ['fecha', 'cliente_id', 'tipo', 'detalle']
+};
+const SESION_SEG = 6 * 3600;          // máximo que permite CacheService
+const MAX_FALLOS = 5, BLOQUEO_SEG = 15 * 60;
+
+/* ═════════════════ INSTALACIÓN (ejecutar una vez desde el editor) ═════════════════ */
+
+function instalar() {
+  Object.keys(HOJAS).forEach(hoja);
+  const p = PropertiesService.getScriptProperties();
+  if (!p.getProperty('SAL')) p.setProperty('SAL', Utilities.getUuid());
+  if (!p.getProperty('SECRETO_PUENTE')) p.setProperty('SECRETO_PUENTE', Utilities.getUuid() + Utilities.getUuid());
+  if (!p.getProperty('ADMIN_HASH')) { p.setProperty('ADMIN_HASH', hash('cambiar-esta-clave')); p.setProperty('CLAVE_INICIAL', 'SI'); }
+  if (!p.getProperty('REMITENTE')) p.setProperty('REMITENTE', 'Nicolás Ríos');
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'procesarSeguimientos').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('procesarSeguimientos').timeBased().everyHours(1).create();
+  Logger.log('Listo. Entrá al panel con la clave "cambiar-esta-clave" y cambiala desde Configuración.');
+}
+
+/* ═════════════════ ENTRADAS WEB ═════════════════ */
+
+function doPost(e) {
+  let p;
+  try { p = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
+  catch (err) { return json({ ok: false, error: 'Pedido inválido' }); }
+  try {
+    if (p.accion === 'registrar') return json(registrar(p));
+    if (p.accion === 'ingresar') return json(ingresar(p.clave));
+    const s = sesion(p.token);
+    if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
+    switch (p.accion) {
+      case 'resumen':       return json({ ok: true, datos: resumen() });
+      case 'clientes':      return json({ ok: true, datos: leerClientes() });
+      case 'eventos':       return json({ ok: true, datos: eventosDe(texto(p.id, 40)) });
+      case 'cambiarEstado': return json({ ok: true, datos: cambiarEstado(texto(p.id, 40), p.estado) });
+      case 'extender':      return json({ ok: true, datos: extender(texto(p.id, 40), Number(p.dias)) });
+      case 'editar':        return json({ ok: true, datos: editar(texto(p.id, 40), p.campos || {}) });
+      case 'reintentarAlta':return json({ ok: true, datos: aprovisionar(buscar(texto(p.id, 40))) });
+      case 'cambiarClave':  return json(cambiarClave(p.actual, p.nueva));
+      case 'config':        return json({ ok: true, datos: configPublica() });
+      case 'salir':         CacheService.getScriptCache().remove('ses_' + p.token); return json({ ok: true });
+      default:              return json({ ok: false, error: 'Acción desconocida' });
+    }
+  } catch (err) {
+    return json({ ok: false, error: String(err.message || err) });
+  }
+}
+
+/** GET: baja de mails (?baja=token) y estado de una suscripción para las apps (?estado=slug&firma=...). */
+function doGet(e) {
+  const q = (e && e.parameter) || {};
+  if (q.baja) {
+    const ok = bloqueado(() => {
+      const t = tabla('Clientes'), i = t.filas.findIndex(f => f.token_baja && f.token_baja === String(q.baja));
+      if (i < 0) return false;
+      t.filas[i].sin_mails = 'SI'; guardarFila(t, i); evento(t.filas[i].id, 'mails', 'Se dio de baja de los mails');
+      return true;
+    });
+    return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px system-ui;padding:40px;text-align:center">' +
+      (ok ? '✓ Listo, no vas a recibir más mails nuestros.' : 'El enlace no es válido.') + '</div>');
+  }
+  if (q.estado) {
+    if (!firmaValida(String(q.estado), q.firma)) return json({ ok: false, error: 'Firma inválida' });
+    const c = tabla('Clientes').filas.find(f => f.slug === String(q.estado));
+    return json({ ok: true, activo: !!c && (c.estado === 'ACTIVO' || c.estado === 'PRUEBA') && c.vence >= hoy(), vence: c ? c.vence : '' });
+  }
+  return json({ ok: true, servicio: 'panel' });
+}
+
+/* ═════════════════ REGISTRO PÚBLICO (landings) ═════════════════ */
+
+function registrar(p) {
+  // Anti-spam: si el campo trampa vino lleno o se completó en menos de 3 s, se responde "ok" sin guardar
+  if (p.web || Number(p.t) < 3000) return { ok: true };
+  const app = String(p.app || '');
+  if (!APPS[app]) throw new Error('App desconocida');
+  const email = texto(p.email, 120).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) throw new Error('Revisá el mail');
+  const negocio = texto(p.negocio, 60), nombre = texto(p.nombre, 60);
+  if (!negocio || !nombre) throw new Error('Completá tu nombre y el de tu negocio');
+  const telefono = String(p.telefono || '').replace(/[^\d+]/g, '').slice(0, 20);
+
+  const cache = CacheService.getScriptCache();
+  const minuto = 'reg_min_' + Math.floor(Date.now() / 60000);
+  if (Number(cache.get(minuto) || 0) >= 30) throw new Error('Hay muchos registros en este momento. Probá en un minuto.');
+  cache.put(minuto, String(Number(cache.get(minuto) || 0) + 1), 120);
+  const porMail = 'reg_' + hash(email + app).slice(0, 20);
+  if (cache.get(porMail)) return { ok: true, repetido: true };
+  cache.put(porMail, '1', 600);
+
+  const nuevo = bloqueado(() => {
+    const t = tabla('Clientes');
+    const previo = t.filas.find(f => f.email === email && f.app === app && f.estado !== 'BAJA');
+    if (previo) return null;   // no se duplica ni se revela si ya existía
+    const c = {
+      id: Utilities.getUuid().slice(0, 8), app: app, negocio: negocio, nombre: nombre, email: email,
+      telefono: telefono, ciudad: texto(p.ciudad, 40), estado: 'PRUEBA', plan: 'Prueba gratis',
+      alta: hoy(), vence: sumarDias(hoy(), APPS[app].diasPrueba),
+      origen: texto(p.utm_source || p.origen || 'directo', 40), campania: texto(p.utm_campaign, 60), medio: texto(p.utm_medium, 40),
+      slug: slugUnico(t, negocio), acceso: 'PENDIENTE', notas: '', paso_mail: 0, ultimo_mail: '', sin_mails: '',
+      token_baja: Utilities.getUuid().replace(/-/g, ''), actualizado: ahora()
+    };
+    agregarFila(t, c);
+    evento(c.id, 'alta', 'Registro desde la landing (' + c.origen + ')');
+    return c;
+  });
+  if (!nuevo) return { ok: true, repetido: true };
+  limpiarCacheResumen();
+  let cliente = nuevo;
+  try { cliente = aprovisionar(nuevo) || nuevo; } catch (err) { evento(nuevo.id, 'puente', 'Error: ' + err.message); }
+  try { enviarMail(cliente, 0); } catch (err) { evento(nuevo.id, 'mail', 'No se pudo enviar: ' + err.message); }
+  return { ok: true };
+}
+
+/* ═════════════════ ADMINISTRADOR ═════════════════ */
+
+function ingresar(clave) {
+  const cache = CacheService.getScriptCache();
+  const fallos = Number(cache.get('fallos_admin') || 0);
+  if (fallos >= MAX_FALLOS) throw new Error('Demasiados intentos. Probá de nuevo en 15 minutos.');
+  const p = PropertiesService.getScriptProperties();
+  if (!clave || hash(String(clave)) !== p.getProperty('ADMIN_HASH')) {
+    cache.put('fallos_admin', String(fallos + 1), BLOQUEO_SEG);
+    Utilities.sleep(400 * (fallos + 1));   // frena a quien prueba claves en serie
+    throw new Error('Clave incorrecta' + (MAX_FALLOS - fallos - 1 <= 2 ? ' (quedan ' + (MAX_FALLOS - fallos - 1) + ' intentos)' : ''));
+  }
+  cache.remove('fallos_admin');
+  const token = Utilities.getUuid() + Utilities.getUuid();
+  cache.put('ses_' + token, '1', SESION_SEG);
+  return { ok: true, token: token, claveInicial: p.getProperty('CLAVE_INICIAL') === 'SI' };
+}
+
+function sesion(token) {
+  if (!token || String(token).length < 60) return false;
+  const cache = CacheService.getScriptCache();
+  if (!cache.get('ses_' + token)) return false;
+  cache.put('ses_' + token, '1', SESION_SEG);   // se renueva mientras la uses
+  return true;
+}
+
+function cambiarClave(actual, nueva) {
+  const p = PropertiesService.getScriptProperties();
+  if (hash(String(actual || '')) !== p.getProperty('ADMIN_HASH')) throw new Error('La clave actual no coincide');
+  nueva = String(nueva || '');
+  if (nueva.length < 12) throw new Error('La clave nueva tiene que tener al menos 12 caracteres');
+  if (!/[a-zA-Z]/.test(nueva) || !/\d/.test(nueva)) throw new Error('Usá letras y números');
+  p.setProperty('SAL', Utilities.getUuid());
+  p.setProperty('ADMIN_HASH', hash(nueva));
+  p.deleteProperty('CLAVE_INICIAL');
+  return { ok: true };
+}
+
+function configPublica() {
+  const p = PropertiesService.getScriptProperties();
+  return {
+    apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre, diasPrueba: APPS[k].diasPrueba, conectada: !!p.getProperty('URL_APP_' + k) })),
+    cuotaMails: MailApp.getRemainingDailyQuota(), remitente: p.getProperty('REMITENTE') || ''
+  };
+}
+
+function leerClientes() {
+  return tabla('Clientes').filas.map(f => { const c = Object.assign({}, f); delete c.token_baja; return c; });
+}
+
+function resumen() {
+  const cache = CacheService.getScriptCache(), guardado = cache.get('resumen');
+  if (guardado) return JSON.parse(guardado);
+  const filas = tabla('Clientes').filas, h = hoy(), r = { porApp: {}, porOrigen: {}, porDia: {}, total: filas.length, porVencer: [] };
+  Object.keys(APPS).forEach(k => { r.porApp[k] = { PRUEBA: 0, ACTIVO: 0, SUSPENDIDO: 0, BAJA: 0 }; });
+  const hace30 = sumarDias(h, -29);
+  filas.forEach(f => {
+    if (r.porApp[f.app] && r.porApp[f.app][f.estado] !== undefined) r.porApp[f.app][f.estado]++;
+    const o = f.origen || 'directo';
+    r.porOrigen[o] = r.porOrigen[o] || { registros: 0, activos: 0 };
+    r.porOrigen[o].registros++; if (f.estado === 'ACTIVO') r.porOrigen[o].activos++;
+    if (f.alta >= hace30) r.porDia[f.alta] = (r.porDia[f.alta] || 0) + 1;
+    if ((f.estado === 'PRUEBA' || f.estado === 'ACTIVO') && f.vence >= h && f.vence <= sumarDias(h, 7))
+      r.porVencer.push({ id: f.id, app: f.app, negocio: f.negocio, estado: f.estado, vence: f.vence });
+  });
+  r.porVencer.sort((a, b) => a.vence < b.vence ? -1 : 1);
+  cache.put('resumen', JSON.stringify(r), 120);
+  return r;
+}
+
+function cambiarEstado(id, estado) {
+  if (ESTADOS.indexOf(estado) < 0) throw new Error('Estado inválido');
+  const c = bloqueado(() => {
+    const t = tabla('Clientes'), i = indice(t, id);
+    const antes = t.filas[i].estado;
+    t.filas[i].estado = estado;
+    if (estado === 'ACTIVO' && t.filas[i].vence < hoy()) t.filas[i].vence = sumarDias(hoy(), 30);
+    if (estado === 'ACTIVO') t.filas[i].plan = t.filas[i].plan === 'Prueba gratis' ? 'Mensual' : t.filas[i].plan;
+    guardarFila(t, i); evento(id, 'estado', antes + ' → ' + estado);
+    return t.filas[i];
+  });
+  limpiarCacheResumen();
+  llamarApp(c, estado === 'ACTIVO' || estado === 'PRUEBA' ? 'activar' : 'suspender');
+  return c;
+}
+
+function extender(id, dias) {
+  if (!(dias >= 1 && dias <= 366)) throw new Error('Días inválidos');
+  const c = bloqueado(() => {
+    const t = tabla('Clientes'), i = indice(t, id), base = t.filas[i].vence > hoy() ? t.filas[i].vence : hoy();
+    t.filas[i].vence = sumarDias(base, dias);
+    if (t.filas[i].estado === 'SUSPENDIDO') t.filas[i].estado = t.filas[i].plan === 'Prueba gratis' ? 'PRUEBA' : 'ACTIVO';
+    guardarFila(t, i); evento(id, 'vence', '+' + dias + ' días → ' + t.filas[i].vence);
+    return t.filas[i];
+  });
+  limpiarCacheResumen();
+  llamarApp(c, 'activar');
+  return c;
+}
+
+function editar(id, campos) {
+  const permitidos = { notas: 500, plan: 30, telefono: 20, negocio: 60, acceso: 200 };
+  return bloqueado(() => {
+    const t = tabla('Clientes'), i = indice(t, id);
+    Object.keys(campos).forEach(k => { if (permitidos[k]) t.filas[i][k] = texto(campos[k], permitidos[k]); });
+    guardarFila(t, i); evento(id, 'edición', Object.keys(campos).join(', '));
+    return t.filas[i];
+  });
+}
+
+function eventosDe(id) {
+  return tabla('Eventos').filas.filter(f => f.cliente_id === id).slice(-50).reverse();
+}
+
+/* ═════════════════ PUENTE CON LAS APPS (etapa 2) ═════════════════ */
+
+/** Pide a la app que cree la cuenta del cliente. Si la app no está conectada, queda PENDIENTE. */
+function aprovisionar(c) {
+  if (!c) throw new Error('Cliente inexistente');
+  const r = llamarApp(c, 'crear');
+  if (!r) return c;
+  return bloqueado(() => {
+    const t = tabla('Clientes'), i = indice(t, c.id);
+    t.filas[i].acceso = texto(r.acceso || 'CREADO', 200);
+    if (r.codigoApp) t.filas[i].slug = texto(r.codigoApp, 40);   // el código que usa la app para ese negocio
+    guardarFila(t, i); evento(c.id, 'puente', 'Cuenta creada en la app');
+    // La clave inicial NO se guarda en la planilla: solo viaja en el mail de bienvenida
+    return Object.assign({}, t.filas[i], { _clave: r.clave ? String(r.clave) : '' });
+  });
+}
+
+function llamarApp(c, operacion) {
+  const p = PropertiesService.getScriptProperties(), url = p.getProperty('URL_APP_' + c.app);
+  if (!url) { evento(c.id, 'puente', 'App sin conectar: ' + operacion + ' pendiente'); return null; }
+  const cuerpo = JSON.stringify({ operacion: operacion, ts: Date.now(),
+    datos: { slug: c.slug, negocio: c.negocio, nombre: c.nombre, email: c.email, telefono: c.telefono, vence: c.vence } });
+  const res = UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain;charset=utf-8', muteHttpExceptions: true,
+    payload: JSON.stringify({ accion: 'hub', cuerpo: cuerpo, firma: firmar(cuerpo) }) });
+  let r = {};
+  try { r = JSON.parse(res.getContentText()); } catch (err) { r = { ok: false, error: 'Respuesta inválida' }; }
+  if (!r.ok) { evento(c.id, 'puente', 'Error en ' + operacion + ': ' + (r.error || res.getResponseCode())); throw new Error('La app respondió: ' + (r.error || 'error')); }
+  evento(c.id, 'puente', operacion + ' OK');
+  return r;
+}
+
+function firmar(textoPlano) {
+  const s = PropertiesService.getScriptProperties().getProperty('SECRETO_PUENTE');
+  return Utilities.computeHmacSha256Signature(textoPlano, s).map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+}
+function firmaValida(textoPlano, firma) {
+  const a = firmar(textoPlano), b = String(firma || '');
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+/* ═════════════════ MAILS Y VENCIMIENTOS (activador por hora) ═════════════════ */
+
+// paso: 0 bienvenida · 1 día 2 · 2 faltan 3 días · 3 terminó la prueba
+function procesarSeguimientos() {
+  const h = hoy(), aMandar = [], aSuspender = [];
+  bloqueado(() => {
+    const t = tabla('Clientes');
+    t.filas.forEach((f, i) => {
+      if (f.estado === 'PRUEBA' && f.vence < h) { f.estado = 'SUSPENDIDO'; guardarFila(t, i); evento(f.id, 'estado', 'Terminó la prueba → SUSPENDIDO'); aSuspender.push(f); }
+      if (f.estado === 'ACTIVO' && f.vence < sumarDias(h, -3)) { f.estado = 'SUSPENDIDO'; guardarFila(t, i); evento(f.id, 'estado', 'Venció la suscripción (3 días de gracia) → SUSPENDIDO'); aSuspender.push(f); }
+      if (f.sin_mails === 'SI' || f.plan !== 'Prueba gratis') return;
+      const paso = Number(f.paso_mail || 0);
+      if (paso < 1 && sumarDias(f.alta, 2) <= h) aMandar.push([f, 1]);
+      else if (paso < 2 && sumarDias(f.vence, -3) <= h && f.vence >= h) aMandar.push([f, 2]);
+      else if (paso < 3 && f.vence < h) aMandar.push([f, 3]);
+    });
+  });
+  limpiarCacheResumen();
+  aSuspender.forEach(f => { try { llamarApp(f, 'suspender'); } catch (e) {} });
+  aMandar.forEach(([f, paso]) => { if (MailApp.getRemainingDailyQuota() > 5) try { enviarMail(f, paso); } catch (e) { evento(f.id, 'mail', 'Error: ' + e.message); } });
+}
+
+function enviarMail(c, paso) {
+  if (c.sin_mails === 'SI') return;
+  const app = APPS[c.app].nombre, p = PropertiesService.getScriptProperties();
+  const baja = ScriptApp.getService().getUrl() + '?baja=' + c.token_baja;
+  const acceso = c.acceso && c.acceso !== 'PENDIENTE' && /^https:\/\//.test(c.acceso)
+    ? '<p><a href="' + esc(c.acceso) + '" style="background:#226db4;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Entrar a mi app</a></p>' +
+      (c._clave && paso === 0 ? '<p>Tu clave inicial: <b style="font-family:monospace;font-size:18px">' + esc(c._clave) + '</b><br><small>Cambiala desde la app la primera vez que entres.</small></p>' : '')
+    : '<p>En menos de 24 horas te enviamos el enlace y la clave para entrar.</p>';
+  const textos = [
+    ['¡Bienvenido a ' + app + '!', '<p>Hola ' + esc(c.nombre) + ', ya registramos a <b>' + esc(c.negocio) + '</b>. Tenés <b>' + APPS[c.app].diasPrueba + ' días gratis</b> para usar todo, hasta el ' + fechaLinda(c.vence) + '.</p>' + acceso],
+    ['¿Cómo te está yendo con ' + app + '?', '<p>Hola ' + esc(c.nombre) + ', ¿pudiste cargar tus primeros datos? Si te trabaste en algo, respondé este mail y te ayudamos a dejarla andando.</p>' + acceso],
+    ['Te quedan 3 días de prueba', '<p>Hola ' + esc(c.nombre) + ', tu prueba de ' + app + ' termina el ' + fechaLinda(c.vence) + '. Para seguir usándola sin perder nada, respondé este mail y te pasamos las opciones.</p>'],
+    ['Terminó tu prueba de ' + app, '<p>Hola ' + esc(c.nombre) + ', tu prueba terminó y tus datos quedan guardados. Si querés seguir, respondé este mail y la reactivamos en el momento.</p>']
+  ][paso];
+  MailApp.sendEmail({
+    to: c.email, subject: textos[0], name: p.getProperty('REMITENTE') || 'Soporte',
+    htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + textos[1] +
+      '<p style="color:#5a6577;font-size:13px;margin-top:28px">Recibís este mail porque te registraste en ' + esc(app) + '. <a href="' + baja + '">No quiero recibir más mails</a>.</p></div>'
+  });
+  bloqueado(() => {
+    const t = tabla('Clientes'), i = indice(t, c.id);
+    t.filas[i].paso_mail = Math.max(Number(t.filas[i].paso_mail || 0), paso); t.filas[i].ultimo_mail = ahora();
+    guardarFila(t, i);
+  });
+  evento(c.id, 'mail', textos[0]);
+}
+
+/* ═════════════════ PLANILLA (lectura en bloque, escritura por fila) ═════════════════ */
+
+function hoja(nombre) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let h = ss.getSheetByName(nombre);
+  if (!h) {
+    h = ss.insertSheet(nombre);
+    h.getRange(1, 1, 1, HOJAS[nombre].length).setValues([HOJAS[nombre]]).setFontWeight('bold');
+    h.setFrozenRows(1);
+    h.getRange('A:Z').setNumberFormat('@');   // todo como texto: sin fechas ni números "adivinados"
+  }
+  return h;
+}
+
+/** Lee la hoja entera de una sola vez (lo más rápido en Apps Script). */
+function tabla(nombre) {
+  const h = hoja(nombre), valores = h.getDataRange().getValues();
+  const cab = valores.shift().map(String);
+  return { h: h, cab: cab, filas: valores.filter(v => v[0] !== '').map(v => { const o = {}; cab.forEach((c, i) => { o[c] = v[i] === null ? '' : String(v[i]); }); return o; }) };
+}
+function fila(t, o) { return t.cab.map(c => o[c] === undefined ? '' : String(o[c])); }
+function agregarFila(t, o) { t.h.appendRow(fila(t, o)); t.filas.push(o); }
+function guardarFila(t, i) { t.filas[i].actualizado = ahora(); t.h.getRange(i + 2, 1, 1, t.cab.length).setValues([fila(t, t.filas[i])]); }
+function indice(t, id) { const i = t.filas.findIndex(f => f.id === id); if (i < 0) throw new Error('No existe ese cliente'); return i; }
+function buscar(id) { return tabla('Clientes').filas.find(f => f.id === id); }
+function evento(id, tipo, detalle) { hoja('Eventos').appendRow([ahora(), id, tipo, texto(detalle, 300)]); }
+
+function slugUnico(t, negocio) {
+  const base = negocio.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 25).replace(/-$/, '') || 'negocio';
+  let s = base + '-' + Utilities.getUuid().slice(0, 4);   // sufijo al azar: los links no se pueden adivinar
+  while (t.filas.some(f => f.slug === s)) s = base + '-' + Utilities.getUuid().slice(0, 4);
+  return s;
+}
+
+/* ═════════════════ AUXILIARES ═════════════════ */
+
+function bloqueado(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+function limpiarCacheResumen() { CacheService.getScriptCache().remove('resumen'); }
+
+/** Limpia texto: sin caracteres de control, largo máximo y sin "=+-@" al inicio (evita fórmulas en la planilla). */
+function texto(v, max) {
+  let s = String(v === undefined || v === null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max || 200);
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s;
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function hash(s) {
+  const sal = PropertiesService.getScriptProperties().getProperty('SAL') || '';
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + '|' + s, Utilities.Charset.UTF_8)
+    .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
+}
+function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function hoy() { return Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd'); }
+function ahora() { return Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd HH:mm'); }
+function sumarDias(f, n) { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+function fechaLinda(f) { return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }
