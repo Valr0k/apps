@@ -71,7 +71,7 @@ c('precio negativo rechazado', !post({ accion: 'guardarConfig', token: T4, datos
 c('responder-a inválido rechazado', !post({ accion: 'guardarConfig', token: T4, datos: { responderA: 'nada' } }).ok);
 const idT = ult[0];
 let pg = post({ accion: 'registrarPago', token: T4, id: idT, datos: { monto: 30, meses: 3, medio: 'Mercado Pago', nota: '=HACK()' } });
-c('registrar pago: activa, corre vence 3 meses', pg.ok && pg.datos.cliente.estado === 'ACTIVO' && pg.datos.cliente.plan === 'Mensual' && pg.datos.cliente.vence > ctx.sumarDias(ctx.hoy(), 80), pg);
+c('registrar pago: activa, corre vence 3 meses', pg.ok && pg.datos.cliente.estado === 'ACTIVO' && pg.datos.cliente.plan === 'Trimestral' && pg.datos.cliente.vence > ctx.sumarDias(ctx.hoy(), 80), pg);
 c('pago guardado sin fórmula', hojas.Pagos.c.length === 2 && String(hojas.Pagos.c[1][8]).startsWith("'"));
 c('pago pide activar a la app', JSON.parse(JSON.parse(fetches[fetches.length - 1].o.payload).cuerpo).operacion === 'activar');
 c('monto inválido rechazado', !post({ accion: 'registrarPago', token: T4, id: idT, datos: { monto: 0, meses: 1 } }).ok);
@@ -93,6 +93,41 @@ mails.length = 0; ctx.enviarMail(Object.assign({}, ctx.buscar(idT), { sin_mails:
 c('mail con link al manual', /manual\.html/.test(mails[0].htmlBody) && /Ver el manual/.test(mails[0].body));
 mails.length = 0; ctx.enviarMail(Object.assign({}, ctx.buscar(idT), { sin_mails: '' }), 2);
 c('mail con texto plano y fecha linda', mails[0] && /\d{2}\/\d{2}\/\d{4}/.test(mails[0].body) && !/<p>/.test(mails[0].body), mails[0] && mails[0].body);
+
+// ── Planes y cobro automático ──
+const T5 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token;
+const planes = { kioscos: { mensual: { precio: 25, link: 'https://pagar.ej/k1', planId: 'pk1' }, trimestral: { precio: 67.5, link: 'https://pagar.ej/k3', planId: 'pk3' }, anual: { precio: 250, link: 'https://pagar.ej/k12', planId: '' } },
+  camisetas: { mensual: { precio: 20 }, trimestral: {}, anual: {} }, telefonos: { mensual: { precio: 30 }, trimestral: {}, anual: {} } };
+c('guardar planes', post({ accion: 'guardarConfig', token: T5, datos: { planes } }).ok);
+c('link no https rechazado', !post({ accion: 'guardarConfig', token: T5, datos: { planes: { ...planes, kioscos: { ...planes.kioscos, mensual: { precio: 25, link: 'javascript:alert(1)' } } } } }).ok);
+const cfg = post({ accion: 'config', token: T5 }).datos;
+c('config trae planes y webhook', cfg.planes.kioscos.trimestral.precio === 67.5 && /webhook=/.test(cfg.webhook));
+const tokW = cfg.webhook.split('webhook=')[1];
+const wh = (b, t, prov) => JSON.parse(ctx.doPost({ parameter: { webhook: t === undefined ? tokW : t, proveedor: prov || '' }, postData: { contents: JSON.stringify(b) } }).t);
+const idK = ctx.tabla('Clientes').filas.find(f => f.app === 'kioscos' && f.estado !== 'BAJA');
+const pagosAntes = hojas.Pagos.c.length;
+c('webhook con token falso rechazado', !wh({ id: 'x1', status: 'SUCCEEDED', amount: 25 }, 'falso').ok && hojas.Pagos.c.length === pagosAntes);
+c('webhook pago rechazado se ignora', wh({ payment: { id: 'r1', status: 'FAILED', amount: 25, customer: { email: idK.email } } }).ignorado);
+const venceAntes = idK.vence;
+let w = wh({ type: 'SubscriptionPayment', payment: { id: 'r2', status: 'SUCCEEDED', amount: 67.5, customer: { email: idK.email }, subscription: { planId: 'pk3' } } });
+const k2 = ctx.buscar(idK.id);
+c('webhook por planId: trimestral, +3 meses', w.cliente === idK.id && k2.plan === 'Trimestral' && k2.vence === ctx.sumarMeses(venceAntes > ctx.hoy() ? venceAntes : ctx.hoy(), 3), [w, k2.plan, k2.vence]);
+c('webhook repetido no duplica', wh({ payment: { id: 'r2', status: 'SUCCEEDED', amount: 67.5, customer: { email: idK.email } } }).repetido && hojas.Pagos.c.length === pagosAntes + 1);
+w = wh({ data: { id: 'r3', status: 'paid', amount: 250, customer: { email: idK.email.toUpperCase() } } });
+c('webhook por monto (anual) y mail en mayúsculas', w.cliente === idK.id && ctx.buscar(idK.id).plan === 'Anual', w);
+w = wh({ payment: { id: 'r4', status: 'SUCCEEDED', amount: 25, customer: { email: 'desconocido@x.com' } } });
+c('pago de mail desconocido queda sin asignar', !!w.sinAsignar && hojas.Pagos.c.length === pagosAntes + 3);
+w = wh({ payment: { id: 'r5', status: 'SUCCEEDED', amount: 99, customer: { email: idK.email } } });
+c('monto que no coincide queda sin asignar', /no coincide/.test(w.sinAsignar || ''), w);
+const rs2 = post({ accion: 'resumen', token: T5 }).datos;
+c('resumen muestra pagos sin asignar', rs2.sinAsignar.length === 2);
+c('MRR anual cuenta /12', rs2.porApp.kioscos.mrr >= 250 / 12 - 0.01, rs2.porApp.kioscos);
+const pSin = rs2.sinAsignar.find(p => p.ref === 'r4');
+c('asignar a mano', post({ accion: 'asignarPago', token: T5, pagoId: pSin.id, clienteId: idK.id }).ok && !ctx.tabla('Pagos').filas.some(f => f.id === pSin.id) && ctx.tabla('Pagos').filas.some(f => f.ref === 'r4' && f.cliente_id === idK.id));
+mails.length = 0; ctx.enviarMail(Object.assign({}, ctx.buscar(idK.id), { sin_mails: '' }), 2);
+c('mail de fin de prueba con botones de planes', /pagar\.ej\/k3/.test(mails[0].htmlBody) && /Trimestral/.test(mails[0].htmlBody), mails[0] && mails[0].htmlBody);
+// Mercado Pago: sin token no procesa
+c('mercadopago sin token avisa', /MP_ACCESS_TOKEN/.test(wh({ type: 'payment', data: { id: '123' } }, undefined, 'mercadopago').error || ''));
 
 const T3 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token; const sa = post({ accion: 'salir', token: T3 }), re = post({ accion: 'resumen', token: T3 }); c('salir invalida el token', sa.ok && re.codigo === 'SESION', [sa, re.codigo, re.error]);
 console.log(`\n${ok} ok, ${mal} mal`);

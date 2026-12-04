@@ -66,7 +66,10 @@
   const buscar = id => { const c = clientes.find(x => x.id === id); if (!c) throw new Error('No existe ese cliente'); return c; };
   const ev = (id, tipo, detalle) => eventos.push({ fecha: hoy + ' ' + new Date().toTimeString().slice(0, 5), cliente_id: id, tipo, detalle });
   const config = () => ({ apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k], diasPrueba: 14, conectada: k !== 'camisetas', precio: precios[k] })),
-    cuotaMails: 97, remitente: cfg.remitente, responderA: cfg.responderA, envia: 'tu-cuenta@gmail.com', mediosPago: ['Mercado Pago', 'Transferencia', 'Efectivo', 'Otro'], moneda: 'USD' });
+    cuotaMails: 97, remitente: cfg.remitente, responderA: cfg.responderA, envia: 'tu-cuenta@gmail.com', mediosPago: ['Mercado Pago', 'Transferencia', 'Efectivo', 'Rebill', 'Otro'], moneda: 'USD',
+    planes: planes, periodos: { mensual: { meses: 1, nombre: 'Mensual' }, trimestral: { meses: 3, nombre: 'Trimestral' }, anual: { meses: 12, nombre: 'Anual' } },
+    webhook: 'https://script.google.com/macros/s/DEMO/exec?webhook=demo-token-secreto', mercadoPagoConectado: false });
+  const planes = {}; Object.keys(precios).forEach(k => { planes[k] = { mensual: { precio: precios[k], link: '', planId: '' }, trimestral: { precio: precios[k] * 3 * 0.9, link: '', planId: '' }, anual: { precio: precios[k] * 10, link: '', planId: '' } }; });
 
   window.DEMO_API = async function (accion, d) {
     const ok = datos => ({ ok: true, datos });
@@ -79,6 +82,7 @@
       case 'config': return ok(config());
       case 'guardarConfig':
         if (d.datos.precios) Object.assign(precios, d.datos.precios);
+        if (d.datos.planes) { Object.assign(planes, d.datos.planes); Object.keys(planes).forEach(k => { precios[k] = planes[k].mensual.precio; }); }
         if (d.datos.remitente !== undefined) cfg.remitente = d.datos.remitente;
         if (d.datos.responderA !== undefined) cfg.responderA = d.datos.responderA;
         return ok(config());
@@ -89,10 +93,11 @@
       case 'editar': { const c = buscar(d.id); Object.assign(c, d.campos); ev(c.id, 'edición', Object.keys(d.campos).join(', ')); return ok(Object.assign({}, c)); }
       case 'registrarPago': { const c = buscar(d.id), m = Number(d.datos.meses), monto = Math.round(Number(d.datos.monto) * 100) / 100;
         if (!(monto > 0)) throw new Error('Monto inválido');
-        c.vence = meses(c.vence > hoy ? c.vence : hoy, m); c.estado = 'ACTIVO'; if (c.plan === 'Prueba gratis') c.plan = 'Mensual';
+        c.vence = meses(c.vence > hoy ? c.vence : hoy, m); c.estado = 'ACTIVO'; c.plan = { 1: 'Mensual', 3: 'Trimestral', 12: 'Anual' }[m] || m + ' meses';
         const p = { id: 'P' + pagos.length, fecha: hoy, cliente_id: c.id, app: c.app, negocio: c.negocio, monto: String(monto), meses: String(m), medio: d.datos.medio, nota: d.datos.nota || '' };
         pagos.push(p); ev(c.id, 'pago', 'US$' + monto + ' · ' + m + (m === 1 ? ' mes' : ' meses') + ' · ' + p.medio + ' → vence ' + c.vence);
         return ok({ cliente: Object.assign({}, c), pago: p }); }
+      case 'asignarPago': throw new Error('En la demostración no hay pagos sin asignar');
       case 'reintentarAlta': return ok(Object.assign({}, buscar(d.id)));
       case 'cambiarClave': throw new Error('En la demostración no se cambia la clave');
       case 'salir': return { ok: true };

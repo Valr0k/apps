@@ -109,6 +109,7 @@ const pesos = n => { const v = Math.round((Number(n) || 0) * 100) / 100;
   return (MONEDA === 'USD' ? 'US$ ' : '$ ') + v.toLocaleString('es-AR', { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 let demo = false;
+let PLANES = {}, PERIODOS = { mensual: { meses: 1, nombre: 'Mensual' }, trimestral: { meses: 3, nombre: 'Trimestral' }, anual: { meses: 12, nombre: 'Anual' } };
 let token = '', clientes = [], vista = 'resumen', PRECIOS = {}, MEDIOS = ['Mercado Pago', 'Transferencia', 'Efectivo', 'Otro'];
 try { token = sessionStorage.getItem('panel_token') || ''; } catch (e) {}   // solo dura mientras la pestaña esté abierta
 
@@ -202,6 +203,9 @@ async function cargarResumen() {
       <div class="grid">
         <div class="card"><h3>De dónde vienen</h3>${origenes.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Canal</th><th class="r">Registros</th><th class="r">Pagan</th><th class="r">Conversión</th></tr></thead><tbody>
           ${origenes.map(([o, v]) => `<tr><td>${esc(o)}</td><td class="r">${v.registros}</td><td class="r">${v.activos}</td><td class="r">${Math.round(v.activos / v.registros * 100)}%</td></tr>`).join('')}</tbody></table></div>` : '<p class="vacio">Todavía no hay registros.</p>'}</div>
+        ${(r.sinAsignar || []).length ? `<div class="card" style="border-color:var(--amar)"><h3>Pagos sin asignar</h3>${r.sinAsignar.map(p => `<div class="ev"><b>${pesos(p.monto)}</b> · ${esc(fecha(p.fecha))} · ${esc(p.email || 'sin mail')} · ${esc(p.medio)}<br><small class="mut">${esc(p.nota)}</small>
+          <div class="acciones" style="margin-top:6px"><select data-pago="${esc(p.id)}"><option value="">Elegí el cliente…</option>${clientes.filter(c => c.estado !== 'BAJA').map(c => `<option value="${esc(c.id)}">${esc(c.negocio)} · ${esc(NOMBRES[c.app])} · ${esc(c.email)}</option>`).join('')}</select>
+          <button class="btn sec" type="button" data-asignar="${esc(p.id)}">Asignar</button></div></div>`).join('')}</div>` : ''}
         <div class="card"><h3>Vencen en los próximos 7 días</h3>${r.porVencer.length ? r.porVencer.map(v => `<div class="ev"><span class="chip ${esc(v.estado)}">${esc(v.estado)}</span> <b>${esc(v.negocio)}</b> · ${esc(NOMBRES[v.app])} · ${esc(fecha(v.vence))}</div>`).join('') : '<p class="vacio">Nada por vencer.</p>'}</div>
       </div>`;
   } catch (err) { el.innerHTML = `<p class="vacio">${esc(err.message)}</p>`; }
@@ -214,7 +218,7 @@ async function cargarClientes() {
   $('tClientes').innerHTML = '<tr><td colspan="6" class="vacio">Cargando…</td></tr>';
   try {
     const [cl, cf] = await Promise.all([api('clientes'), api('config')]);
-    clientes = cl.datos; if (cf.datos.moneda) MONEDA = cf.datos.moneda; cf.datos.apps.forEach(a => { PRECIOS[a.id] = a.precio; }); MEDIOS = cf.datos.mediosPago || MEDIOS;
+    clientes = cl.datos; if (cf.datos.moneda) MONEDA = cf.datos.moneda; cf.datos.apps.forEach(a => { PRECIOS[a.id] = a.precio; }); PLANES = cf.datos.planes || {}; if (cf.datos.periodos) PERIODOS = cf.datos.periodos; MEDIOS = cf.datos.mediosPago || MEDIOS;
     pintarClientes();
   }
   catch (err) { $('tClientes').innerHTML = `<tr><td colspan="6" class="vacio">${esc(err.message)}</td></tr>`; }
@@ -256,7 +260,7 @@ async function abrirCliente(id) {
     <h3>Registrar pago</h3>
     <form id="fPago" class="form2">
       <label>Monto (${MONEDA === 'USD' ? 'US$' : '$'})<input name="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required value="${PRECIOS[c.app] || ''}"></label>
-      <label>Meses<select name="meses"><option>1</option><option>2</option><option>3</option><option>6</option><option>12</option></select></label>
+      <label>Plan<select name="meses"><option value="1">Mensual (1 mes)</option><option value="3">Trimestral (3 meses)</option><option value="12">Anual (12 meses)</option><option value="2">2 meses</option><option value="6">6 meses</option></select></label>
       <label>Medio<select name="medio">${MEDIOS.map(m => `<option>${esc(m)}</option>`).join('')}</select></label>
       <label style="grid-column:1/-1">Nota<input name="nota" maxlength="200" placeholder="N° de operación, comentario…"></label>
       <button class="btn verde">Guardar pago</button></form>
@@ -335,7 +339,22 @@ function armarLink() {
   u.searchParams.set('utm_source', canal.id); u.searchParams.set('utm_medium', canal.medio); if (camp) u.searchParams.set('utm_campaign', camp);
   $('uLink').textContent = u.href;
 }
+// Al elegir el plan se completa el monto con el precio cargado
+document.addEventListener('change', e => {
+  if (e.target.name !== 'meses' || !e.target.form || e.target.form.id !== 'fPago') return;
+  const c = clientes.find(x => x.id === $('detalle').dataset.id); if (!c) return;
+  const per = Object.keys(PERIODOS).find(k => PERIODOS[k].meses === Number(e.target.value));
+  const pl = per && PLANES[c.app] && PLANES[c.app][per];
+  if (pl && pl.precio) e.target.form.elements.monto.value = pl.precio;
+});
 document.addEventListener('click', async e => {
+  const a = e.target.closest('[data-asignar]');
+  if (a) {
+    const sel = document.querySelector(`select[data-pago="${a.dataset.asignar}"]`);
+    if (!sel || !sel.value) return toast('Elegí el cliente');
+    try { await api('asignarPago', { pagoId: a.dataset.asignar, clienteId: sel.value }); toast('Pago asignado'); abrir(); } catch (err) { toast(err.message); }
+    return;
+  }
   const b = e.target.closest('[data-copiar]'); if (!b) return;
   try { await navigator.clipboard.writeText($(b.dataset.copiar).textContent); toast('Copiado'); } catch (err) { toast('No se pudo copiar: seleccioná el texto'); }
 });
@@ -348,11 +367,20 @@ async function cargarConfig() {
     if (c.moneda) MONEDA = c.moneda;
     el.innerHTML = `<h2>Configuración</h2>
       <div class="card"><h3>Apps</h3>${c.apps.map(a => `<div class="ev"><b>${esc(a.nombre)}</b> · prueba de ${a.diasPrueba} días · ${a.conectada ? '<span class="chip ACTIVO">Alta automática conectada</span>' : '<span class="chip PRUEBA">Sin conectar: altas manuales</span>'}</div>`).join('')}</div>
-      <div class="card"><h3>Precios mensuales</h3><form id="fPrecios" class="form2">
-        ${c.apps.map(a => `<label>${esc(NOMBRES[a.id] || a.nombre)}<input name="${esc(a.id)}" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(a.precio) || ''}" placeholder="por mes"></label>`).join('')}
-        <label>Moneda<select name="moneda"><option value="USD"${c.moneda !== 'ARS' ? ' selected' : ''}>Dólares (US$)</option><option value="ARS"${c.moneda === 'ARS' ? ' selected' : ''}>Pesos ($)</option></select></label>
-        <button class="btn">Guardar precios</button></form>
-        <p class="mut" style="font-size:13px;margin-bottom:0">Se usan para el ingreso mensual estimado y para completar el monto al registrar un pago.</p></div>
+      <div class="card"><h3>Planes y links de pago</h3><form id="fPrecios">
+        ${c.apps.map(a => `<fieldset style="border:1px solid var(--borde,#dfe3ea);border-radius:10px;margin:0 0 12px;padding:10px 12px"><legend><b>${esc(NOMBRES[a.id] || a.nombre)}</b></legend>
+          ${Object.keys(PERIODOS).map(per => { const pl = ((c.planes || {})[a.id] || {})[per] || {}; return `<div class="form2" style="margin-bottom:6px">
+            <label>${esc(PERIODOS[per].nombre)} (total)<input name="${esc(a.id)}.${per}.precio" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(pl.precio) || ''}" placeholder="${per === 'mensual' ? 'por mes' : 'total de ' + PERIODOS[per].meses + ' meses'}"></label>
+            <label>Link de pago<input name="${esc(a.id)}.${per}.link" type="url" value="${esc(pl.link || '')}" placeholder="https://…"></label>
+            <label>ID del plan (opcional)<input name="${esc(a.id)}.${per}.planId" value="${esc(pl.planId || '')}" placeholder="el de la plataforma"></label></div>`; }).join('')}</fieldset>`).join('')}
+        <div class="form2"><label>Moneda<select name="moneda"><option value="USD"${c.moneda !== 'ARS' ? ' selected' : ''}>Dólares (US$)</option><option value="ARS"${c.moneda === 'ARS' ? ' selected' : ''}>Pesos ($)</option></select></label>
+        <button class="btn">Guardar planes</button></div></form>
+        <p class="mut" style="font-size:13px;margin-bottom:0">Los links salen en los mails de fin de prueba. Un pago se asigna solo por el mail del cliente y el ID del plan (o, si no hay ID, por el monto).</p></div>
+      <div class="card"><h3>Cobro automático</h3>
+        ${c.webhook ? `<p style="margin-top:0">Pegá esta URL como <b>webhook</b> en tu plataforma de cobro:</p><code id="urlWebhook" style="display:block;word-break:break-all;font-size:12px;background:#f3f5f8;padding:8px;border-radius:8px">${esc(c.webhook)}</code>
+        <p class="acciones" style="margin:8px 0 0"><button class="btn sec" type="button" data-copiar="urlWebhook">Copiar</button></p>
+        <p class="mut" style="font-size:13px;margin-bottom:0">Con Mercado Pago agregá al final <code>&amp;proveedor=mercadopago</code>${c.mercadoPagoConectado ? ' (token cargado ✓)' : ' y cargá MP_ACCESS_TOKEN en las propiedades del script'}. Es secreta: no la compartas.</p>`
+        : '<p class="mut" style="margin:0">Ejecutá <b>instalar</b> una vez en el script del panel para generar la URL.</p>'}</div>
       <div class="card"><h3>Mails a clientes</h3>
         <p style="margin-top:0">Salen desde: <b>${esc(c.envia || 'la cuenta de Google dueña de la planilla')}</b> · quedan ${Number(c.cuotaMails)} hoy</p>
         <form id="fMail" class="form2">
@@ -371,9 +399,11 @@ async function cargarConfig() {
       catch (err) { toast(err.message); }
     });
     $('fPrecios').addEventListener('submit', async e => {
-      e.preventDefault(); const precios = {}; c.apps.forEach(a => { precios[a.id] = Number(e.target.elements[a.id].value) || 0; });
-      const moneda = e.target.elements.moneda.value;
-      try { await api('guardarConfig', { datos: { precios, moneda } }); MONEDA = moneda; toast('Precios guardados'); c.apps.forEach(a => { PRECIOS[a.id] = precios[a.id]; }); } catch (err) { toast(err.message); }
+      e.preventDefault(); const el = e.target.elements, planes = {};
+      c.apps.forEach(a => { planes[a.id] = {}; Object.keys(PERIODOS).forEach(per => { const v = n => el[a.id + '.' + per + '.' + n].value.trim();
+        planes[a.id][per] = { precio: Number(v('precio')) || 0, link: v('link'), planId: v('planId') }; }); });
+      const moneda = el.moneda.value;
+      try { await api('guardarConfig', { datos: { planes, moneda } }); MONEDA = moneda; toast('Planes guardados'); c.apps.forEach(a => { PRECIOS[a.id] = planes[a.id].mensual.precio; PLANES[a.id] = planes[a.id]; }); } catch (err) { toast(err.message); }
     });
     $('fMail').addEventListener('submit', async e => {
       e.preventDefault(); const f = e.target.elements;

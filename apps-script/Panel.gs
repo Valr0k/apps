@@ -29,9 +29,17 @@ const HOJAS = {
   Clientes: ['id', 'app', 'negocio', 'nombre', 'email', 'telefono', 'ciudad', 'estado', 'plan', 'alta', 'vence',
     'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado'],
   Eventos: ['fecha', 'cliente_id', 'tipo', 'detalle'],
-  Pagos: ['id', 'fecha', 'cliente_id', 'app', 'negocio', 'monto', 'meses', 'medio', 'nota']
+  Pagos: ['id', 'fecha', 'cliente_id', 'app', 'negocio', 'monto', 'meses', 'medio', 'nota', 'ref', 'email']
 };
-const MEDIOS_PAGO = ['Mercado Pago', 'Transferencia', 'Efectivo', 'Otro'];
+const MEDIOS_PAGO = ['Mercado Pago', 'Transferencia', 'Efectivo', 'Rebill', 'Otro'];
+// Planes de suscripción: el precio y el link de pago de cada uno se cargan en Configuración
+const PERIODOS = {
+  mensual:    { meses: 1,  nombre: 'Mensual' },
+  trimestral: { meses: 3,  nombre: 'Trimestral' },
+  anual:      { meses: 12, nombre: 'Anual' }
+};
+function periodoDeMeses(m) { return Object.keys(PERIODOS).filter(k => PERIODOS[k].meses === Number(m))[0] || ''; }
+function periodoDePlan(plan) { return Object.keys(PERIODOS).filter(k => PERIODOS[k].nombre === plan)[0] || 'mensual'; }
 const SESION_SEG = 6 * 3600;          // máximo que permite CacheService
 const MAX_FALLOS = 5, BLOQUEO_SEG = 15 * 60;
 
@@ -44,6 +52,7 @@ function instalar() {
   if (!p.getProperty('SECRETO_PUENTE')) p.setProperty('SECRETO_PUENTE', Utilities.getUuid() + Utilities.getUuid());
   if (!p.getProperty('ADMIN_HASH')) { p.setProperty('ADMIN_HASH', hash('cambiar-esta-clave')); p.setProperty('CLAVE_INICIAL', 'SI'); }
   if (!p.getProperty('REMITENTE')) p.setProperty('REMITENTE', 'Nicolás Ríos');
+  if (!p.getProperty('WEBHOOK_TOKEN')) p.setProperty('WEBHOOK_TOKEN', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
   try { p.setProperty('CUENTA_ENVIO', Session.getEffectiveUser().getEmail()); } catch (e) {}   // para mostrar en el panel desde qué cuenta salen los mails
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'procesarSeguimientos').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('procesarSeguimientos').timeBased().everyHours(1).create();
@@ -56,6 +65,11 @@ function doPost(e) {
   let p;
   try { p = JSON.parse((e && e.postData && e.postData.contents) || '{}'); }
   catch (err) { return json({ ok: false, error: 'Pedido inválido' }); }
+  // Avisos de pago de la plataforma de cobro: la URL lleva un token secreto (?webhook=…)
+  if (e && e.parameter && e.parameter.webhook) {
+    try { return json(procesarWebhook(String(e.parameter.webhook), String(e.parameter.proveedor || ''), p)); }
+    catch (err) { return json({ ok: false, error: String(err.message || err) }); }
+  }
   try {
     if (p.accion === 'registrar') return json(registrar(p));
     if (p.accion === 'ingresar') return json(ingresar(p.clave));
@@ -74,6 +88,7 @@ function doPost(e) {
       case 'guardarConfig': return json({ ok: true, datos: guardarConfig(p.datos || {}) });
       case 'registrarPago': return json({ ok: true, datos: registrarPago(texto(p.id, 40), p.datos || {}) });
       case 'pagos':         return json({ ok: true, datos: pagosDe(texto(p.id || '', 40)) });
+      case 'asignarPago':   return json({ ok: true, datos: asignarPago(texto(p.pagoId, 40), texto(p.clienteId, 40)) });
       case 'salir':         CacheService.getScriptCache().remove('ses_' + p.token); return json({ ok: true });
       default:              return json({ ok: false, error: 'Acción desconocida' });
     }
@@ -194,7 +209,10 @@ function configPublica() {
   return {
     apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre, diasPrueba: APPS[k].diasPrueba, conectada: !!p.getProperty('URL_APP_' + k), precio: precios[k] })),
     cuotaMails: MailApp.getRemainingDailyQuota(), remitente: p.getProperty('REMITENTE') || '',
-    responderA: p.getProperty('RESPONDER_A') || '', envia: envia, mediosPago: MEDIOS_PAGO, moneda: leerMoneda()
+    responderA: p.getProperty('RESPONDER_A') || '', envia: envia, mediosPago: MEDIOS_PAGO, moneda: leerMoneda(),
+    planes: leerPlanes(), periodos: PERIODOS,
+    webhook: p.getProperty('WEBHOOK_TOKEN') ? ScriptApp.getService().getUrl() + '?webhook=' + p.getProperty('WEBHOOK_TOKEN') : '',
+    mercadoPagoConectado: !!p.getProperty('MP_ACCESS_TOKEN')
   };
 }
 
@@ -203,10 +221,28 @@ function configPublica() {
 function leerMoneda() { return PropertiesService.getScriptProperties().getProperty('MONEDA') === 'ARS' ? 'ARS' : 'USD'; }
 function redondear2(v) { return Math.round(Number(v) * 100) / 100; }
 
+/** Precio mensual de cada app (el del plan mensual). */
 function leerPrecios() {
-  let guardados = {};
-  try { guardados = JSON.parse(PropertiesService.getScriptProperties().getProperty('PRECIOS') || '{}'); } catch (e) {}
-  const r = {}; Object.keys(APPS).forEach(k => { r[k] = Number(guardados[k]) || 0; }); return r;
+  const planes = leerPlanes(), r = {};
+  Object.keys(APPS).forEach(k => { r[k] = planes[k].mensual.precio; });
+  return r;
+}
+
+/** { app: { mensual|trimestral|anual: { precio, link, planId } } }. Si solo hay precios viejos (PRECIOS), se usan como mensual. */
+function leerPlanes() {
+  const p = PropertiesService.getScriptProperties();
+  let g = {}, viejos = {};
+  try { g = JSON.parse(p.getProperty('PLANES') || '{}'); } catch (e) {}
+  try { viejos = JSON.parse(p.getProperty('PRECIOS') || '{}'); } catch (e) {}
+  const r = {};
+  Object.keys(APPS).forEach(k => {
+    r[k] = {};
+    Object.keys(PERIODOS).forEach(per => {
+      const x = (g[k] && g[k][per]) || {};
+      r[k][per] = { precio: Number(x.precio) || (per === 'mensual' ? Number(viejos[k]) || 0 : 0), link: String(x.link || ''), planId: String(x.planId || '') };
+    });
+  });
+  return r;
 }
 
 function guardarConfig(d) {
@@ -219,6 +255,21 @@ function guardarConfig(d) {
       precios[k] = redondear2(v);
     });
     p.setProperty('PRECIOS', JSON.stringify(precios));
+  }
+  if (d.planes) {
+    const planes = {};
+    Object.keys(APPS).forEach(k => {
+      planes[k] = {};
+      Object.keys(PERIODOS).forEach(per => {
+        const x = (d.planes[k] && d.planes[k][per]) || {};
+        const precio = Number(x.precio || 0), link = String(x.link || '').trim(), planId = String(x.planId || '').trim().slice(0, 80);
+        if (!(precio >= 0 && precio <= 10000000)) throw new Error('Precio inválido en ' + APPS[k].nombre + ' (' + PERIODOS[per].nombre + ')');
+        if (link && !/^https:\/\/[^\s"'<>]+$/.test(link)) throw new Error('El link de pago tiene que empezar con https:// (' + APPS[k].nombre + ', ' + PERIODOS[per].nombre + ')');
+        if (planId && !/^[\w.:-]+$/.test(planId)) throw new Error('ID de plan inválido (' + APPS[k].nombre + ', ' + PERIODOS[per].nombre + ')');
+        planes[k][per] = { precio: redondear2(precio), link: link, planId: planId };
+      });
+    });
+    p.setProperty('PLANES', JSON.stringify(planes));
   }
   if (d.moneda !== undefined) {
     if (['USD', 'ARS'].indexOf(d.moneda) < 0) throw new Error('Moneda inválida');
@@ -252,10 +303,12 @@ function registrarPago(id, d) {
     c.vence = sumarMeses(base, meses);
     const antes = c.estado;
     c.estado = 'ACTIVO';
-    if (c.plan === 'Prueba gratis' || !c.plan) c.plan = 'Mensual';
+    const per = periodoDeMeses(meses);
+    c.plan = per ? PERIODOS[per].nombre : meses + ' meses';
     guardarFila(t, i);
     const pago = { id: 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fecha: hoy(), cliente_id: c.id, app: c.app,
-      negocio: c.negocio, monto: String(monto), meses: String(meses), medio: medio, nota: texto(d.nota, 200) };
+      negocio: c.negocio, monto: String(monto), meses: String(meses), medio: medio, nota: texto(d.nota, 200),
+      ref: texto(d.ref || '', 80), email: c.email };
     hoja('Pagos').appendRow(fila({ cab: HOJAS.Pagos }, pago));
     evento(c.id, 'pago', (leerMoneda() === 'USD' ? 'US$' : '$') + monto + ' · ' + meses + (meses === 1 ? ' mes' : ' meses') + ' · ' + medio + ' → vence ' + c.vence);
     return { cliente: c, pago: pago, reactivar: antes !== 'ACTIVO' };
@@ -263,6 +316,115 @@ function registrarPago(id, d) {
   limpiarCacheResumen();
   try { llamarApp(r.cliente, 'activar'); } catch (e) { /* queda en Eventos; el pago ya está guardado */ }
   return { cliente: r.cliente, pago: r.pago };
+}
+
+/* ═════════════════ COBROS AUTOMÁTICOS (webhook de la plataforma de pago) ═════════════════
+ * En la plataforma de cobro se configura como URL de aviso la que muestra el panel en Configuración:
+ *   .../exec?webhook=TOKEN                       → Rebill (u otra que mande el pago en el aviso)
+ *   .../exec?webhook=TOKEN&proveedor=mercadopago → Mercado Pago (el aviso trae solo el id y se consulta a su API)
+ * Seguridad: el TOKEN es secreto; cada pago se procesa una sola vez (por su referencia) y el monto tiene que
+ * coincidir con un plan cargado. Con Mercado Pago, además, los datos se leen de su API y no del aviso.
+ */
+const ESTADOS_PAGO_OK = ['SUCCEEDED', 'APPROVED', 'PAID', 'SUCCESS', 'COMPLETED', 'AUTHORIZED', 'PROCESSED'];
+
+function procesarWebhook(token, proveedor, cuerpo) {
+  const esperado = PropertiesService.getScriptProperties().getProperty('WEBHOOK_TOKEN') || '';
+  if (!esperado || token.length !== esperado.length) throw new Error('No autorizado');
+  let dif = 0; for (let i = 0; i < esperado.length; i++) dif |= esperado.charCodeAt(i) ^ token.charCodeAt(i);
+  if (dif) throw new Error('No autorizado');
+  const pg = proveedor === 'mercadopago' ? pagoMercadoPago(cuerpo) : pagoDelAviso(cuerpo);
+  if (!pg) return { ok: true, ignorado: 'sin pago' };
+  if (ESTADOS_PAGO_OK.indexOf(String(pg.estado).toUpperCase()) < 0) return { ok: true, ignorado: 'estado ' + pg.estado };
+  if (!pg.ref) return { ok: true, ignorado: 'sin referencia' };
+  if (tabla('Pagos').filas.some(f => f.ref === pg.ref)) return { ok: true, repetido: true };
+  const destino = asignarDestino(pg);
+  if (destino.cliente) {
+    registrarPago(destino.cliente.id, { monto: pg.monto, meses: PERIODOS[destino.periodo].meses, medio: pg.medio, ref: pg.ref, nota: 'Pago automático' });
+    return { ok: true, cliente: destino.cliente.id };
+  }
+  // No se pudo asignar: queda guardado para asignarlo a mano desde el panel
+  bloqueado(() => {
+    hoja('Pagos').appendRow(fila({ cab: HOJAS.Pagos }, { id: 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fecha: hoy(),
+      cliente_id: '', app: destino.app || '', negocio: '', monto: String(redondear2(pg.monto)), meses: destino.periodo ? String(PERIODOS[destino.periodo].meses) : '',
+      medio: pg.medio, nota: texto('SIN ASIGNAR: ' + destino.motivo, 200), ref: texto(pg.ref, 80), email: texto(pg.email, 120) }));
+  });
+  limpiarCacheResumen();
+  return { ok: true, sinAsignar: destino.motivo };
+}
+
+/** Rebill y similares: el aviso trae el pago completo. Se buscan los datos en los lugares habituales. */
+function pagoDelAviso(b) {
+  const d = b && (b.payment || (b.data && (b.data.payment || b.data)) || b);
+  if (!d || typeof d !== 'object') return null;
+  const cliente = d.customer || b.customer || (b.data && b.data.customer) || {};
+  const sus = d.subscription || b.subscription || (b.data && b.data.subscription) || {};
+  return {
+    ref: String(d.id || b.id || ''), estado: String(d.status || b.status || ''), monto: Number(d.amount || d.total || b.amount || 0),
+    moneda: String(d.currency || b.currency || '').toUpperCase(), email: String(cliente.email || d.email || b.email || '').toLowerCase().trim(),
+    planId: String(sus.planId || sus.plan_id || (sus.plan && sus.plan.id) || (d.plan && d.plan.id) || d.planId || b.planId || ''),
+    medio: 'Rebill'
+  };
+}
+
+/** Mercado Pago: el aviso trae solo el id. Los datos se piden a su API con tu Access Token (no se confía en el aviso). */
+function pagoMercadoPago(b) {
+  const tokenMp = PropertiesService.getScriptProperties().getProperty('MP_ACCESS_TOKEN');
+  if (!tokenMp) throw new Error('Falta MP_ACCESS_TOKEN');
+  const tipo = String(b.type || b.topic || '').toLowerCase(), id = String((b.data && b.data.id) || b.id || '');
+  if (!/^[\w-]{1,40}$/.test(id)) return null;
+  const api = url => {
+    const r = UrlFetchApp.fetch('https://api.mercadopago.com' + url, { headers: { Authorization: 'Bearer ' + tokenMp }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('Mercado Pago respondió ' + r.getResponseCode());
+    return JSON.parse(r.getContentText());
+  };
+  if (tipo.indexOf('authorized_payment') >= 0) {           // cobro de una suscripción
+    const a = api('/authorized_payments/' + id);
+    const sus = a.preapproval_id ? api('/preapproval/' + encodeURIComponent(a.preapproval_id)) : {};
+    return { ref: 'mp-' + ((a.payment && a.payment.id) || a.id), estado: (a.payment && a.payment.status) || a.status, monto: Number(a.transaction_amount || 0),
+      moneda: String(a.currency_id || '').toUpperCase(), email: String(sus.payer_email || '').toLowerCase(), planId: String(sus.preapproval_plan_id || ''), medio: 'Mercado Pago' };
+  }
+  if (tipo.indexOf('payment') >= 0) {                      // pago suelto (link de pago)
+    const x = api('/v1/payments/' + id);
+    return { ref: 'mp-' + x.id, estado: x.status, monto: Number(x.transaction_amount || 0), moneda: String(x.currency_id || '').toUpperCase(),
+      email: String((x.payer && x.payer.email) || '').toLowerCase(), planId: String((x.metadata && (x.metadata.preapproval_plan_id || x.metadata.plan_id)) || ''), medio: 'Mercado Pago' };
+  }
+  return null;
+}
+
+/** Decide a qué cliente y plan corresponde un pago: por el ID del plan o, si no, por el monto. */
+function asignarDestino(pg) {
+  const planes = leerPlanes();
+  let app = '', periodo = '';
+  if (pg.planId) Object.keys(planes).forEach(k => Object.keys(PERIODOS).forEach(per => { if (planes[k][per].planId && planes[k][per].planId === pg.planId) { app = k; periodo = per; } }));
+  const clientes = tabla('Clientes').filas.filter(c => pg.email && c.email === pg.email && c.estado !== 'BAJA');
+  const candidatos = app ? clientes.filter(c => c.app === app) : clientes;
+  if (!periodo) {
+    // Por monto: el plan (de alguna de las apps del cliente) cuyo precio coincide
+    const coinciden = [];
+    (candidatos.length ? candidatos.map(c => c.app) : Object.keys(APPS)).forEach(k => Object.keys(PERIODOS).forEach(per => {
+      if (planes[k][per].precio && Math.abs(planes[k][per].precio - pg.monto) < 0.01) coinciden.push([k, per]);
+    }));
+    if (coinciden.length === 1) { app = coinciden[0][0]; periodo = coinciden[0][1]; }
+    else if (coinciden.length > 1) return { app: '', periodo: '', motivo: 'el monto coincide con más de un plan' };
+    else return { app: app, periodo: '', motivo: 'el monto no coincide con ningún plan' };
+  }
+  const elegidos = candidatos.filter(c => c.app === app);
+  if (!pg.email) return { app: app, periodo: periodo, motivo: 'el pago no trae mail' };
+  if (elegidos.length !== 1) return { app: app, periodo: periodo, motivo: elegidos.length ? 'hay varios clientes con ese mail' : 'no hay cliente de esa app con el mail ' + pg.email };
+  return { cliente: elegidos[0], app: app, periodo: periodo };
+}
+
+/** Asignar a mano un pago que llegó sin cliente. */
+function asignarPago(pagoId, clienteId) {
+  const pg = tabla('Pagos').filas.find(f => f.id === pagoId && !f.cliente_id);
+  if (!pg) throw new Error('Ese pago ya está asignado o no existe');
+  const c = buscar(clienteId); if (!c) throw new Error('No existe ese cliente');
+  let meses = Number(pg.meses);
+  if (!meses) { const pl = leerPlanes()[c.app]; const per = Object.keys(PERIODOS).filter(k => pl[k].precio && Math.abs(pl[k].precio - Number(pg.monto)) < 0.01)[0]; meses = per ? PERIODOS[per].meses : 1; }
+  const r = registrarPago(clienteId, { monto: Number(pg.monto), meses: meses, medio: pg.medio, ref: pg.ref, nota: 'Asignado a mano' });
+  bloqueado(() => { const t = tabla('Pagos'), i = t.filas.findIndex(f => f.id === pagoId); if (i >= 0) t.h.deleteRow(i + 2); });
+  limpiarCacheResumen();
+  return r;
 }
 
 function pagosDe(id) {
@@ -301,7 +463,14 @@ function resumen() {
       r.porVencer.push({ id: f.id, app: f.app, negocio: f.negocio, estado: f.estado, vence: f.vence });
   });
   r.porVencer.sort((a, b) => a.vence < b.vence ? -1 : 1);
-  Object.keys(r.porApp).forEach(k => { r.porApp[k].mrr = r.porApp[k].ACTIVO * precios[k]; });
+  const planes = leerPlanes();
+  filas.forEach(f => {
+    if (f.estado !== 'ACTIVO' || !r.porApp[f.app]) return;
+    const per = periodoDePlan(f.plan), pl = planes[f.app][per];
+    const mensual = pl.precio ? pl.precio / PERIODOS[per].meses : planes[f.app].mensual.precio;
+    r.porApp[f.app].mrr = redondear2(r.porApp[f.app].mrr + mensual);
+  });
+  r.sinAsignar = tabla('Pagos').filas.filter(pg => !pg.cliente_id).slice(-20).reverse();
   cache.put('resumen', JSON.stringify(r), 120);
   return r;
 }
@@ -422,13 +591,18 @@ function enviarMail(c, paso) {
     ? '<p><a href="' + esc(c.acceso) + '" style="background:#226db4;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Entrar a mi app</a></p>' +
       (c._clave && paso === 0 ? '<p>Tu clave inicial: <b style="font-family:monospace;font-size:18px">' + esc(c._clave) + '</b><br><small>Cambiala desde la app la primera vez que entres.</small></p>' : '')
     : '<p>En menos de 24 horas te enviamos el enlace y la clave para entrar.</p>';
+  const planesApp = leerPlanes()[c.app], mon = leerMoneda() === 'USD' ? 'US$ ' : '$ ';
+  const botonesPago = Object.keys(PERIODOS).filter(per => planesApp[per].link).map(per =>
+    '<a href="' + esc(planesApp[per].link) + '" style="display:inline-block;margin:4px 6px 4px 0;padding:10px 16px;border-radius:8px;background:#089949;color:#fff;text-decoration:none;font-weight:600">' +
+    PERIODOS[per].nombre + (planesApp[per].precio ? ' · ' + mon + planesApp[per].precio : '') + '</a>').join('');
+  const pagar = botonesPago ? '<p><b>Elegí tu plan</b> (los datos no se pierden):</p><p>' + botonesPago + '</p><p style="color:#5a6577;font-size:13px">Pagá con el mismo mail con el que te registraste: así tu cuenta se activa sola.</p>' : '';
   const manual = APPS[c.app].manual
     ? '<p><a href="' + esc(APPS[c.app].manual) + '" style="color:#226db4;font-weight:600">📖 Ver el manual de uso</a> (también lo podés descargar en Word)</p>' : '';
   const textos = [
     ['¡Bienvenido a ' + app + '!', '<p>Hola ' + esc(c.nombre) + ', ya registramos a <b>' + esc(c.negocio) + '</b>. Tenés <b>' + APPS[c.app].diasPrueba + ' días gratis</b> para usar todo, hasta el ' + fechaLinda(c.vence) + '.</p>' + acceso + manual],
     ['¿Cómo te está yendo con ' + app + '?', '<p>Hola ' + esc(c.nombre) + ', ¿pudiste cargar tus primeros datos? Si te trabaste en algo, el manual te explica cada paso, o respondé este mail y te ayudamos a dejarla andando.</p>' + acceso + manual],
-    ['Te quedan 3 días de prueba', '<p>Hola ' + esc(c.nombre) + ', tu prueba de ' + app + ' termina el ' + fechaLinda(c.vence) + '. Para seguir usándola sin perder nada, respondé este mail y te pasamos las opciones.</p>'],
-    ['Terminó tu prueba de ' + app, '<p>Hola ' + esc(c.nombre) + ', tu prueba terminó y tus datos quedan guardados. Si querés seguir, respondé este mail y la reactivamos en el momento.</p>']
+    ['Te quedan 3 días de prueba', '<p>Hola ' + esc(c.nombre) + ', tu prueba de ' + app + ' termina el ' + fechaLinda(c.vence) + '. Para seguir usándola sin perder nada' + (pagar ? ', elegí tu plan:' : ', respondé este mail y te pasamos las opciones.') + '</p>' + pagar],
+    ['Terminó tu prueba de ' + app, '<p>Hola ' + esc(c.nombre) + ', tu prueba terminó y tus datos quedan guardados. Si querés seguir, ' + (pagar ? 'elegí tu plan y se reactiva sola apenas se acredita el pago.' : 'respondé este mail y la reactivamos en el momento.') + '</p>' + pagar]
   ][paso];
   const html = textos[1];
   const textoPlano = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<br>/g, '\n').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, '')
@@ -458,6 +632,10 @@ function hoja(nombre) {
     h.getRange(1, 1, 1, HOJAS[nombre].length).setValues([HOJAS[nombre]]).setFontWeight('bold');
     h.setFrozenRows(1);
     h.getRange('A:Z').setNumberFormat('@');   // todo como texto: sin fechas ni números "adivinados"
+  } else if (h.getLastColumn() < HOJAS[nombre].length) {
+    // Hoja de una versión anterior: se agregan al final las columnas nuevas
+    const cab = h.getRange(1, 1, 1, Math.max(h.getLastColumn(), 1)).getValues()[0].map(String);
+    HOJAS[nombre].forEach(c => { if (cab.indexOf(c) < 0) { cab.push(c); h.getRange(1, cab.length).setValue(c).setFontWeight('bold'); } });
   }
   return h;
 }

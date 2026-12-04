@@ -6,6 +6,7 @@ function crear(rutaGs) {
   class Hoja {
     constructor(n) { this.n = n; this.c = []; }
     getLastRow() { return this.c.length; }
+    getLastColumn() { return (this.c[0] || []).length; }
     getDataRange() { const h = this; return { getValues: () => h.c.map(f => f.slice()) }; }
     appendRow(f) { this.c.push(f.map(String)); }
     getRange(r, col, nr, nc) {
@@ -13,10 +14,13 @@ function crear(rutaGs) {
       if (typeof r === 'string') return { setNumberFormat() { return this; } };
       return {
         setValues(vs) { vs.forEach((f, i) => { while (h.c.length < r + i) h.c.push([]); h.c[r - 1 + i] = f.map(String); }); return this; },
-        setFontWeight() { return this; }
+        setFontWeight() { return this; },
+        setValue(v) { while (h.c.length < r) h.c.push([]); h.c[r - 1][col - 1] = String(v); return this; },
+        getValues() { return [h.c[r - 1].slice(col - 1, col - 1 + nc)]; }
       };
     }
     setFrozenRows() {}
+    deleteRow(n) { this.c.splice(n - 1, 1); }
   }
   const hex = b => Array.from(b).map(x => (x > 127 ? x - 256 : x));
   const ctx = {
