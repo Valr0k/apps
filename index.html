@@ -36,6 +36,8 @@ nav .w{display:flex;align-items:center;justify-content:space-between;gap:16px;he
 nav ul{display:flex;gap:22px;list-style:none;margin:0;padding:0;font-size:15px}nav ul a{text-decoration:none;opacity:.85}nav ul a:hover{opacity:1}
 nav .btn{padding:9px 16px;font-size:15px}
 @media (max-width:760px){nav ul{display:none}}
+.btn{white-space:nowrap}
+@media (max-width:420px){.marca{font-size:16px}.marca img{width:28px;height:28px}nav .btn{padding:8px 12px;font-size:14px}}
 
 /* Portada */
 .portada{background:radial-gradient(900px 420px at 85% 10%,rgba(236,72,153,.55) 0,transparent 60%),radial-gradient(700px 380px at 0% 100%,rgba(250,204,21,.18) 0,transparent 60%),linear-gradient(135deg,#2e1065 0%,#5b21b6 50%,#7c3aed 100%);color:#fff;padding:clamp(48px,7vw,88px) 0 clamp(64px,8vw,110px);overflow:hidden}
@@ -59,6 +61,36 @@ nav .btn{padding:9px 16px;font-size:15px}
 .selector{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:-8px 0 44px}
 .selector a{text-decoration:none;font-weight:700;border:2px solid var(--line);border-radius:999px;padding:9px 18px;background:#fff}
 .selector a:hover{border-color:var(--marca);color:var(--marca)}
+.selector a{transition:background .2s,color .2s,border-color .2s,transform .2s,box-shadow .2s}
+.selector a[aria-selected="true"]{background:var(--c);border-color:var(--c);color:#fff;transform:translateY(-2px);box-shadow:0 10px 24px rgba(16,24,40,.18)}
+.selector{scroll-margin-top:90px}
+.pista{display:none;color:var(--mut);font-size:15px;margin:-28px 0 30px}
+/* Con JS: un rubro a la vez, con animación al cambiar */
+.js .pista{display:block}
+.js .rubro{display:none}
+.js .rubro.activo{display:grid;animation:entrar .45s cubic-bezier(.2,.7,.2,1)}
+.js .rubro.activo .foto{animation:entrarFoto .55s cubic-bezier(.2,.7,.2,1)}
+@keyframes entrar{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+@keyframes entrarFoto{from{opacity:0;transform:translateX(-24px) scale(.98)}to{opacity:1;transform:none}}
+/* Secciones que aparecen al bajar */
+.js .revelar{opacity:0;transform:translateY(26px);transition:opacity .6s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
+.js .revelar.visto{opacity:1;transform:none}
+.js .revelar-hijos.visto>*{animation:entrar .5s cubic-bezier(.2,.7,.2,1) both}
+.js .revelar-hijos.visto>*:nth-child(2){animation-delay:.08s}.js .revelar-hijos.visto>*:nth-child(3){animation-delay:.16s}
+.js .revelar-hijos.visto>*:nth-child(4){animation-delay:.24s}.js .revelar-hijos.visto>*:nth-child(5){animation-delay:.32s}.js .revelar-hijos.visto>*:nth-child(6){animation-delay:.4s}
+/* Portada: las capturas flotan suave */
+.pantallas img{transition:transform .5s ease}
+.pantallas:hover img:nth-child(1){transform:rotate(-6deg) translateY(-6px)}
+.pantallas:hover img:nth-child(2){transform:rotate(5deg) translateY(-4px)}
+.pantallas:hover img:nth-child(3){transform:rotate(0deg) translateY(-10px)}
+.portada .w>div:first-child>*{animation:entrar .6s cubic-bezier(.2,.7,.2,1) both}
+.portada .w>div:first-child>*:nth-child(2){animation-delay:.08s}.portada .w>div:first-child>*:nth-child(3){animation-delay:.16s}
+.portada .w>div:first-child>*:nth-child(4){animation-delay:.24s}.portada .w>div:first-child>*:nth-child(5){animation-delay:.32s}
+.pantallas{animation:entrar .8s .2s cubic-bezier(.2,.7,.2,1) both}
+.btn.pri{position:relative;overflow:hidden}
+.btn.pri::after{content:"";position:absolute;inset:0;background:linear-gradient(120deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);transform:translateX(-120%);animation:brillo 4s 1.5s infinite}
+@keyframes brillo{0%,70%{transform:translateX(-120%)}85%,100%{transform:translateX(120%)}}
+@media (prefers-reduced-motion:reduce){.js .rubro.activo,.js .rubro.activo .foto,.portada .w>div:first-child>*,.pantallas,.js .revelar-hijos.visto>*{animation:none}.js .revelar{opacity:1;transform:none;transition:none}.btn.pri::after{display:none}}
 .rubro{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,60px);align-items:center;padding:clamp(24px,4vw,40px);border-radius:22px;background:#fff;border:1px solid var(--line);box-shadow:0 14px 40px rgba(16,24,40,.06);margin-bottom:28px;scroll-margin-top:80px}
 .rubro:nth-of-type(even) .foto{order:2}
 .rubro .foto{border-radius:14px;overflow:hidden;background:var(--c);padding:clamp(10px,2vw,18px)}
@@ -143,10 +175,15 @@ footer a{color:inherit}footer p{margin:0 0 10px}
     <span class="eti">Una app para cada negocio</span>
     <h2>¿Qué negocio tenés?</h2>
     <p class="lead">No es un sistema genérico: cada app está hecha para cómo trabaja tu rubro de verdad.</p>
-    <div class="selector"><a href="#kioscos">🏪 Kiosco o almacén</a><a href="#indumentaria">👕 Indumentaria deportiva</a><a href="#tecnologia">📱 Celulares y tecnología</a></div>
+    <div class="selector" role="tablist" aria-label="Elegí tu rubro">
+      <a href="#kioscos" role="tab" id="tab-kioscos" aria-controls="kioscos" style="--c:var(--k)">🏪 Kiosco o almacén</a>
+      <a href="#indumentaria" role="tab" id="tab-indumentaria" aria-controls="indumentaria" style="--c:var(--v)">👕 Indumentaria deportiva</a>
+      <a href="#tecnologia" role="tab" id="tab-tecnologia" aria-controls="tecnologia" style="--c:var(--t)">📱 Celulares y tecnología</a>
+    </div>
+    <p class="pista" aria-hidden="true">Tocá tu rubro para ver cómo te ayuda</p>
   </div>
 
-  <article class="rubro" id="kioscos" style="--c:var(--k);--a:var(--acento)">
+  <article class="rubro" id="kioscos" role="tabpanel" aria-labelledby="tab-kioscos" style="--c:var(--k);--a:var(--acento)">
     <div class="foto"><img src="img/kioscos-1.webp" width="1200" height="755" alt="Pantalla de resumen de la app para kioscos" loading="lazy" decoding="async"></div>
     <div>
       <span class="chip">🏪 Kioscos y almacenes</span>
@@ -165,7 +202,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
     </div>
   </article>
 
-  <article class="rubro" id="indumentaria" style="--c:var(--v);--a:var(--va)">
+  <article class="rubro" id="indumentaria" role="tabpanel" aria-labelledby="tab-indumentaria" style="--c:var(--v);--a:var(--va)">
     <div class="foto"><img src="img/camisetas-1.webp" width="1200" height="755" alt="Pantalla de resumen de la app para indumentaria deportiva" loading="lazy" decoding="async"></div>
     <div>
       <span class="chip">👕 Indumentaria deportiva</span>
@@ -184,7 +221,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
     </div>
   </article>
 
-  <article class="rubro" id="tecnologia" style="--c:var(--t);--a:var(--ta)">
+  <article class="rubro" id="tecnologia" role="tabpanel" aria-labelledby="tab-tecnologia" style="--c:var(--t);--a:var(--ta)">
     <div class="foto"><img src="img/telefonos-1.webp" width="1200" height="755" alt="Pantalla de carga de listados con IA de la app de tecnología" loading="lazy" decoding="async"></div>
     <div>
       <span class="chip">📱 Celulares y tecnología</span>
@@ -203,11 +240,11 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   </article>
 </div></section>
 
-<section class="alt" id="como"><div class="w">
+<section class="alt" id="como"><div class="w revelar">
   <span class="eti">Arrancás hoy mismo</span>
   <h2>Cómo funciona</h2>
   <p class="lead">En menos de un minuto tenés tu app lista para probar, con todas las funciones.</p>
-  <div class="pasos">
+  <div class="pasos revelar revelar-hijos">
     <div class="paso"><h3>Elegí tu rubro y registrate</h3><p>Completás tu nombre, el de tu negocio y tu mail. No te pedimos tarjeta.</p></div>
     <div class="paso"><h3>Recibís tu acceso por mail</h3><p>Te llega el link, tu clave y un manual paso a paso para cargar tus primeros datos.</p></div>
     <div class="paso"><h3>Usala 14 días gratis</h3><p>Si te sirve, elegís un plan y seguís sin perder nada. Si no, no pagás nada.</p></div>
@@ -218,7 +255,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   <span class="eti">En todas las apps</span>
   <h2>Hecho para el día a día de un negocio real</h2>
   <p class="lead">Simple para vos y para tus empleados, sin depender de nadie que sepa de sistemas.</p>
-  <div class="benef">
+  <div class="benef revelar revelar-hijos">
     <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg><span><h3>Celular, tablet y PC</h3><p>Se usa desde el navegador. No hay nada que instalar ni actualizar.</p></span></div>
     <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg><span><h3>Tus datos protegidos</h3><p>Cada uno entra con su clave y los intentos están limitados.</p></span></div>
     <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5V5a2 2 0 012-2h13v16H6a2 2 0 00-2 2zM8 7h7M8 11h5"/></svg><span><h3>Manual incluido</h3><p>Paso a paso con capturas, también para descargar en Word.</p></span></div>
@@ -228,7 +265,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   </div>
 </div></section>
 
-<section class="alt" id="planes"><div class="w">
+<section class="alt" id="planes"><div class="w revelar">
   <span class="eti">Planes</span>
   <h2>Pagás solo si te sirve</h2>
   <p class="lead">Probás gratis 14 días con todas las funciones. Después elegís cómo seguir, y te das de baja cuando quieras.</p>
@@ -239,7 +276,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   <p class="nota">Precios en dólares, con todas las funciones incluidas. Primero la probás 14 días gratis, sin tarjeta.</p>
 </div></section>
 
-<section id="preguntas"><div class="w" style="max-width:820px">
+<section id="preguntas"><div class="w revelar" style="max-width:820px">
   <span class="eti">Preguntas frecuentes</span>
   <h2>Lo que más nos preguntan</h2>
   <details><summary>¿Tengo que pagar algo para probar?</summary><p>No. La prueba dura 14 días, tiene todas las funciones y no te pedimos tarjeta.</p></details>
@@ -249,7 +286,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   <details><summary>Mi rubro no está, ¿me sirve igual?</summary><p>Escribinos a <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a> contándonos qué vendés y te decimos cuál te conviene, o si podemos armar una para tu rubro.</p></details>
 </div></section>
 
-<section class="cierre"><div class="w">
+<section class="cierre"><div class="w revelar">
   <h2>Empezá a ordenar tu negocio hoy</h2>
   <p class="lead">Elegí tu rubro y en un minuto tenés tu app lista para probar gratis.</p>
   <div class="acciones">
@@ -267,6 +304,41 @@ footer a{color:inherit}footer p{margin:0 0 10px}
 <script src="config.js"></script>
 <script src="precios.js"></script>
 <script>
+// ── Rubros como pestañas: se ve uno a la vez ──
+document.documentElement.classList.add('js');
+(function () {
+  const tabs = Array.from(document.querySelectorAll('.selector [role="tab"]'));
+  const ids = tabs.map(t => t.getAttribute('aria-controls'));
+  function mostrar(id, mover) {
+    if (ids.indexOf(id) < 0) id = ids[0];
+    tabs.forEach(t => { const si = t.getAttribute('aria-controls') === id; t.setAttribute('aria-selected', si); t.tabIndex = si ? 0 : -1; });
+    ids.forEach(k => document.getElementById(k).classList.toggle('activo', k === id));
+    if (mover) {
+      try { history.replaceState(null, '', '#' + id); } catch (e) {}
+      const sel = document.querySelector('.selector');
+      if (sel.getBoundingClientRect().top < 70 || sel.getBoundingClientRect().top > innerHeight * .6) sel.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+    }
+    if (window.gtag) gtag('event', 'ver_rubro', { rubro: id });
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', e => { e.preventDefault(); mostrar(t.getAttribute('aria-controls'), true); });
+    t.addEventListener('keydown', e => {
+      const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return;
+      e.preventDefault(); const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); mostrar(n.getAttribute('aria-controls'), true);
+    });
+  });
+  // Enlaces "#kioscos", "#tecnologia"... desde otras partes de la página o desde un anuncio
+  const inicial = location.hash.slice(1);
+  mostrar(inicial, false);
+  if (ids.indexOf(inicial) >= 0) setTimeout(() => document.querySelector('.selector').scrollIntoView({ block: 'start' }), 50);
+  addEventListener('hashchange', () => { const h = location.hash.slice(1); if (ids.indexOf(h) >= 0) mostrar(h, true); });
+  // Secciones que aparecen al bajar
+  const revelar = document.querySelectorAll('.revelar');
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visto'); io.unobserve(e.target); } }), { threshold: .12 });
+    revelar.forEach(el => io.observe(el));
+  } else revelar.forEach(el => el.classList.add('visto'));
+})();
 // Medición (solo si están cargados los IDs en config.js)
 if (typeof GA4_ID === 'string' && /^G-[A-Z0-9]+$/.test(GA4_ID)) {
   const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA4_ID; document.head.appendChild(s);
