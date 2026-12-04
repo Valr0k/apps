@@ -29,7 +29,9 @@ const HOJAS = {
   Clientes: ['id', 'app', 'negocio', 'nombre', 'email', 'telefono', 'ciudad', 'estado', 'plan', 'alta', 'vence',
     'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado'],
   Eventos: ['fecha', 'cliente_id', 'tipo', 'detalle'],
-  Pagos: ['id', 'fecha', 'cliente_id', 'app', 'negocio', 'monto', 'meses', 'medio', 'nota', 'ref', 'email']
+  Pagos: ['id', 'fecha', 'cliente_id', 'app', 'negocio', 'monto', 'meses', 'medio', 'nota', 'ref', 'email'],
+  // Botón de arrepentimiento y Botón de baja de servicio (Disposición 954/2025)
+  Solicitudes: ['codigo', 'fecha', 'tipo', 'email', 'app', 'cliente_id', 'motivo', 'estado', 'token', 'actualizado']
 };
 const MEDIOS_PAGO = ['Mercado Pago', 'Transferencia', 'Efectivo', 'Rebill', 'Otro'];
 // Planes de suscripción: el precio y el link de pago de cada uno se cargan en Configuración
@@ -47,6 +49,11 @@ const MAX_FALLOS = 5, BLOQUEO_SEG = 15 * 60;
 
 function instalar() {
   Object.keys(HOJAS).forEach(n => hoja(n).getRange('A:Z').setNumberFormat('@'));   // todo como texto, también en hojas copiadas
+  // Fechas guardadas en formatos viejos ("Fri Dec 18 2026 ..."): se reescriben como 2026-12-18
+  Object.keys(HOJAS).forEach(n => {
+    const t = tabla(n);
+    if (t.filas.length) t.h.getRange(2, 1, t.filas.length, t.cab.length).setValues(t.filas.map(f => fila(t, f)));
+  });
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('SAL')) p.setProperty('SAL', Utilities.getUuid());
   if (!p.getProperty('SECRETO_PUENTE')) p.setProperty('SECRETO_PUENTE', Utilities.getUuid() + Utilities.getUuid());
@@ -72,6 +79,7 @@ function doPost(e) {
   }
   try {
     if (p.accion === 'registrar') return json(registrar(p));
+    if (p.accion === 'solicitud') return json(solicitudConsumidor(p));
     if (p.accion === 'ingresar') return json(ingresar(p.clave));
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
@@ -88,6 +96,7 @@ function doPost(e) {
       case 'guardarConfig': return json({ ok: true, datos: guardarConfig(p.datos || {}) });
       case 'registrarPago': return json({ ok: true, datos: registrarPago(texto(p.id, 40), p.datos || {}) });
       case 'pagos':         return json({ ok: true, datos: pagosDe(texto(p.id || '', 40)) });
+      case 'resolverSolicitud': return json({ ok: true, datos: resolverSolicitud(texto(p.codigo, 30)) });
       case 'asignarPago':   return json({ ok: true, datos: asignarPago(texto(p.pagoId, 40), texto(p.clienteId, 40)) });
       case 'salir':         CacheService.getScriptCache().remove('ses_' + p.token); return json({ ok: true });
       default:              return json({ ok: false, error: 'Acción desconocida' });
@@ -110,6 +119,7 @@ function doGet(e) {
     return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px system-ui;padding:40px;text-align:center">' +
       (ok ? '✓ Listo, no vas a recibir más mails nuestros.' : 'El enlace no es válido.') + '</div>');
   }
+  if (q.confirmar) return confirmarSolicitud(String(q.confirmar));
   if (q.estado) {
     if (!firmaValida(String(q.estado), q.firma)) return json({ ok: false, error: 'Firma inválida' });
     const c = tabla('Clientes').filas.find(f => f.slug === String(q.estado));
@@ -161,6 +171,90 @@ function registrar(p) {
   try { cliente = aprovisionar(nuevo) || nuevo; } catch (err) { evento(nuevo.id, 'puente', 'Error: ' + err.message); }
   try { enviarMail(cliente, 0); } catch (err) { evento(nuevo.id, 'mail', 'No se pudo enviar: ' + err.message); }
   return { ok: true };
+}
+
+/* ═════════════ BOTÓN DE ARREPENTIMIENTO / BOTÓN DE BAJA DE SERVICIO ═════════════
+ * Sin registro previo: se pide solo el mail (y opcionalmente la app y el motivo).
+ * En el momento se informa un código de gestión (la norma pide hacerlo dentro de las 24 h).
+ * Si el mail es de un cliente, se le envía un enlace para confirmar: así nadie puede dar de baja
+ * la cuenta de otro (verificación razonable de identidad, Disposición 3/2026).
+ */
+const TIPOS_SOLICITUD = { BAJA: 'Baja de servicio', ARREPENTIMIENTO: 'Arrepentimiento' };
+
+function solicitudConsumidor(p) {
+  if (p.web || Number(p.t) < 2000) return { ok: true, codigo: '' };
+  const tipo = String(p.tipo || '').toUpperCase();
+  if (!TIPOS_SOLICITUD[tipo]) throw new Error('Elegí si querés darte de baja o arrepentirte de la contratación');
+  const email = texto(p.email, 120).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) throw new Error('Revisá el mail');
+  const app = APPS[p.app] ? String(p.app) : '';
+  const cache = CacheService.getScriptCache(), k = 'sol_' + hash(email).slice(0, 20);
+  if (Number(cache.get(k) || 0) >= 5) throw new Error('Ya recibimos varias solicitudes de este mail. Revisá tu correo o escribinos.');
+  cache.put(k, String(Number(cache.get(k) || 0) + 1), 3600);
+
+  const codigo = 'TA-' + hoy().replace(/-/g, '').slice(2) + '-' + Utilities.getUuid().replace(/-/g, '').slice(0, 5).toUpperCase();
+  const clientes = tabla('Clientes').filas.filter(c => c.email === email && c.estado !== 'BAJA' && (!app || c.app === app));
+  const token = clientes.length ? Utilities.getUuid().replace(/-/g, '') : '';
+  bloqueado(() => hoja('Solicitudes').appendRow(fila({ cab: HOJAS.Solicitudes }, {
+    codigo: codigo, fecha: ahora(), tipo: tipo, email: email, app: app, cliente_id: clientes.map(c => c.id).join(' '),
+    motivo: texto(p.motivo || '', 300), estado: clientes.length ? 'A CONFIRMAR' : 'SIN CUENTA', token: token, actualizado: ahora()
+  })));
+  clientes.forEach(c => evento(c.id, 'solicitud', TIPOS_SOLICITUD[tipo] + ' pedida · código ' + codigo));
+  limpiarCacheResumen();
+
+  const props = PropertiesService.getScriptProperties();
+  const nombre = TIPOS_SOLICITUD[tipo].toLowerCase();
+  const apps = clientes.map(c => APPS[c.app].nombre + ' (' + c.negocio + ')').join(', ');
+  const enlace = token ? ScriptApp.getService().getUrl() + '?confirmar=' + token : '';
+  const cuerpo = token
+    ? '<p>Recibimos tu solicitud de <b>' + esc(nombre) + '</b> para: ' + esc(apps) + '.</p><p>Tu código de gestión es <b style="font-family:monospace;font-size:18px">' + codigo + '</b>.</p>' +
+      '<p>Para que nadie pueda hacerlo en tu nombre, confirmala con este botón:</p><p><a href="' + enlace + '" style="background:#c62828;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Confirmar ' + esc(nombre) + '</a></p>' +
+      '<p>Al confirmar se cancela tu suscripción y no se te va a volver a cobrar.' + (tipo === 'ARREPENTIMIENTO' ? ' Si ya pagaste, te devolvemos el importe completo por el mismo medio de pago.' : '') + '</p>'
+    : '<p>Recibimos tu solicitud de <b>' + esc(nombre) + '</b>. Tu código de gestión es <b style="font-family:monospace;font-size:18px">' + codigo + '</b>.</p>' +
+      '<p>No encontramos una cuenta activa con este mail. Si te registraste con otro, respondé este correo indicándolo y lo resolvemos.</p>';
+  MailApp.sendEmail({ to: email, subject: 'Tu solicitud de ' + nombre + ' · código ' + codigo, name: props.getProperty('REMITENTE') || 'Tu App de Negocio',
+    replyTo: props.getProperty('RESPONDER_A') || undefined,
+    body: cuerpo.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, ''),
+    htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + cuerpo + '</div>' });
+  const admin = props.getProperty('RESPONDER_A') || props.getProperty('CUENTA_ENVIO');
+  if (admin) MailApp.sendEmail({ to: admin, subject: '⚠️ ' + TIPOS_SOLICITUD[tipo] + ' · ' + codigo,
+    body: 'Mail: ' + email + '\nApp: ' + (app || 'no indicada') + '\nCuentas: ' + (apps || 'ninguna con ese mail') + '\nMotivo: ' + (texto(p.motivo || '', 300) || '-') +
+      '\n\nAcordate de cancelar la suscripción en la plataforma de cobro' + (tipo === 'ARREPENTIMIENTO' ? ' y de devolver lo cobrado' : '') + '. Cuando esté hecho, marcala como resuelta en el panel.' });
+  return { ok: true, codigo: codigo, confirmar: !!token };
+}
+
+function confirmarSolicitud(token) {
+  const pagina = t => HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px/1.5 system-ui;padding:40px 20px;max-width:520px;margin:auto;text-align:center">' + t + '</div>');
+  if (!/^[a-f0-9]{32}$/.test(token)) return pagina('El enlace no es válido.');
+  const sol = bloqueado(() => {
+    const t = tabla('Solicitudes'), i = t.filas.findIndex(f => f.token === token);
+    if (i < 0) return null;
+    if (t.filas[i].estado === 'A CONFIRMAR') { t.filas[i].estado = 'CONFIRMADA'; guardarFila(t, i); }
+    return t.filas[i];
+  });
+  if (!sol) return pagina('El enlace no es válido.');
+  String(sol.cliente_id || '').split(' ').filter(Boolean).forEach(id => {
+    try {
+      bloqueado(() => { const t = tabla('Clientes'), i = indice(t, id); t.filas[i].sin_mails = 'SI'; guardarFila(t, i); });
+      const c = buscar(id);
+      if (c && c.estado !== 'BAJA') cambiarEstado(id, 'BAJA');
+      evento(id, 'solicitud', TIPOS_SOLICITUD[sol.tipo] + ' confirmada · código ' + sol.codigo);
+    } catch (e) { evento(id, 'solicitud', 'Error al confirmar: ' + e.message); }
+  });
+  limpiarCacheResumen();
+  return pagina('✓ Listo. Tu ' + TIPOS_SOLICITUD[sol.tipo].toLowerCase() + ' quedó confirmada.<br>Código de gestión: <b>' + esc(sol.codigo) + '</b>' +
+    (sol.tipo === 'ARREPENTIMIENTO' ? '<br><br>Te vamos a devolver lo que hayas pagado por el mismo medio de pago.' : '<br><br>No se te va a volver a cobrar.'));
+}
+
+/** Marca una solicitud como resuelta (ya cancelaste el cobro / devolviste el dinero). */
+function resolverSolicitud(codigo) {
+  return bloqueado(() => {
+    const t = tabla('Solicitudes'), i = t.filas.findIndex(f => f.codigo === codigo);
+    if (i < 0) throw new Error('No existe esa solicitud');
+    t.filas[i].estado = 'RESUELTA'; guardarFila(t, i);
+    limpiarCacheResumen();
+    return t.filas[i];
+  });
 }
 
 /* ═════════════════ ADMINISTRADOR ═════════════════ */
@@ -471,6 +565,8 @@ function resumen() {
     r.porApp[f.app].mrr = redondear2(r.porApp[f.app].mrr + mensual);
   });
   r.sinAsignar = tabla('Pagos').filas.filter(pg => !pg.cliente_id).slice(-20).reverse();
+  r.solicitudes = tabla('Solicitudes').filas.filter(x => x.estado !== 'RESUELTA').slice(-20).reverse()
+    .map(x => ({ codigo: x.codigo, fecha: x.fecha, tipo: x.tipo, email: x.email, app: x.app, estado: x.estado }));
   cache.put('resumen', JSON.stringify(r), 120);
   return r;
 }
@@ -650,8 +746,15 @@ function tabla(nombre) {
 const COLUMNAS_FECHA_HORA = ['fecha', 'ultimo_mail', 'actualizado'];
 function celdaTexto(columna, v) {
   if (v === null || v === undefined) return '';
-  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, 'America/Argentina/Buenos_Aires', COLUMNAS_FECHA_HORA.indexOf(columna) >= 0 ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd');
-  return String(v);
+  const formato = COLUMNAS_FECHA_HORA.indexOf(columna) >= 0 ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd';
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, 'America/Argentina/Buenos_Aires', formato);
+  // Fechas que quedaron guardadas como texto largo ("Fri Dec 18 2026 00:00:00 GMT-0300 ...") por versiones anteriores
+  const t = String(v);
+  if (/^[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d{4}\b/.test(t)) {
+    const d = new Date(t.replace(/\s*\(.*\)\s*$/, ''));
+    if (!isNaN(d.getTime())) return Utilities.formatDate(d, 'America/Argentina/Buenos_Aires', formato);
+  }
+  return t;
 }
 function fila(t, o) { return t.cab.map(c => o[c] === undefined ? '' : String(o[c])); }
 function agregarFila(t, o) { t.h.appendRow(fila(t, o)); t.filas.push(o); }

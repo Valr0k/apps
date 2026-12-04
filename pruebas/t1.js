@@ -129,5 +129,33 @@ c('mail de fin de prueba con botones de planes', /pagar\.ej\/k3/.test(mails[0].h
 // Mercado Pago: sin token no procesa
 c('mercadopago sin token avisa', /MP_ACCESS_TOKEN/.test(wh({ type: 'payment', data: { id: '123' } }, undefined, 'mercadopago').error || ''));
 
+// ── Botón de arrepentimiento / baja ──
+const cli = ctx.tabla('Clientes').filas.find(f => f.estado !== 'BAJA');
+mails.length = 0;
+c('solicitud sin tipo rechazada', !post({ accion: 'solicitud', email: cli.email, t: 5000 }).ok);
+c('solicitud bot (rápida) no guarda', post({ accion: 'solicitud', tipo: 'BAJA', email: cli.email, t: 100 }).ok && (!hojas.Solicitudes || hojas.Solicitudes.c.length <= 1));
+let sol = post({ accion: 'solicitud', tipo: 'BAJA', email: cli.email.toUpperCase(), app: cli.app, motivo: '=HACK()', t: 5000 });
+c('solicitud de baja: código y pide confirmar', sol.ok && /^TA-\d{6}-[A-F0-9]{5}$/.test(sol.codigo) && sol.confirmar, sol);
+c('mail al cliente con código y enlace', mails.some(m => m.to === cli.email && m.htmlBody.indexOf(sol.codigo) >= 0 && /confirmar=/.test(m.htmlBody)));
+c('aviso al administrador', mails.some(m => /⚠️/.test(m.subject)));
+c('motivo sin fórmula', String(hojas.Solicitudes.c[1][6]).startsWith("'"));
+c('todavía no se dio de baja', ctx.buscar(cli.id).estado !== 'BAJA');
+const tokSol = hojas.Solicitudes.c[1][8];
+c('confirmar con token falso', /no es válido/.test(ctx.doGet({ parameter: { confirmar: 'f'.repeat(32) } }).h));
+c('confirmar da de baja y corta mails', /quedó confirmada/.test(ctx.doGet({ parameter: { confirmar: tokSol } }).h) && ctx.buscar(cli.id).estado === 'BAJA' && ctx.buscar(cli.id).sin_mails === 'SI');
+const sol2 = post({ accion: 'solicitud', tipo: 'ARREPENTIMIENTO', email: 'nadie@x.com', t: 5000 });
+c('mail sin cuenta: código igual, sin confirmar', sol2.ok && sol2.codigo && !sol2.confirmar);
+const T6 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token;
+const rs3 = post({ accion: 'resumen', token: T6 }).datos;
+c('resumen lista solicitudes pendientes', rs3.solicitudes.length === 2 && !('token' in rs3.solicitudes[0]));
+c('resolver solicitud', post({ accion: 'resolverSolicitud', token: T6, codigo: sol.codigo }).ok && post({ accion: 'resumen', token: T6 }).datos.solicitudes.length === 1);
+
 const T3 = post({ accion: 'ingresar', clave: 'MiClaveSegura2026' }).token; const sa = post({ accion: 'salir', token: T3 }), re = post({ accion: 'resumen', token: T3 }); c('salir invalida el token', sa.ok && re.codigo === 'SESION', [sa, re.codigo, re.error]);
 console.log(`\n${ok} ok, ${mal} mal`);
+// fechas guardadas como texto largo
+{ const S2 = require('./sim').crear('../apps-script/Panel.gs'); S2.ctx.instalar();
+  S2.post({ accion: 'registrar', app: 'kioscos', negocio: 'K', nombre: 'A', email: 'fx@x.com', telefono: '1', t: 8000 });
+  S2.hojas.Clientes.c[1][10] = 'Fri Dec 18 2026 00:00:00 GMT-0300 (hora estándar de Argentina)';
+  const v = S2.ctx.tabla('Clientes').filas[0].vence;
+  S2.ctx.instalar();
+  console.log((v === '2026-12-18' && S2.hojas.Clientes.c[1][10] === '2026-12-18') ? '✔ fecha en texto largo se corrige' : '✘ fecha en texto largo ' + v + ' / ' + S2.hojas.Clientes.c[1][10]); }

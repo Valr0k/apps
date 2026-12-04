@@ -1,0 +1,50 @@
+<!DOCTYPE html><html lang="es-AR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Botón de arrepentimiento y de baja de servicio · Tu App de Negocio</title><link rel="canonical" href="https://tuappdenegocio.com.ar/arrepentimiento.html"><link rel="stylesheet" href="legal.css"></head><body><header><div class="w"><a href="./">← Tu App de Negocio</a><h1>Botón de arrepentimiento y de baja de servicio</h1></div></header><main class="w">
+<p>Desde acá podés <b>dar de baja</b> tu suscripción o <b>arrepentirte</b> de la contratación, sin registrarte ni hacer otro trámite. Te mostramos un código de gestión en el momento y te lo enviamos por mail.</p>
+<ul>
+<li><b>Baja de servicio:</b> cancela las renovaciones. No se te vuelve a cobrar.</li>
+<li><b>Arrepentimiento:</b> dentro de los 10 días corridos desde que contrataste. Te devolvemos lo que pagaste por el mismo medio de pago.</li>
+</ul>
+<form id="f" novalidate>
+  <div class="opciones" role="radiogroup" aria-label="Qué querés hacer">
+    <label><input type="radio" name="tipo" value="BAJA" required> Dar de baja el servicio</label>
+    <label><input type="radio" name="tipo" value="ARREPENTIMIENTO"> Arrepentirme de la contratación</label>
+  </div>
+  <label>Mail con el que te registraste<input name="email" type="email" autocomplete="email" required maxlength="120"></label>
+  <label>App (opcional)<select name="app"><option value="">Todas / no sé</option><option value="kioscos">Gestión de Kioscos</option><option value="camisetas">Gestión de Indumentaria Deportiva</option><option value="telefonos">Stock y Catálogo de Tecnología</option></select></label>
+  <label>Motivo (opcional)<textarea name="motivo" rows="3" maxlength="300"></textarea></label>
+  <div class="trampa" aria-hidden="true"><label>Web<input name="web" tabindex="-1" autocomplete="off"></label></div>
+  <button id="b">Enviar solicitud</button>
+  <p class="err" id="err" role="alert"></p>
+</form>
+<div id="listo" class="ok" hidden role="status"></div>
+<p class="mut" style="font-size:14px;margin-top:20px">Para que nadie pueda hacerlo en tu nombre, si el mail corresponde a una cuenta te enviamos un enlace para confirmar. También podés escribirnos a <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a>.</p>
+</main>
+<script src="config.js"></script>
+<script>
+const inicio = Date.now(), f = document.getElementById('f');
+const tipoUrl = (new URLSearchParams(location.search).get('tipo') || '').toUpperCase();
+const pre = f.querySelector('input[name=tipo][value="' + (tipoUrl === 'ARREPENTIMIENTO' ? 'ARREPENTIMIENTO' : tipoUrl === 'BAJA' ? 'BAJA' : '') + '"]');
+if (pre) pre.checked = true;
+f.addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = document.getElementById('err'), b = document.getElementById('b'); err.textContent = '';
+  const d = Object.fromEntries(new FormData(f));
+  if (!d.tipo) { err.textContent = 'Elegí si querés darte de baja o arrepentirte.'; return; }
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(d.email || '')) { err.textContent = 'Revisá el mail.'; return; }
+  b.disabled = true; b.textContent = 'Enviando…';
+  try {
+    const r = await (await fetch(URL_HUB, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ accion: 'solicitud', ...d, t: Date.now() - inicio }) })).json();
+    if (!r.ok) throw new Error(r.error || 'No se pudo enviar');
+    const listo = document.getElementById('listo');
+    listo.textContent = '';
+    const p1 = document.createElement('p'); p1.style.margin = '0 0 6px';
+    p1.append('✓ Recibimos tu solicitud. Tu código de gestión es ');
+    const cod = document.createElement('b'); cod.textContent = r.codigo || '(te llega por mail)'; p1.append(cod, '.');
+    const p2 = document.createElement('p'); p2.style.margin = '0';
+    p2.textContent = r.confirmar ? 'Te enviamos un mail con un enlace para confirmarla. Revisá también la carpeta de spam.' : 'También te lo enviamos por mail.';
+    listo.append(p1, p2); f.hidden = true; listo.hidden = false;
+  } catch (x) { err.textContent = x.message === 'Failed to fetch' ? 'No hay conexión. Probá de nuevo o escribinos por mail.' : x.message; b.disabled = false; b.textContent = 'Enviar solicitud'; }
+});
+</script>
+<footer><div class="w"><div class="legales"><a href="terminos.html">Términos y condiciones</a><a href="privacidad.html">Política de privacidad</a><a href="arrepentimiento.html?tipo=arrepentimiento" class="boton-legal">BOTÓN DE ARREPENTIMIENTO</a><a href="arrepentimiento.html?tipo=baja" class="boton-legal">BOTÓN DE BAJA DE SERVICIO</a></div><p>Tu App de Negocio · <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a></p></div></footer></body></html>

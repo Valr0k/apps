@@ -206,11 +206,18 @@ async function cargarResumen() {
         ${(r.sinAsignar || []).length ? `<div class="card" style="border-color:var(--amar)"><h3>Pagos sin asignar</h3>${r.sinAsignar.map(p => `<div class="ev"><b>${pesos(p.monto)}</b> · ${esc(fecha(p.fecha))} · ${esc(p.email || 'sin mail')} · ${esc(p.medio)}<br><small class="mut">${esc(p.nota)}</small>
           <div class="acciones" style="margin-top:6px"><select data-pago="${esc(p.id)}"><option value="">Elegí el cliente…</option>${clientes.filter(c => c.estado !== 'BAJA').map(c => `<option value="${esc(c.id)}">${esc(c.negocio)} · ${esc(NOMBRES[c.app])} · ${esc(c.email)}</option>`).join('')}</select>
           <button class="btn sec" type="button" data-asignar="${esc(p.id)}">Asignar</button></div></div>`).join('')}</div>` : ''}
+        ${(r.solicitudes || []).length ? `<div class="card" style="border-color:var(--rojo,#c62828)"><h3>Bajas y arrepentimientos</h3>${r.solicitudes.map(x => `<div class="ev"><b>${esc(x.tipo === 'BAJA' ? 'Baja de servicio' : 'Arrepentimiento')}</b> · ${esc(x.codigo)} · ${esc(x.email)}${x.app ? ' · ' + esc(NOMBRES[x.app] || x.app) : ''}<br><small class="mut">${esc(x.fecha)} · ${esc(x.estado)}</small>
+          <div class="acciones" style="margin-top:6px"><button class="btn sec" type="button" data-resolver="${esc(x.codigo)}">Ya cancelé el cobro${x.tipo === 'ARREPENTIMIENTO' ? ' y devolví' : ''}</button></div></div>`).join('')}
+          <p class="mut" style="font-size:13px;margin-bottom:0">Cancelá la suscripción en la plataforma de cobro y después marcala acá.</p></div>` : ''}
         <div class="card"><h3>Vencen en los próximos 7 días</h3>${r.porVencer.length ? r.porVencer.map(v => `<div class="ev"><span class="chip ${esc(v.estado)}">${esc(v.estado)}</span> <b>${esc(v.negocio)}</b> · ${esc(NOMBRES[v.app])} · ${esc(fecha(v.vence))}</div>`).join('') : '<p class="vacio">Nada por vencer.</p>'}</div>
       </div>`;
   } catch (err) { el.innerHTML = `<p class="vacio">${esc(err.message)}</p>`; }
 }
-const fecha = f => f ? f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(2, 4) : '—';
+const fecha = f => {
+  if (!f) return '—';
+  if (!/^\d{4}-\d{2}-\d{2}/.test(f)) { const d = new Date(String(f).replace(/\s*\(.*\)\s*$/, '')); if (isNaN(d)) return String(f); f = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(2, 4);
+};
 
 /* ── Clientes ── */
 $('fApp').innerHTML += Object.entries(NOMBRES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
@@ -348,6 +355,8 @@ document.addEventListener('change', e => {
   if (pl && pl.precio) e.target.form.elements.monto.value = pl.precio;
 });
 document.addEventListener('click', async e => {
+  const rs = e.target.closest('[data-resolver]');
+  if (rs) { try { await api('resolverSolicitud', { codigo: rs.dataset.resolver }); toast('Marcada como resuelta'); abrir(); } catch (err) { toast(err.message); } return; }
   const a = e.target.closest('[data-asignar]');
   if (a) {
     const sel = document.querySelector(`select[data-pago="${a.dataset.asignar}"]`);

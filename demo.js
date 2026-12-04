@@ -97,6 +97,7 @@
         const p = { id: 'P' + pagos.length, fecha: hoy, cliente_id: c.id, app: c.app, negocio: c.negocio, monto: String(monto), meses: String(m), medio: d.datos.medio, nota: d.datos.nota || '' };
         pagos.push(p); ev(c.id, 'pago', 'US$' + monto + ' · ' + m + (m === 1 ? ' mes' : ' meses') + ' · ' + p.medio + ' → vence ' + c.vence);
         return ok({ cliente: Object.assign({}, c), pago: p }); }
+      case 'resolverSolicitud': return ok({});
       case 'asignarPago': throw new Error('En la demostración no hay pagos sin asignar');
       case 'reintentarAlta': return ok(Object.assign({}, buscar(d.id)));
       case 'cambiarClave': throw new Error('En la demostración no se cambia la clave');
