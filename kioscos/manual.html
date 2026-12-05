@@ -9,7 +9,7 @@ h2{margin:0 0 10px;font-size:22px}ol,ul{padding-left:22px}li{margin:6px 0}.nota{
 img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
 nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin-bottom:18px}nav a{color:var(--c);text-decoration:none;display:block;padding:3px 0}</style></head>
 <body><header><h1>Manual de uso · Gestión de Kioscos</h1><p>Ventas, caja, stock, proveedores y gastos de tu kiosco, desde la PC o el celular.</p><div class="top"><a href="manual-kioscos.docx" download>Descargar en Word</a><a href="https://tuappdenegocio.com.ar/">Tu App de Negocio</a></div></header>
-<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Quién puede hacer qué</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Cierre de caja</a><a href="#s4">5. Stock</a><a href="#s5">6. Proveedores y deudas</a><a href="#s6">7. Gastos</a><a href="#s7">8. Resumen y gráficos</a><a href="#s8">9. Ayuda</a></nav>
+<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Quién puede hacer qué</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Cierre de caja</a><a href="#s4">5. Stock</a><a href="#s5">6. Proveedores y deudas</a><a href="#s6">7. Gastos</a><a href="#s7">8. Resumen y gráficos</a><a href="#s9">9. Fiados</a><a href="#s10">10. Factura electrónica</a><a href="#s8">11. Ayuda</a></nav>
 <section id="s0"><h2>1. Primer ingreso</h2>
 <p>Cuando te registrás, te llega un mail de bienvenida con el link de tu kiosco y tu clave inicial de administración. Guardá ese link: es el que usás vos y el que les pasás a tus empleados.</p>
 
@@ -39,6 +39,8 @@ nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px
 
 <ol><li>En Agregar producto, escribí el nombre: si existe lo trae para editarlo; si no, lo crea.</li><li>Elegí la categoría, poné el precio y, si entró mercadería, las unidades en Sumar al stock.</li><li>Tocá Guardar producto.</li></ol>
 <p class="nota">Con Categorías automáticas, si el nombre de un producto nuevo empieza con una palabra que cargaste (por ejemplo "Marlboro"), se le pone esa categoría sola.</p>
+<h3>Código de barras</h3><p>Cada producto puede tener su código de barras: escribilo o tocá 📷 para escanearlo con la cámara. Al vender, tocá 📷 junto a Producto o usá un lector USB: el producto se agrega solo con su precio.</p>
+<h3>Traer tu Excel</h3><p>Tocá <b>⬆ Importar Excel</b>, elegí tu planilla (.xlsx, .xls o .csv) y revisá qué columna es cada dato (producto, código, categoría, precio, costo, stock). Si el producto ya existe podés sumar el stock o reemplazarlo.</p>
 <img src="img/k-stock.jpg" alt="" loading="lazy" width="1100" height="692"></section>
 <section id="s5"><h2>6. Proveedores y deudas</h2>
 <p>Llevá lo que le debés a cada proveedor y lo que le vas pagando.</p>
@@ -58,7 +60,18 @@ nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px
 
 
 <img src="img/k-resumen.jpg" alt="" loading="lazy" width="1100" height="692"></section>
-<section id="s8"><h2>9. Ayuda</h2>
+<section id="s9"><h2>9. Fiados</h2>
+<p>Para fiar, en Registrar venta elegí <b>📒 Fiado</b> y escribí el nombre del cliente. La venta cuenta como vendida pero no entra plata a la caja.</p>
+<p>En la tarjeta <b>📒 Fiados</b> (tocá Ver cuentas) ves quién debe y cuánto. Cuando el cliente paga, tocá <b>Cobrar</b>, poné el monto (puede ser una parte) y cómo paga: entra a la caja del turno y baja su deuda.</p></section>
+<section id="s10"><h2>10. Factura electrónica</h2>
+<p>La app emite facturas con CAE y código QR directo con ARCA, sin costo extra. Se configura una sola vez:</p>
+<ol><li>Andá a <b>Accesos › Factura electrónica (ARCA)</b> y completá CUIT, razón social, domicilio, condición (Monotributo = Factura C; Responsable inscripto = Factura B) y el punto de venta.</li>
+<li>Tocá <b>Generar y descargar</b>: se crea en tu equipo un archivo <code>.csr</code> (pedido de certificado).</li>
+<li>Entrá a ARCA con tu clave fiscal › <b>Administración de certificados digitales</b> › agregá el alias que te muestra la app, subí el <code>.csr</code> y descargá el certificado <code>.crt</code>.</li>
+<li>En ARCA › <b>Administrador de relaciones de clave fiscal</b> › Nueva relación › servicio <b>Facturación electrónica</b>, con ese alias como representante. Creá también un punto de venta tipo <b>Web Services</b>.</li>
+<li>Volvé a la app, subí el <code>.crt</code> y tocá <b>Probar conexión</b>. Empezá en <b>Pruebas</b> y, cuando todo ande, pasá a <b>Producción</b>.</li></ol>
+<p>Después de cada venta aparece <b>🧾 Emitir factura</b> (consumidor final o con DNI/CUIT). Desde <b>Ventas</b> también podés facturar una venta anterior o reimprimirla. Si anulás una venta facturada, la app emite la <b>nota de crédito</b> sola.</p></section>
+<section id="s8"><h2>11. Ayuda</h2>
 <p>Si algo no funciona o tenés una duda, respondé el mail de bienvenida o escribinos a hola@tuappdenegocio.com.ar. Tus datos quedan guardados aunque la cuenta esté suspendida.</p>
 
 

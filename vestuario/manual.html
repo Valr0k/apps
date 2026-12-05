@@ -9,7 +9,7 @@ h2{margin:0 0 10px;font-size:22px}ol,ul{padding-left:22px}li{margin:6px 0}.nota{
 img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
 nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin-bottom:18px}nav a{color:var(--c);text-decoration:none;display:block;padding:3px 0}</style></head>
 <body><header><h1>Manual de uso · Gestión de Indumentaria Deportiva</h1><p>Stock por talle, ventas con nombre y número, encargos, clientes y caja del mes.</p><div class="top"><a href="manual-indumentaria.docx" download>Descargar en Word</a><a href="https://tuappdenegocio.com.ar/">Tu App de Negocio</a></div></header>
-<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Cargar tus camisetas</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Ventas y pedidos para atender</a><a href="#s4">5. Clientes</a><a href="#s5">6. Gastos</a><a href="#s6">7. Resumen del mes</a><a href="#s7">8. Tus datos</a><a href="#s8">9. Ayuda</a></nav>
+<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Cargar tus camisetas</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Ventas y pedidos para atender</a><a href="#s4">5. Clientes</a><a href="#s5">6. Gastos</a><a href="#s6">7. Resumen del mes</a><a href="#s7">8. Tus datos</a><a href="#s9">9. Código de barras y Excel</a><a href="#s10">10. Factura electrónica</a><a href="#s8">11. Ayuda</a></nav>
 <section id="s0"><h2>1. Primer ingreso</h2>
 <p>Cuando te registrás, te llega un mail de bienvenida con el link de tu negocio y tu clave inicial.</p>
 
@@ -58,7 +58,18 @@ nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px
 
 
 </section>
-<section id="s8"><h2>9. Ayuda</h2>
+<section id="s9"><h2>9. Código de barras y Excel</h2>
+<p>En cada camiseta podés cargar un código de barras (📷 para escanearlo). En Nueva venta, <b>📷 Escanear código</b> elige la camiseta y solo te queda el talle.</p>
+<p>Para traer tu planilla anterior, en Stock tocá <b>⬆ Importar Excel</b>. Sirve con un talle por columna (S, M, L…) o con una fila por talle (columnas Talle y Cantidad).</p></section>
+<section id="s10"><h2>10. Factura electrónica</h2>
+<p>Con la planilla conectada, en <b>Mi marca › Factura electrónica (ARCA)</b> se configura una sola vez:</p>
+<ol><li>Andá a <b>Mi marca › Factura electrónica (ARCA)</b> y completá CUIT, razón social, domicilio, condición (Monotributo = Factura C; Responsable inscripto = Factura B) y el punto de venta.</li>
+<li>Tocá <b>Generar y descargar</b>: se crea en tu equipo un archivo <code>.csr</code> (pedido de certificado).</li>
+<li>Entrá a ARCA con tu clave fiscal › <b>Administración de certificados digitales</b> › agregá el alias que te muestra la app, subí el <code>.csr</code> y descargá el certificado <code>.crt</code>.</li>
+<li>En ARCA › <b>Administrador de relaciones de clave fiscal</b> › Nueva relación › servicio <b>Facturación electrónica</b>, con ese alias como representante. Creá también un punto de venta tipo <b>Web Services</b>.</li>
+<li>Volvé a la app, subí el <code>.crt</code> y tocá <b>Probar conexión</b>. Empezá en <b>Pruebas</b> y, cuando todo ande, pasá a <b>Producción</b>.</li></ol>
+<p>Después, en <b>Ventas</b> cada venta tiene el botón <b>🧾 Facturar</b> (y <b>🧾 Ver</b> para reimprimir).</p></section>
+<section id="s8"><h2>11. Ayuda</h2>
 <p>Si algo no funciona o tenés una duda, respondé el mail de bienvenida o escribinos a hola@tuappdenegocio.com.ar. Tus datos quedan guardados aunque la cuenta esté suspendida.</p>
 
 
