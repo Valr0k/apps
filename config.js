@@ -11,7 +11,7 @@ const URL_LANDINGS = {
 
 // 3) Opcional: medición de anuncios. Dejalos vacíos si no los usás (no se carga nada).
 const GA4_ID = 'G-267JSLGVG0';          // Google Analytics 4, ej: 'G-ABC123XYZ'
-const META_PIXEL_ID = '';
+const META_PIXEL_ID = '1191962553488867';
 const GOOGLE_ADS_ID = 'AW-18614698212';                              // Google Ads (cuenta)
 const GOOGLE_ADS_REGISTRO = 'AW-18614698212/Cym4CPanycUdEOSBl6xF';   // conversión "Registro prueba gratis"   // Píxel de Meta (Instagram/Facebook), ej: '123456789012345'
 
