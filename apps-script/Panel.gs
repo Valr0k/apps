@@ -509,7 +509,29 @@ function registrarPago(id, d) {
   limpiarCacheResumen();
   try { llamarApp(r.cliente, 'activar'); } catch (e) { /* queda en Eventos; el pago ya está guardado */ }
   sincronizarGrupo(r.cliente);
+  try { enviarCompraGA4(r.cliente, r.pago); } catch (e) { evento(r.cliente.id, 'analytics', 'No se pudo avisar la venta: ' + e.message); }
   return { cliente: r.cliente, pago: r.pago };
+}
+
+/** Avisa la venta a Google Analytics (evento "purchase") por Measurement Protocol.
+ *  Necesita la propiedad GA4_API_SECRET; GA4_ID es opcional (por defecto el de la web). */
+function enviarCompraGA4(c, pago) {
+  const p = PropertiesService.getScriptProperties(), secreto = p.getProperty('GA4_API_SECRET');
+  if (!secreto) return;
+  const idMedicion = p.getProperty('GA4_ID') || 'G-267JSLGVG0';
+  const monto = Number(pago.monto), plan = c.plan || (pago.meses + ' meses'), app = APPS[c.app] ? APPS[c.app].nombre : c.app;
+  const cuerpo = {
+    client_id: 'panel.' + c.id,
+    user_id: c.id,
+    events: [{ name: 'purchase', params: {
+      currency: leerMoneda(), value: monto, transaction_id: pago.ref || pago.id,
+      app: c.app, plan: plan, medio: pago.medio, engagement_time_msec: 1,
+      items: [{ item_id: c.app + '-' + Number(pago.meses) + 'm', item_name: app + ' · ' + plan, item_category: c.app, price: monto, quantity: 1 }]
+    } }]
+  };
+  const r = UrlFetchApp.fetch('https://www.google-analytics.com/mp/collect?measurement_id=' + encodeURIComponent(idMedicion) +
+    '&api_secret=' + encodeURIComponent(secreto), { method: 'post', contentType: 'application/json', payload: JSON.stringify(cuerpo), muteHttpExceptions: true });
+  if (r.getResponseCode() >= 300) throw new Error('Analytics respondió ' + r.getResponseCode());
 }
 
 /* ═════════════════ COBROS AUTOMÁTICOS (webhook de la plataforma de pago) ═════════════════
