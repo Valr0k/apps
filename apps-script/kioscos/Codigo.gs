@@ -749,6 +749,21 @@ function prepararDemo() {
   return restaurarDemo();
 }
 
+/** Escribe muchos registros de una sola vez (mucho más rápido que crearRegistro uno por uno) */
+function escribirLote(tipo, registros) {
+  if (!registros.length) return;
+  const hoja = obtenerHoja(tipo), columnas = ESQUEMA[tipo].columnas;
+  const titulos = hoja.getRange(1, 1, 1, hoja.getLastColumn()).getValues()[0].map(String);
+  const ahora = new Date();
+  const valores = registros.map(function (r) {
+    r.id = r.id || Utilities.getUuid(); r.registrado = r.registrado || ahora;
+    return titulos.map(function (t) { const c = columnas.filter(function (x) { return x[1] === t; })[0]; return c && r[c[0]] !== undefined ? r[c[0]] : ''; });
+  });
+  const desde = hoja.getLastRow() + 1;
+  hoja.getRange(desde, 1, valores.length, titulos.length).setValues(valores);
+  columnas.forEach(function (c) { const col = titulos.indexOf(c[1]) + 1; if (col > 0) hoja.getRange(desde, col, valores.length, 1).setNumberFormat(FORMATOS[c[2]]); });
+}
+
 function restaurarDemo() {
   const error = abrirKiosco(CODIGO_DEMO);
   if (error) throw new Error(error.error);
@@ -775,7 +790,8 @@ function restaurarDemo() {
       ['Philip Morris Box 20', 'PUCHOS', 3300, 30, '', 2850], ['Encendedor Bic', 'VARIOS', 1200, 6, '', 650],
       ['Pilas AA x2', 'VARIOS', 2500, 0, '', 1500], ['Carga SUBE', 'SERVICIOS', 1000, 0, '', 0]
     ];
-    productos.forEach(function (p) { crearRegistro('productos', { nombre: p[0], categoria: p[1], precio: p[2], stock: p[3], codigo: p[4], costo: p[5] }); });
+    escribirLote('productos', productos.map(function (p) { return { nombre: p[0], categoria: p[1], precio: p[2], stock: p[3], codigo: p[4], costo: p[5] }; }));
+    const ventas = [], cierres = [];
     // Ventas de los últimos 20 días (las viejas ya están en cierres)
     const medios = ['Efectivo', 'Efectivo', 'Mercado Pago', 'Efectivo', 'Mercado Pago'];
     let semilla = 7;
@@ -785,13 +801,14 @@ function restaurarDemo() {
       for (let v = 0; v < cantidad; v++) {
         const p = productos[azar(productos.length - 1)], cant = 1 + azar(2), medio = medios[azar(medios.length)];
         const sub = p[2] * cant;
-        crearRegistro('ventas', { ticket: 'demo-' + d + '-' + v, fecha: dia(d), hora: String(8 + azar(13)).padStart(2, '0') + ':' + String(azar(60)).padStart(2, '0'),
+        ventas.push({ ticket: 'demo-' + d + '-' + v, fecha: dia(d), hora: String(8 + azar(13)).padStart(2, '0') + ':' + String(azar(60)).padStart(2, '0'),
           vendedor: v % 2 ? 'Lucía' : 'Martín', rol: v % 2 ? 'Empleado' : 'Gerente', producto: p[0], categoria: p[1], cantidad: cant, precio: p[2], subtotal: sub,
           medio: medio, montoEfectivo: medio === 'Efectivo' ? sub : 0, montoMercadoPago: medio === 'Efectivo' ? 0 : sub, cierre: d > 0 ? 'cierre-demo-' + d : '' });
       }
-      if (d > 0) crearRegistro('cierres', { id: 'cierre-demo-' + d, fecha: dia(d), turno: 'Noche', responsable: 'Martín', fondoInicial: 5000,
+      if (d > 0) cierres.push({ id: 'cierre-demo-' + d, fecha: dia(d), turno: 'Noche', responsable: 'Martín', fondoInicial: 5000,
         efectivoContado: 5000, efectivoResto: 0, diferencia: d % 6 === 0 ? -200 : 0, fondoSiguiente: 5000, estado: d < 3 ? 'Sin revisar' : 'Revisado', origen: 'Gerente', observaciones: '' });
     }
+    escribirLote('ventas', ventas); escribirLote('cierres', cierres);
     // Fiados
     crearRegistro('fiados', { fecha: dia(5), hora: '18:20', cliente: 'Don José (vecino)', tipo: 'Fiado', monto: 6200, ticket: 'demo-f1', detalle: '2 × Coca-Cola 500 ml, 1 × Marlboro Box 20', usuario: 'Lucía' });
     crearRegistro('fiados', { fecha: dia(2), hora: '10:05', cliente: 'Don José (vecino)', tipo: 'Pago', monto: 3000, medio: 'Efectivo', ticket: 'demo-cf1', detalle: '', usuario: 'Martín' });
