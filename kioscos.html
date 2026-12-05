@@ -148,6 +148,7 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
       if (!j.ok) throw new Error(j.error || 'No se pudo registrar');
       form.reset(); msg.className = 'msg ok';
       msg.textContent = '¡Listo! En un par de minutos te llega un mail con tu acceso. Revisá también la carpeta de spam.';
+      if (window.gtag && typeof GOOGLE_ADS_REGISTRO === 'string' && GOOGLE_ADS_REGISTRO) gtag('event', 'conversion', { send_to: GOOGLE_ADS_REGISTRO, value: 5, currency: 'USD' });
       if (window.gtag) gtag('event', 'generate_lead', { app: 'kioscos' });
       if (window.fbq) fbq('track', 'Lead');
     } catch (err) { msg.className = 'msg mal'; msg.textContent = err.message === 'Failed to fetch' ? 'Sin conexión. Probá de nuevo.' : err.message; }
@@ -158,7 +159,7 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
   addEventListener('load', () => setTimeout(() => {
     if (typeof GA4_ID === 'string' && /^G-[A-Z0-9]+$/.test(GA4_ID)) {
       const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA4_ID; document.head.appendChild(s);
-      window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag('js', new Date()); gtag('config', GA4_ID);
+      window.dataLayer = window.dataLayer || []; window.gtag = function () { dataLayer.push(arguments); }; gtag('js', new Date()); gtag('config', GA4_ID); if (typeof GOOGLE_ADS_ID === 'string' && GOOGLE_ADS_ID) gtag('config', GOOGLE_ADS_ID);
     }
     if (typeof META_PIXEL_ID === 'string' && /^\d{6,20}$/.test(META_PIXEL_ID)) {
       !function (f, b, e, v, n, t, s) { if (f.fbq) return; n = f.fbq = function () { n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments); };
