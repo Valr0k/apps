@@ -83,6 +83,7 @@ function doPost(e) {
     if (pedido.accion === "arcaGuardar") return responder({ ok: true, arca: guardarArcaNegocio(slug, pedido.datos || {}) });
     if (pedido.accion === "arcaProbar") return responder(Object.assign({ ok: true }, arcaProbar(leerArcaNegocio(slug), PropertiesService.getScriptProperties())));
     if (pedido.accion === "facturarVenta") return responder({ ok: true, factura: facturarVenta(slug, pedido.datos || {}) });
+    if (pedido.accion === "notaCreditoVenta") return responder({ ok: true, factura: notaCreditoVenta(slug, pedido.datos || {}) });
     if (pedido.accion === "guardarMarca") return responder({ ok: true, marca: guardarMarca(slug, pedido.marca || {}) });
     if (pedido.accion === "subirLogo") return responder({ ok: true, logo: subirLogo(slug, pedido.archivo || {}) });
     if (pedido.accion === "escribir") {
@@ -117,7 +118,7 @@ function facturarVenta(slug, d) {
   if (!conf || !conf.cert || !conf.clave) throw new Error("Primero configurá la factura electrónica en Mi marca › Factura electrónica");
   const venta = leerColeccion("ventas").filter(v => v.id === String(d.ventaId || ""))[0];
   if (!venta) throw new Error("No encontré esa venta (¿ya se guardó en la planilla?)");
-  const ya = leerColeccion("facturas").filter(f => f.ventaId === venta.id)[0];
+  const ya = leerColeccion("facturas").filter(f => f.ventaId === venta.id && !/^NC/.test(f.letra))[0];
   if (ya) return Object.assign({ yaEmitida: true, tipo: ARCA.TIPOS[ya.letra] }, ya);
   const fecha = Utilities.formatDate(new Date(), "America/Argentina/Buenos_Aires", "yyyy-MM-dd");
   const f = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: Number(venta.total), fecha: fecha, docTipo: d.docTipo, docNro: d.docNro });
@@ -127,6 +128,25 @@ function facturarVenta(slug, d) {
       total: f.total, docTipo: f.docTipo, docNro: f.docNro, cae: f.cae, venceCae: f.venceCae, ambiente: conf.produccion ? "Producción" : "Pruebas", qr: f.qr, creado: Date.now() } }]);
   } finally { candado.releaseLock(); }
   return f;
+}
+
+function notaCreditoVenta(slug, d) {
+  const conf = leerArcaNegocio(slug);
+  if (!conf || !conf.cert || !conf.clave) throw new Error("La factura electrónica no está configurada");
+  const fs = leerColeccion("facturas").filter(f => f.ventaId === String(d.ventaId || ""));
+  const f = fs.filter(x => !/^NC/.test(x.letra))[0];
+  if (!f) throw new Error("Esa venta no tiene factura");
+  const nc = fs.filter(x => /^NC/.test(x.letra))[0];
+  if (nc) return Object.assign({ yaEmitida: true, tipo: ARCA.TIPOS["NC_" + f.letra] }, nc);
+  const fecha = Utilities.formatDate(new Date(), "America/Argentina/Buenos_Aires", "yyyy-MM-dd");
+  const r = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: Number(f.total), fecha: fecha, docTipo: Number(f.docTipo) || 99, docNro: f.docNro,
+    asociado: { tipo: ARCA.TIPOS[f.letra], puntoVenta: f.puntoVenta, numero: f.numero, fecha: String(f.fecha).slice(0, 10) } });
+  const candado = LockService.getScriptLock(); candado.waitLock(25000);
+  try {
+    aplicarCambios([{ col: "facturas", tipo: "guardar", obj: { id: Utilities.getUuid(), ventaId: f.ventaId, fecha: r.fecha, letra: r.letra, puntoVenta: r.puntoVenta, numero: r.numero,
+      total: r.total, docTipo: r.docTipo, docNro: r.docNro, cae: r.cae, venceCae: r.venceCae, ambiente: conf.produccion ? "Producción" : "Pruebas", qr: r.qr, creado: Date.now() } }]);
+  } finally { candado.releaseLock(); }
+  return r;
 }
 
 /* ===================== Mi marca ===================== */

@@ -1382,7 +1382,16 @@ document.addEventListener("click", e => {
     }
     case "borrar-venta": {
       const v = datos.ventas.find(x => x.id === id); if (!v) break;
-      confirmar("Borrar venta", `Vas a borrar la venta a <b>${esc(v.clienteNombre)}</b> del ${fechaCorta(v.fecha)} por ${pesos(v.total)}.${v.descontoStock ? " Las camisetas vuelven al stock." : ""}`, "Borrar venta", async () => {
+      const facturada = facturas.some(f => f.ventaId === id && !/^NC/.test(f.letra)) && !facturas.some(f => f.ventaId === id && /^NC/.test(f.letra));
+      confirmar("Borrar venta", `Vas a borrar la venta a <b>${esc(v.clienteNombre)}</b> del ${fechaCorta(v.fecha)} por ${pesos(v.total)}.${v.descontoStock ? " Las camisetas vuelven al stock." : ""}${facturada ? " <b>Tiene factura: se emite una nota de crédito en ARCA.</b>" : ""}`, "Borrar venta", async () => {
+        if (facturada) {
+          try {
+            const r = await llamar({ accion: "notaCreditoVenta", datos: { ventaId: id } });
+            facturas.push(Object.assign({ ventaId: id }, r.factura));
+            const emisor = { razonSocial: arcaConf.razonSocial, cuit: arcaConf.cuit, domicilio: arcaConf.domicilio, condicionIva: arcaConf.tipo === "B" ? "Responsable inscripto" : "Monotributo", inicioActividades: arcaConf.inicioActividades, nombre: marca.nombre };
+            await ArcaCliente.imprimir(Object.assign({}, r.factura, { items: [], nombreCliente: v.clienteNombre }), emisor);
+          } catch (e) { toast("No se pudo emitir la nota de crédito: " + (e.message || e.code) + ". La venta no se borró.", true); return; }
+        }
         const promesas = [borrar("ventas", id)];
         if (v.descontoStock) {
           const devolver = {};
