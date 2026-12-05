@@ -86,13 +86,22 @@ function leerCertificado_(pem) {
   const sujeto = String.fromCharCode.apply(null, b.slice(tbs[k + 4].inicio, tbs[k + 4].fin));
   const cuit = (sujeto.match(/CUIT\s?(\d{11})/) || [])[1] || '';
   const fecha = t => { const s = t.length === 13 ? (Number(t.slice(0, 2)) < 50 ? '20' : '19') + t : t; return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8); };
-  return { der: b, serie: serie, emisor: emisor, desde: fecha(validez[0]), hasta: fecha(validez[1]), cuit: cuit };
+  // Módulo RSA de la clave pública (para controlar que el certificado sea de esta clave)
+  const spki = tbs[k + 5], bits = asnHijos_(b, spki)[1];
+  const rsa = asnLeer_(b, bits.inicio + 1), modulo = asnHijos_(b, rsa)[0];
+  const n = b.slice(modulo.inicio, modulo.fin); while (n[0] === 0) n.shift();
+  return { der: b, serie: serie, emisor: emisor, desde: fecha(validez[0]), hasta: fecha(validez[1]), cuit: cuit, modulo: n.join(',') };
 }
 
 /**
  * Firma RSA PKCS#1 v1.5 con SHA-256 hecha en JavaScript (BigInt).
  * Utilities.computeRsaSignature no firma bien bytes arbitrarios (solo texto), y la firma CMS es binaria.
  */
+function moduloClave_(pkcs8Pem) {
+  const b = pemABytes_(clavePkcs8_(pkcs8Pem)), info = asnHijos_(b, asnLeer_(b, 0));
+  const n = asnHijos_(b, asnLeer_(b, info[2].inicio))[1], m = b.slice(n.inicio, n.fin); while (m[0] === 0) m.shift();
+  return m.join(',');
+}
 function rsaFirmarSha256_(bytes, pkcs8Pem) {
   const b = pemABytes_(pkcs8Pem);
   const info = asnHijos_(b, asnLeer_(b, 0));                  // PrivateKeyInfo
@@ -249,6 +258,7 @@ function arcaValidarConf(d, anterior) {
     const c = leerCertificado_(conf.cert);
     if (c.cuit && c.cuit !== conf.cuit) throw new Error('El certificado es del CUIT ' + c.cuit + ', no del ' + conf.cuit);
     conf.certVence = c.hasta;
+    if (conf.clave && c.modulo !== moduloClave_(conf.clave)) throw new Error('Ese certificado no corresponde al último pedido que generaste. Bajá de ARCA el certificado del pedido nuevo.');
   }
   return conf;
 }

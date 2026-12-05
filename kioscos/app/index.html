@@ -385,6 +385,8 @@ window.addEventListener("load", function() {
 .titulo-fiados{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.titulo-fiados h2,.titulo-fiados h3{margin:0}
 .fiado-fila{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--linea,#eee);align-items:center}
 .fiado-fila b.debe{color:var(--rojo)}.fiado-fila .boton{margin-left:6px}
+.pasos-arca{padding-left:20px;margin:16px 0}.pasos-arca li{margin:10px 0;line-height:1.5}
+#facturaUltima .campos{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
 </style>
 </head>
 <body class="sin-menu">
@@ -571,6 +573,7 @@ window.addEventListener("load", function() {
         <p class="nota" id="notaMixto" style="margin:8px 0 0"></p>
       </div>
       <div id="errorVentaAdmin" class="error-venta oculto"></div>
+      <div id="facturaUltima" class="pago-mixto oculto"></div>
       <button class="boton grande" id="botonRegistrarVentaAdmin" disabled>Registrar venta</button>
     </div>
 
@@ -780,6 +783,31 @@ window.addEventListener("load", function() {
       <h2>Archivo de ventas</h2>
       <div id="estadoArchivo" class="nota">Cargando…</div>
       <div class="acciones"><button class="boton secundario" type="button" id="botonArchivar">Archivar ahora</button></div>
+    </div>
+    <div class="tarjeta" id="tarjetaArca">
+      <h2>🧾 Factura electrónica (ARCA)</h2>
+      <p class="nota" style="margin:-6px 0 12px">Emití facturas C (monotributo) o B (responsable inscripto) desde la caja, con CAE y QR. Es gratis: se conecta directo con ARCA con tu propio certificado.</p>
+      <form id="formArca" autocomplete="off">
+        <div class="campos">
+          <label>CUIT <input name="cuit" inputmode="numeric" maxlength="13" placeholder="20-12345678-9" required></label>
+          <label>Razón social <input name="razonSocial" maxlength="80" required></label>
+          <label class="ancho">Domicilio comercial <input name="domicilio" maxlength="120"></label>
+          <label>Condición <select name="tipo"><option value="C">Monotributo (Factura C)</option><option value="B">Responsable inscripto (Factura B)</option></select></label>
+          <label>Punto de venta <input name="puntoVenta" type="number" min="1" max="99998" value="1" required></label>
+          <label>Inicio de actividades <input name="inicioActividades" type="date"></label>
+          <label>Ambiente <select name="produccion"><option value="">Pruebas (homologación)</option><option value="1">Producción (facturas reales)</option></select></label>
+          <label class="ancho"><span><input type="checkbox" name="automatica" style="width:auto"> Facturar automáticamente cada venta</span></label>
+        </div>
+        <div class="acciones"><button class="boton" type="submit">Guardar datos</button></div>
+      </form>
+      <ol class="pasos-arca">
+        <li><b>Generá el pedido de certificado.</b> Se crea en este equipo y se descarga un archivo <code>.csr</code>. <button type="button" class="boton secundario chico" id="botonCsrArca">Generar y descargar</button></li>
+        <li>Entrá a <a href="https://auth.afip.gob.ar/contribuyente_/login.xhtml" target="_blank" rel="noopener">ARCA con tu clave fiscal</a> › <b>Administración de certificados digitales</b> › Agregar alias (<span id="aliasArca">tuappdenegocio</span>) › subí el <code>.csr</code> y descargá el certificado <code>.crt</code>. Para pruebas usá <b>WSASS – Autogestión certificados homologación</b>.</li>
+        <li>En ARCA › <b>Administrador de relaciones de clave fiscal</b> › Nueva relación › servicio <b>Facturación electrónica</b> › representante: el alias del paso 2. Creá también el punto de venta <b>Web Services</b> en «Administración de puntos de venta».</li>
+        <li><b>Subí el certificado:</b> <input type="file" id="archivoCrtArca" accept=".crt,.pem,.cer"></li>
+        <li><button type="button" class="boton" id="botonProbarArca">Probar conexión</button> <span id="estadoArca" class="nota"></span></li>
+      </ol>
+      <div id="ultimasFacturas"></div>
     </div>
   </section>
 
@@ -2197,6 +2225,93 @@ function productoDelStock(nombre) {
   return datos.productos.find(p => normalizarNombre(p.nombre) === clave) || (codigo && /^\d{4,}$/.test(codigo) ? datos.productos.find(p => String(p.codigo || "").trim() === codigo) : undefined);
 }
 
+/* ── Factura electrónica (ARCA) ── */
+let arcaInfo = { activa: false };
+async function cargarArcaInfo() {
+  try { const d = await llamarApi("datosVenta"); arcaInfo = d.arca || { activa: false }; } catch (e) {}
+}
+function mostrarFacturaUltima(ticket, total) {
+  const caja = document.getElementById("facturaUltima");
+  if (!arcaInfo.activa || !ticket) { caja.classList.add("oculto"); return; }
+  caja.innerHTML = `<p style="margin:0 0 8px"><b>Venta de ${pesos(total)} registrada.</b> ¿Le hacés factura?</p>
+    <div class="campos"><label>Documento <select id="fDocTipo"><option value="99">Consumidor final</option><option value="96">DNI</option><option value="80">CUIT</option></select></label>
+    <label>Número <input id="fDocNro" inputmode="numeric" maxlength="11" placeholder="Opcional"></label></div>
+    <div class="acciones"><button type="button" class="boton" id="botonFacturar">🧾 Emitir factura</button> <button type="button" class="boton secundario" id="botonNoFacturar">No, gracias</button></div>`;
+  caja.classList.remove("oculto");
+  document.getElementById("botonNoFacturar").onclick = () => caja.classList.add("oculto");
+  document.getElementById("botonFacturar").onclick = () => emitirFactura(ticket, document.getElementById("fDocTipo").value, document.getElementById("fDocNro").value);
+}
+async function emitirFactura(ticket, docTipo, docNro) {
+  const boton = document.getElementById("botonFacturar");
+  if (boton) { boton.disabled = true; boton.textContent = "Pidiendo CAE a ARCA…"; }
+  try {
+    if (docTipo !== "99" && !String(docNro || "").replace(/\D/g, "")) throw new Error("Escribí el número de documento");
+    const f = await llamarApi("facturarTicket", { datos: { ticket, docTipo: Number(docTipo), docNro } });
+    document.getElementById("facturaUltima").classList.add("oculto");
+    mostrarAviso(`Factura ${f.letra} ${String(f.puntoVenta).padStart(5, "0")}-${String(f.numero).padStart(8, "0")} emitida ✓`);
+    await ArcaCliente.imprimir(f, arcaInfo.emisor || {});
+  } catch (e) {
+    mostrarAviso("No se pudo facturar: " + e.message, true);
+    if (boton) { boton.disabled = false; boton.textContent = "🧾 Reintentar factura"; }
+  }
+}
+async function cargarArca() {
+  const form = document.getElementById("formArca");
+  try {
+    const c = await llamarApi("arcaConfig");
+    if (c.cuit) {
+      form.elements.cuit.value = c.cuit; form.elements.razonSocial.value = c.razonSocial || ""; form.elements.domicilio.value = c.domicilio || "";
+      form.elements.tipo.value = c.tipo || "C"; form.elements.puntoVenta.value = c.puntoVenta || 1; form.elements.produccion.value = c.produccion ? "1" : "";
+      form.elements.inicioActividades.value = c.inicioActividades || ""; form.elements.automatica.checked = !!c.automatica;
+      document.getElementById("aliasArca").textContent = "tuappdenegocio" + c.cuit.slice(-4);
+    }
+    document.getElementById("estadoArca").innerHTML = c.configurada ? `✓ Certificado cargado (vence ${fechaLinda(c.certVence)}) · ${c.produccion ? "<b>Producción</b>" : "Pruebas"}`
+      : c.tieneClave ? "Falta subir el certificado (.crt)" : "Todavía sin configurar";
+    const fs = (datos.facturas || []).slice(-8).reverse();
+    document.getElementById("ultimasFacturas").innerHTML = fs.length ? `<h3>Últimas facturas</h3><table><tbody>${fs.map(f => `<tr><td>${fechaLinda(f.fecha)}</td><td>${escapar(f.letra)} ${String(f.puntoVenta).padStart(5, "0")}-${String(f.numero).padStart(8, "0")}</td><td class="num">${pesos(f.total)}</td><td>${escapar(f.ambiente)}</td></tr>`).join("")}</tbody></table>` : "";
+  } catch (e) { document.getElementById("estadoArca").textContent = e.message; }
+}
+function datosFormArca() {
+  const f = document.getElementById("formArca").elements;
+  return { cuit: f.cuit.value, razonSocial: f.razonSocial.value, domicilio: f.domicilio.value, tipo: f.tipo.value, puntoVenta: num(f.puntoVenta.value),
+    produccion: f.produccion.value === "1", inicioActividades: f.inicioActividades.value, automatica: f.automatica.checked };
+}
+async function guardarArcaForm(evento) {
+  evento.preventDefault();
+  try { await llamarApi("arcaGuardar", { datos: datosFormArca() }); mostrarAviso("Datos de facturación guardados ✓"); cargarArca(); await cargarArcaInfo(); }
+  catch (e) { mostrarAviso(e.message, true); }
+}
+async function generarCsrArca() {
+  const d = datosFormArca();
+  if (!d.razonSocial) return mostrarAviso("Completá CUIT y razón social primero", true);
+  try {
+    const estado = await llamarApi("arcaConfig");
+    if (estado.tieneClave && !confirm("Ya generaste un pedido antes. Si generás otro, el certificado anterior deja de servir. ¿Seguimos?")) return;
+    const p = await ArcaCliente.generarPedido(d);
+    await llamarApi("arcaGuardar", { datos: Object.assign(d, { clave: p.clavePem }) });
+    ArcaCliente.descargar("pedido-arca-" + d.cuit.replace(/\D/g, "") + ".csr", p.csrPem);
+    document.getElementById("aliasArca").textContent = p.alias;
+    mostrarAviso("Listo: se descargó el pedido. Seguí con el paso 2 en ARCA.");
+    cargarArca();
+  } catch (e) { mostrarAviso(e.message, true); }
+}
+async function subirCrtArca(evento) {
+  const archivo = evento.target.files[0]; if (!archivo) return;
+  try {
+    const texto = await archivo.text();
+    if (!/BEGIN CERTIFICATE/.test(texto)) throw new Error("Ese archivo no es un certificado .crt de ARCA");
+    await llamarApi("arcaGuardar", { datos: Object.assign(datosFormArca(), { cert: texto }) });
+    mostrarAviso("Certificado cargado ✓ Ahora probá la conexión.");
+    cargarArca(); await cargarArcaInfo();
+  } catch (e) { mostrarAviso(e.message, true); }
+  evento.target.value = "";
+}
+async function probarArca() {
+  const estado = document.getElementById("estadoArca"); estado.textContent = "Conectando con ARCA…";
+  try { const r = await llamarApi("arcaProbar"); estado.innerHTML = `✓ Conectado (${escapar(r.ambiente)}). Último comprobante del punto de venta: ${r.ultimo}`; }
+  catch (e) { estado.innerHTML = `<span style="color:var(--rojo)">${escapar(e.message)}</span>`; }
+}
+
 /* ── Fiados ── */
 let saldosFiado = [];
 async function cargarFiados() {
@@ -2403,12 +2518,13 @@ async function registrarVentaAdmin() {
       const p = productoDelStock(i.producto);
       if (p) p.stock = Math.max(0, redondear(num(p.stock) - i.cantidad));
     });
-    const fueFiado = medioVentaActual() === "Fiado";
+    const fueFiado = medioVentaActual() === "Fiado", ticketHecho = ventaAdmin.ticket, totalHecho = montoVentaActual();
     ventaAdmin = nuevaVentaAdmin();
     guardarVentaAdmin();
     document.getElementById("errorVentaAdmin").classList.add("oculto");
     mostrarAviso(fueFiado ? "Venta fiada anotada ✓" : "Venta registrada ✓");
     if (fueFiado) cargarFiados();
+    if (arcaInfo.activa && arcaInfo.automatica) emitirFactura(ticketHecho, "99", ""); else mostrarFacturaUltima(ticketHecho, totalHecho);
     if (esAdmin()) {
       if (nuevos.length) {
         const recibido = await llamarApi("listarTodo");
@@ -3600,7 +3716,8 @@ function cambiarVista(nombre) {
   window.scrollTo(0, 0);
   if (nombre === "graficos" && esAdmin()) cargarGraficos();
   if (nombre === "caja") cargarResumenCaja();
-  if (nombre === "accesos" && esAdmin()) cargarAccesos();
+  if (nombre === "accesos" && esAdmin()) { cargarAccesos(); cargarArca(); }
+  if (nombre === "vender") cargarArcaInfo();
   if (nombre === "sucursales" && esAdmin()) cargarSucursales();
 }
 
@@ -3722,6 +3839,10 @@ function iniciar() {
   });
   document.querySelectorAll("[data-escanear]").forEach(b => b.addEventListener("click", () => escanearPara(b.dataset.escanear)));
   document.getElementById("botonImportarProductos").addEventListener("click", importarProductos);
+  document.getElementById("formArca").addEventListener("submit", guardarArcaForm);
+  document.getElementById("botonCsrArca").addEventListener("click", generarCsrArca);
+  document.getElementById("archivoCrtArca").addEventListener("change", subirCrtArca);
+  document.getElementById("botonProbarArca").addEventListener("click", probarArca);
   document.getElementById("mixtoEfectivo").addEventListener("input", alEscribirMontoMixto);
   document.getElementById("mixtoMercadoPago").addEventListener("input", alEscribirMontoMixto);
   document.getElementById("botonRegistrarVentaAdmin").addEventListener("click", registrarVentaAdmin);
@@ -3825,5 +3946,6 @@ function iniciar() {
 iniciar();</script>
 <script src="../../escaner.js"></script>
 <script src="../../importar.js"></script>
+<script src="../../arca-cliente.js"></script>
 </body>
 </html>

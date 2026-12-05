@@ -38,6 +38,10 @@ const ESQUEMA = {
   clientes: { hoja: "Clientes", campos: [
     ["id", "texto", "ID"], ["nombre", "texto", "Nombre"], ["telefono", "texto", "Teléfono"], ["instagram", "texto", "Instagram"],
     ["ciudad", "texto", "Ciudad"], ["notas", "texto", "Notas"], ["creado", "numero", "Creado"]] },
+  facturas: { hoja: "Facturas", campos: [
+    ["id", "texto", "ID"], ["ventaId", "texto", "ID venta"], ["fecha", "texto", "Fecha"], ["letra", "texto", "Tipo"], ["puntoVenta", "numero", "Punto de venta"],
+    ["numero", "numero", "Número"], ["total", "numero", "Total"], ["docTipo", "numero", "Doc. tipo"], ["docNro", "texto", "Doc. número"], ["cae", "texto", "CAE"],
+    ["venceCae", "texto", "Vence CAE"], ["ambiente", "texto", "Ambiente"], ["qr", "texto", "QR"], ["creado", "numero", "Creado"]] },
   gastos: { hoja: "Gastos", campos: [
     ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["categoria", "texto", "Categoría"],
     ["descripcion", "texto", "Descripción"], ["monto", "numero", "Monto"], ["creado", "numero", "Creado"]] },
@@ -75,13 +79,16 @@ function doPost(e) {
       if (pedido.accion === "cambiarClave") return responder(cambiarClave(n, pedido.claveNueva));
     }
 
-    if (pedido.accion === "leer") return responder({ ok: true, datos: leerTodo(), marca: leerMarca(slug) });
+    if (pedido.accion === "leer") return responder({ ok: true, datos: leerTodo(), marca: leerMarca(slug), arca: arcaConfPublica(leerArcaNegocio(slug)) });
+    if (pedido.accion === "arcaGuardar") return responder({ ok: true, arca: guardarArcaNegocio(slug, pedido.datos || {}) });
+    if (pedido.accion === "arcaProbar") return responder(Object.assign({ ok: true }, arcaProbar(leerArcaNegocio(slug), PropertiesService.getScriptProperties())));
+    if (pedido.accion === "facturarVenta") return responder({ ok: true, factura: facturarVenta(slug, pedido.datos || {}) });
     if (pedido.accion === "guardarMarca") return responder({ ok: true, marca: guardarMarca(slug, pedido.marca || {}) });
     if (pedido.accion === "subirLogo") return responder({ ok: true, logo: subirLogo(slug, pedido.archivo || {}) });
     if (pedido.accion === "escribir") {
       const candado = LockService.getScriptLock();
       candado.waitLock(25000); // si escriben la PC y el celular a la vez, van de a uno
-      try { aplicarCambios(pedido.ops || []); } finally { candado.releaseLock(); }
+      try { aplicarCambios((pedido.ops || []).filter(op => op && op.col !== "facturas")); } finally { candado.releaseLock(); }   // las facturas solo las escribe ARCA
       return responder({ ok: true, datos: leerTodo() });
     }
     return responder({ ok: false, error: "accion" });
@@ -92,6 +99,34 @@ function doPost(e) {
 
 function responder(objeto) {
   return ContentService.createTextOutput(JSON.stringify(objeto)).setMimeType(ContentService.MimeType.JSON);
+}
+
+/* ===================== Factura electrónica (usa Arca.gs) ===================== */
+// La configuración de cada negocio va en las propiedades del script: arca_<código del negocio> (arca_dueno para el tuyo).
+function claveArca(slug) { return "arca_" + (slug || "dueno"); }
+function leerArcaNegocio(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(claveArca(slug)) || "null"); } catch (e) { return null; } }
+function guardarArcaNegocio(slug, d) {
+  const anterior = leerArcaNegocio(slug) || {};
+  const conf = arcaValidarConf(d, anterior);
+  if (d.clave && d.clave !== anterior.clave) conf.cert = d.cert || "";
+  PropertiesService.getScriptProperties().setProperty(claveArca(slug), JSON.stringify(conf));
+  return arcaConfPublica(conf);
+}
+function facturarVenta(slug, d) {
+  const conf = leerArcaNegocio(slug);
+  if (!conf || !conf.cert || !conf.clave) throw new Error("Primero configurá la factura electrónica en Mi marca › Factura electrónica");
+  const venta = leerColeccion("ventas").filter(v => v.id === String(d.ventaId || ""))[0];
+  if (!venta) throw new Error("No encontré esa venta (¿ya se guardó en la planilla?)");
+  const ya = leerColeccion("facturas").filter(f => f.ventaId === venta.id)[0];
+  if (ya) return Object.assign({ yaEmitida: true, tipo: ARCA.TIPOS[ya.letra] }, ya);
+  const fecha = Utilities.formatDate(new Date(), "America/Argentina/Buenos_Aires", "yyyy-MM-dd");
+  const f = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: Number(venta.total), fecha: fecha, docTipo: d.docTipo, docNro: d.docNro });
+  const candado = LockService.getScriptLock(); candado.waitLock(25000);
+  try {
+    aplicarCambios([{ col: "facturas", tipo: "guardar", obj: { id: Utilities.getUuid(), ventaId: venta.id, fecha: f.fecha, letra: f.letra, puntoVenta: f.puntoVenta, numero: f.numero,
+      total: f.total, docTipo: f.docTipo, docNro: f.docNro, cae: f.cae, venceCae: f.venceCae, ambiente: conf.produccion ? "Producción" : "Pruebas", qr: f.qr, creado: Date.now() } }]);
+  } finally { candado.releaseLock(); }
+  return f;
 }
 
 /* ===================== Mi marca ===================== */

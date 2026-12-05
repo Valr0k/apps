@@ -320,6 +320,8 @@ function refrescar() {
   refrescando = (async () => {
     try {
       const d = await llamar({ accion: "leer" });
+      if (d.arca) arcaConf = d.arca;
+      if (d.datos && Array.isArray(d.datos.facturas)) facturas = d.datos.facturas;
       if (!enviando && !cola.length) aplicarRemotos(d.datos);
       if (d.marca && JSON.stringify(d.marca) !== JSON.stringify(marca)) { aplicarMarca(d.marca, true); if (vistaActual !== "marca") render(); }
       ultimaSync = Date.now(); setModo("sheets");
@@ -562,7 +564,69 @@ function vistaMarca() {
         <div class="c"><span class="b">Nueva venta</span><span class="ch">Pendiente de pago</span></div></div>
     </div>
     <div class="acciones" style="margin-top:16px"><button class="btn principal-btn" type="submit" id="mmGuardar">Guardar mi marca</button></div>
-  </form></div>`;
+  </form></div>` + panelArca();
+}
+
+/* ---------- Factura electrónica (ARCA) ---------- */
+let arcaConf = { configurada: false }, facturas = [];
+function panelArca() {
+  const c = arcaConf || {};
+  return `<div class="panel" style="margin-top:16px"><h3 style="margin-top:0">🧾 Factura electrónica (ARCA)</h3>
+  <p class="tenue" style="margin-top:-4px">Factura C (monotributo) o B (responsable inscripto) con CAE y QR, directo con ARCA y sin costo.</p>
+  <form id="formArca" class="form form-3" autocomplete="off">
+    <div class="campo"><label>CUIT</label><input name="cuit" inputmode="numeric" maxlength="13" value="${esc(c.cuit || "")}" required></div>
+    <div class="campo"><label>Razón social</label><input name="razonSocial" maxlength="80" value="${esc(c.razonSocial || "")}" required></div>
+    <div class="campo"><label>Domicilio comercial</label><input name="domicilio" maxlength="120" value="${esc(c.domicilio || "")}"></div>
+    <div class="campo"><label>Condición</label><select name="tipo"><option value="C">Monotributo (Factura C)</option><option value="B"${c.tipo === "B" ? " selected" : ""}>Responsable inscripto (Factura B)</option></select></div>
+    <div class="campo"><label>Punto de venta</label><input name="puntoVenta" type="number" min="1" value="${esc(c.puntoVenta || 1)}"></div>
+    <div class="campo"><label>Ambiente</label><select name="produccion"><option value="">Pruebas (homologación)</option><option value="1"${c.produccion ? " selected" : ""}>Producción</option></select></div>
+    <div class="campo"><label>Inicio de actividades</label><input name="inicioActividades" type="date" value="${esc(c.inicioActividades || "")}"></div>
+  </form>
+  <div class="acciones"><button class="btn principal-btn" data-accion="arca-guardar">Guardar datos</button></div>
+  <ol style="line-height:1.6;padding-left:20px">
+    <li><b>Generá el pedido de certificado</b> (se crea en este equipo): <button class="btn chico" data-accion="arca-csr">Generar y descargar .csr</button></li>
+    <li>En <a href="https://auth.afip.gob.ar/contribuyente_/login.xhtml" target="_blank" rel="noopener">ARCA</a> › Administración de certificados digitales › agregá el alias <b>tuappdenegocio${esc(String(c.cuit || "").slice(-4))}</b>, subí el .csr y descargá el .crt (para pruebas: WSASS).</li>
+    <li>ARCA › Administrador de relaciones › Nueva relación › <b>Facturación electrónica</b> para ese alias. Creá el punto de venta tipo <b>Web Services</b>.</li>
+    <li><b>Subí el certificado:</b> <input type="file" id="arcaCrt" accept=".crt,.pem,.cer"></li>
+    <li><button class="btn" data-accion="arca-probar">Probar conexión</button> <span class="tenue" id="arcaEstado">${c.configurada ? "✓ Certificado cargado, vence " + esc(fechaCorta(c.certVence)) + " · " + (c.produccion ? "Producción" : "Pruebas") : c.tieneClave ? "Falta subir el certificado" : "Sin configurar"}</span></li>
+  </ol></div>`;
+}
+function datosFormArca() {
+  const f = document.getElementById("formArca").elements;
+  return { cuit: f.cuit.value, razonSocial: f.razonSocial.value, domicilio: f.domicilio.value, tipo: f.tipo.value, puntoVenta: numero(f.puntoVenta.value),
+    produccion: f.produccion.value === "1", inicioActividades: f.inicioActividades.value };
+}
+async function arcaAccion(tipo, extra) {
+  if (!conexion) { toast("Primero conectá tu planilla.", true); return; }
+  try {
+    if (tipo === "guardar") { const r = await llamar({ accion: "arcaGuardar", datos: Object.assign(datosFormArca(), extra || {}) }); arcaConf = r.arca; render(); toast("Datos de facturación guardados."); }
+    if (tipo === "csr") {
+      const d = datosFormArca(); if (!d.razonSocial) { toast("Completá CUIT y razón social.", true); return; }
+      if (arcaConf.tieneClave && !confirm("Ya generaste un pedido. Si hacés otro, el certificado anterior deja de servir. ¿Seguimos?")) return;
+      const p = await ArcaCliente.generarPedido(d);
+      const r = await llamar({ accion: "arcaGuardar", datos: Object.assign(d, { clave: p.clavePem }) }); arcaConf = r.arca;
+      ArcaCliente.descargar("pedido-arca-" + d.cuit.replace(/\D/g, "") + ".csr", p.csrPem); render(); toast("Pedido descargado: seguí en ARCA.");
+    }
+    if (tipo === "probar") { document.getElementById("arcaEstado").textContent = "Conectando…"; const r = await llamar({ accion: "arcaProbar" }); document.getElementById("arcaEstado").textContent = "✓ Conectado (" + r.ambiente + "). Último comprobante: " + r.ultimo; }
+  } catch (e) { toast(e.message || "No se pudo", true); const el = document.getElementById("arcaEstado"); if (el && tipo === "probar") el.textContent = e.message || "Error"; }
+}
+async function facturarVentaUI(venta) {
+  const ya = facturas.find(f => f.ventaId === venta.id);
+  const emisor = { razonSocial: arcaConf.razonSocial, cuit: arcaConf.cuit, domicilio: arcaConf.domicilio, condicionIva: arcaConf.tipo === "B" ? "Responsable inscripto" : "Monotributo", inicioActividades: arcaConf.inicioActividades, nombre: marca.nombre };
+  const items = (venta.items || []).map(i => ({ producto: i.desc + (i.talle ? " (" + i.talle + ")" : "") + (i.pers ? " " + i.pers : ""), cantidad: i.cant, precio: i.precio }));
+  if (Number(venta.envio)) items.push({ producto: "Envío", cantidad: 1, precio: Number(venta.envio) });
+  if (Number(venta.descuento)) items.push({ producto: "Descuento", cantidad: 1, precio: -Number(venta.descuento) });
+  if (ya) return ArcaCliente.imprimir(Object.assign({}, ya, { tipo: ya.letra === "B" ? 6 : 11, items, nombreCliente: venta.clienteNombre }), emisor);
+  const doc = prompt("¿DNI o CUIT del cliente? (dejalo vacío para consumidor final)", "");
+  if (doc === null) return;
+  const nro = doc.replace(/\D/g, ""), docTipo = !nro ? 99 : nro.length === 11 ? 80 : 96;
+  toast("Pidiendo CAE a ARCA…");
+  try {
+    const r = await llamar({ accion: "facturarVenta", datos: { ventaId: venta.id, docTipo, docNro: nro } });
+    facturas.push(Object.assign({ ventaId: venta.id }, r.factura)); render();
+    toast("Factura " + r.factura.letra + " " + r.factura.numero + " emitida.");
+    await ArcaCliente.imprimir(Object.assign({}, r.factura, { items, nombreCliente: venta.clienteNombre }), emisor);
+  } catch (e) { toast("No se pudo facturar: " + (e.message || e.code), true); }
 }
 
 function vistaPreviaMarca() {
@@ -733,7 +797,7 @@ function vistaVentas() {
       <td class="tenue">${esc(v.canal || "")}<br><span class="dato">${esc(v.medioPago || "")}</span></td>
       <td class="num">${pesos(v.total)}${Number(v.descuento) ? `<div class="tenue" style="font-size:12px">desc. ${pesos(v.descuento)}</div>` : ""}</td>
       <td><select class="estado ${v.estado === "Pendiente de pago" ? "e-pend" : v.estado === "Entregada" ? "e-entr" : ""}" data-estado-venta="${esc(v.id)}">${opciones(ESTADOS, v.estado)}</select></td>
-      <td><button class="icono-btn borrar" title="Borrar venta" aria-label="Borrar venta" data-accion="borrar-venta" data-id="${esc(v.id)}">${ICONO_BORRAR}</button></td>
+      <td style="white-space:nowrap">${conexion && arcaConf.configurada ? `<button class="btn chico" data-accion="facturar-venta" data-id="${esc(v.id)}" title="Factura electrónica">${facturas.some(f => f.ventaId === v.id) ? "🧾 Ver" : "🧾 Facturar"}</button> ` : ""}<button class="icono-btn borrar" title="Borrar venta" aria-label="Borrar venta" data-accion="borrar-venta" data-id="${esc(v.id)}">${ICONO_BORRAR}</button></td>
     </tr>`).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.ventas.length ? "No hay ventas con esos filtros." : "Todavía no hay ventas. Tocá «Nueva venta» para registrar la primera."}</div></div>`}`;
 }
 
@@ -1306,6 +1370,10 @@ document.addEventListener("click", e => {
     case "ir-stock": cerrarModal(); location.hash = "stock"; break;
     case "nuevo-producto": modalProducto(); break;
     case "importar-productos": importarCamisetas(); break;
+    case "facturar-venta": { const v = datos.ventas.find(x => x.id === id); if (v) facturarVentaUI(v); break; }
+    case "arca-guardar": arcaAccion("guardar"); break;
+    case "arca-csr": arcaAccion("csr"); break;
+    case "arca-probar": arcaAccion("probar"); break;
     case "editar-producto": modalProducto(datos.productos.find(x => x.id === id)); break;
     case "borrar-producto": {
       const p = datos.productos.find(x => x.id === id); if (!p) break;
@@ -1352,6 +1420,12 @@ document.addEventListener("click", e => {
 document.addEventListener("submit", e => { if (e.target.id === "formConexion") { e.preventDefault(); conectar(); } });
 document.addEventListener("submit", e => { if (e.target.id === "formMarca") { e.preventDefault(); guardarMarcaUI(); } });
 document.addEventListener("change", e => { if (e.target.id === "mmArchivo") { subirLogoUI(e.target.files[0]); e.target.value = ""; } });
+document.addEventListener("change", async e => {
+  if (e.target.id !== "arcaCrt" || !e.target.files[0]) return;
+  const texto = await e.target.files[0].text(); e.target.value = "";
+  if (!/BEGIN CERTIFICATE/.test(texto)) { toast("Ese archivo no es un certificado .crt de ARCA", true); return; }
+  arcaAccion("guardar", { cert: texto });
+});
 document.addEventListener("input", e => { if (["mmPrincipal", "mmAcento", "mmNombre"].includes(e.target.id)) vistaPreviaMarca(); });
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-accion]"); if (!a) return;
@@ -1399,5 +1473,6 @@ cargarMarcaPublica();
 </script>
 <script src="../escaner.js"></script>
 <script src="../importar.js"></script>
+<script src="../arca-cliente.js"></script>
 </body>
 </html>
