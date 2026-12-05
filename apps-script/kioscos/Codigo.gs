@@ -758,7 +758,7 @@ function escribirLote(tipo, registros) {
   const ahora = new Date();
   const valores = registros.map(function (r) {
     r.id = r.id || Utilities.getUuid(); r.registrado = r.registrado || ahora;
-    return titulos.map(function (t) { const c = columnas.filter(function (x) { return x[1] === t; })[0]; return c && r[c[0]] !== undefined ? r[c[0]] : ''; });
+    return titulos.map(function (t) { const c = columnas.filter(function (x) { return x[1] === t; })[0]; return sinFormula(c && r[c[0]] !== undefined ? r[c[0]] : ''); });
   });
   const desde = hoja.getLastRow() + 1;
   hoja.getRange(desde, 1, valores.length, titulos.length).setValues(valores);
@@ -992,7 +992,7 @@ function importarProductos(filas, modo) {
       const titulos = hoja.getRange(1, 1, 1, hoja.getLastColumn()).getValues()[0].map(String);
       const columnas = ESQUEMA.productos.columnas;
       const valores = nuevos.map(function (r) {
-        return titulos.map(function (t) { const c = columnas.filter(function (x) { return x[1] === t; })[0]; return c && r[c[0]] !== undefined ? r[c[0]] : ''; });
+        return titulos.map(function (t) { const c = columnas.filter(function (x) { return x[1] === t; })[0]; return sinFormula(c && r[c[0]] !== undefined ? r[c[0]] : ''); });
       });
       const desde = hoja.getLastRow() + 1;
       hoja.getRange(desde, 1, valores.length, titulos.length).setValues(valores);
@@ -1936,7 +1936,7 @@ function crearKiosco(datos, opciones) {
     const titulos = hoja.getRange(1, 1, 1, hoja.getLastColumn()).getValues()[0].map(String);
     const valores = { 'Código': codigo, 'Negocio': negocio, 'Responsable': responsable, 'Email': email, 'Teléfono': telefono,
       'Estado': opciones.estado || 'Prueba', 'Alta': fechaComoDate(hoy), 'Vence': vence ? fechaComoDate(vence) : '', 'Notas': 'Creando planilla…', 'Grupo': opciones.grupo || '' };
-    hoja.appendRow(titulos.map(function (t) { return valores[t] !== undefined ? valores[t] : ''; }));
+    hoja.appendRow(titulos.map(function (t) { return sinFormula(valores[t] !== undefined ? valores[t] : ''); }));
     return { codigo: codigo, vence: vence, fila: hoja.getLastRow(), titulos: titulos };
   });
 
@@ -2320,7 +2320,7 @@ function marcarFilas(hoja, mapa, titulo, filas, valor) {
   const ultima = hoja.getLastRow();
   const rango = hoja.getRange(2, columna, ultima - 1, 1);
   const valores = rango.getValues();
-  filas.forEach(function (f) { valores[f - 2][0] = valor; });
+  filas.forEach(function (f) { valores[f - 2][0] = sinFormula(valor); });
   rango.setNumberFormat('@');
   rango.setValues(valores);
 }
@@ -2361,11 +2361,15 @@ function filaAObjeto(tipo, fila, mapa, zona) {
   return objeto;
 }
 
+/** Un texto que empieza con = + - @ la planilla lo tomaría como fórmula: se guarda como texto. */
+function sinFormula(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }
+function filaSinFormulas(f) { return f.map(sinFormula); }
+
 function valorHaciaHoja(valor, tipoDato) {
   if (valor === undefined || valor === null || valor === '') return '';
   if (valor instanceof Date) return valor;
   if (tipoDato === 'numero') return Number(valor) || 0;
-  return String(valor); // las fechas viajan como "aaaa-mm-dd" y la planilla las convierte sola
+  return sinFormula(String(valor)); // las fechas viajan como "aaaa-mm-dd" y la planilla las convierte sola
 }
 
 function valorDesdeHoja(valor, tipoDato, zona) {

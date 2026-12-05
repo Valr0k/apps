@@ -363,6 +363,23 @@ function valorEscrito(v, tipo) {
 }
 
 /** ops: [{col, tipo: "guardar", obj}] o [{col, tipo: "borrar", id}] */
+/** Lo que la página ya controla, también lo controla el servidor: nada de cantidades ni importes negativos. */
+function validarRegistro(col, o) {
+  const noNeg = (v, que) => { if (v !== undefined && v !== null && v !== "" && !(Number(v) >= 0)) throw new Error(que + " no puede ser negativo"); };
+  if (col === "productos") {
+    noNeg(o.costo, "El costo"); noNeg(o.precio, "El precio");
+    Object.keys(o.talles || {}).forEach(t => noNeg(o.talles[t], "El stock del talle " + t));
+  }
+  if (col === "ventas") {
+    noNeg(o.total, "El total"); noNeg(o.descuento, "El descuento"); noNeg(o.envio, "El envío");
+    (Array.isArray(o.items) ? o.items : []).forEach(i => {
+      if (!(Number(i.cant) > 0)) throw new Error("La cantidad de cada camiseta tiene que ser mayor a 0");
+      noNeg(i.precio, "El precio");
+    });
+  }
+  if (col === "gastos") noNeg(o.monto, "El monto del gasto");
+}
+
 function aplicarCambios(ops) {
   if (!Array.isArray(ops) || ops.length > 500) throw new Error("Demasiados cambios juntos");
   const porColeccion = {};
@@ -370,6 +387,7 @@ function aplicarCambios(ops) {
     if (!ESQUEMA[op.col]) throw new Error("Colección desconocida: " + op.col);
     (porColeccion[op.col] = porColeccion[op.col] || []).push(op);
   });
+  ops.forEach(op => { if (op.tipo === "guardar") validarRegistro(op.col, op.obj || {}); });
   Object.keys(porColeccion).forEach(coleccion => {
     const { hoja, def, columnas, ancho } = obtenerHoja(coleccion);
     const cantidad = hoja.getLastRow() - 1;

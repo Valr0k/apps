@@ -329,9 +329,9 @@ function maestroActualizar(slug, c) {
     // Se guarda como texto para que la planilla no cambie el formato
     hoja.getRange(n.fila, col('vence')).setNumberFormat('@').setValue(c.vence || '');
   }
-  if (c.nombre !== undefined && limpiarTexto(c.nombre)) hoja.getRange(n.fila, col('nombre')).setValue(limpiarTexto(c.nombre));
-  if (c.contacto !== undefined) hoja.getRange(n.fila, col('contacto')).setValue(limpiarTexto(c.contacto));
-  if (c.notas !== undefined) hoja.getRange(n.fila, col('notas')).setValue(limpiarTexto(c.notas));
+  if (c.nombre !== undefined && limpiarTexto(c.nombre)) hoja.getRange(n.fila, col('nombre')).setValue(sinFormula(limpiarTexto(c.nombre)));
+  if (c.contacto !== undefined) hoja.getRange(n.fila, col('contacto')).setValue(sinFormula(limpiarTexto(c.contacto)));
+  if (c.notas !== undefined) hoja.getRange(n.fila, col('notas')).setValue(sinFormula(limpiarTexto(c.notas)));
   if (c.clave) {
     validarClave(c.clave);
     const sal = Utilities.getUuid();
@@ -414,7 +414,7 @@ function escribirConfig(valores) {
     const celda = hoja.getRange(i + 2, 2);
     // Ganancias como texto: así Google Sheets no convierte "35%" en 0,35
     if (/^MARGEN_/.test(k)) celda.setNumberFormat('@').setValue(valores[k] === '' ? '' : String(valores[k]));
-    else celda.setValue(valores[k]);
+    else celda.setValue(sinFormula(valores[k]));
   });
 }
 
@@ -446,9 +446,9 @@ function recalcularPrecios() {
       registros.push([ahora, 'Recálculo de ganancia', fila[col('id')], fila[col('modelo')], anterior, nuevo, fila[col('cantidad')], categoria]);
     });
     if (cambiados) {
-      rango.setValues(filas);
+      rango.setValues(filas.map(filaSinFormulas));
       const historial = libro().getSheetByName(HOJA_HISTORIAL);
-      historial.getRange(historial.getLastRow() + 1, 1, registros.length, 8).setValues(registros);
+      historial.getRange(historial.getLastRow() + 1, 1, registros.length, 8).setValues(registros.map(filaSinFormulas));
     }
     return { ok: true, cambiados: cambiados };
   } finally {
@@ -718,6 +718,10 @@ function limpiarEstado(estado) {
   return String(estado || '').split(/\s*·\s*/)
     .filter(p => p && !/\b(gtia|garant[ií]a|warranty)\b/i.test(p)).join(' · ');
 }
+
+/** Un texto que empieza con = + - @ la planilla lo tomaría como fórmula: se guarda como texto. */
+function sinFormula(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }
+function filaSinFormulas(f) { return f.map(sinFormula); }
 
 function limpiarTexto(valor) {
   if (valor === null || valor === undefined) return '';
@@ -1711,9 +1715,9 @@ function aplicarCarga(items, idsSinStock) {
       registros.push([ahora, 'Sin stock', id, fila[col('modelo')], fila[col('precio_venta')], '', 0, 'No vino en el último listado']);
     });
 
-    if (filas.length) hoja.getRange(2, 1, filas.length, COLUMNAS.length).setValues(filas);
-    if (nuevas.length) hoja.getRange(hoja.getLastRow() + 1, 1, nuevas.length, COLUMNAS.length).setValues(nuevas);
-    if (registros.length) historial.getRange(historial.getLastRow() + 1, 1, registros.length, 8).setValues(registros);
+    if (filas.length) hoja.getRange(2, 1, filas.length, COLUMNAS.length).setValues(filas.map(filaSinFormulas));
+    if (nuevas.length) hoja.getRange(hoja.getLastRow() + 1, 1, nuevas.length, COLUMNAS.length).setValues(nuevas.map(filaSinFormulas));
+    if (registros.length) historial.getRange(historial.getLastRow() + 1, 1, registros.length, 8).setValues(registros.map(filaSinFormulas));
 
     return { ok: true, altas: altas, actualizados: actualizados, bajas: bajas };
   } finally {
