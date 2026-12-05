@@ -76,6 +76,7 @@ main{max-width:1240px;margin:0 auto;padding:18px max(5vw,16px) 40px}
 .estado{font-size:14px;background:var(--campo);border:1px solid var(--linea);border-radius:8px;padding:6px 10px;color:var(--ink2)}
 .abajo{margin-top:auto;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--linea)}
 .precio{font-size:24px;font-weight:700;white-space:nowrap}
+.canje{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;margin-left:8px;border-radius:10px;border:1px solid var(--oro-osc);color:var(--acento-texto);font-weight:600;text-decoration:none}
 .consultar{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:10px;background:linear-gradient(135deg,var(--oro-claro),var(--oro) 55%,var(--oro-osc));color:var(--sobre-acento);font-weight:700;text-decoration:none}
 .info{color:var(--suave);font-size:14px;margin:0 0 12px}
 .vacio{text-align:center;color:var(--suave);padding:60px 10px;grid-column:1/-1}
@@ -131,6 +132,7 @@ footer a{color:var(--acento-texto)}
 </div>
 
 <main>
+  <div class="aviso" role="note" id="canje-banda" hidden><p></p></div>
   <div class="aviso" role="note" id="aviso" hidden>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg>
     <p id="aviso-texto"></p>
@@ -186,6 +188,8 @@ footer a{color:var(--acento-texto)}
     document.getElementById('redes').innerHTML = html;
     document.getElementById('aviso').hidden = !t.aviso;
     document.getElementById('aviso-texto').textContent = t.aviso || '';
+    const canje = document.getElementById('canje-banda');
+    if (canje) { canje.hidden = !t.canje; canje.querySelector('p').textContent = t.canje ? '🔄 Plan canje: ' + t.canje : ''; }
     const datos = [t.direccion ? '📍 ' + t.direccion : '', t.horario ? '🕙 ' + t.horario : '', t.email ? '✉️ ' + t.email : '']
       .filter(Boolean).map(x => '<span>' + escaparHtml(x) + '</span>').join('');
     document.getElementById('pie').innerHTML = '<strong>' + escaparHtml(t.nombre || '') + '</strong>' + (datos ? '<div class="contacto">' + datos + '</div>' : '');
@@ -308,7 +312,10 @@ footer a{color:var(--acento-texto)}
         ' a ' + formatoUsd(v.precio) + '. ¿Sigue disponible? ¿Qué colores tienen?'
       : 'Hola ' + TIENDA.nombre + '! Me interesa el ' + nombre + (v.color ? ' ' + v.color : '') +
         ' a ' + formatoUsd(v.precio) + '. ¿Sigue disponible?');
-    const boton = whatsapp ? '<a class="consultar" href="https://wa.me/' + whatsapp + '?text=' + texto + '" target="_blank" rel="noopener">Consultar</a>' : '';
+    const textoCanje = encodeURIComponent('Hola ' + TIENDA.nombre + '! Me interesa el ' + nombre + (!usado && v.color ? ' ' + v.color : '') + ' a ' + formatoUsd(v.precio) +
+      ' y quiero entregar mi equipo como parte de pago (plan canje).\nMi equipo: (modelo)\nCapacidad: \nBatería: %\nEstado: ');
+    const boton = whatsapp ? '<a class="consultar" href="https://wa.me/' + whatsapp + '?text=' + texto + '" target="_blank" rel="noopener">Consultar</a>' +
+      (TIENDA.canje ? '<a class="canje" href="https://wa.me/' + whatsapp + '?text=' + textoCanje + '" target="_blank" rel="noopener" title="' + escaparHtml(TIENDA.canje) + '">Entregar mi equipo</a>' : '') : '';
     const desde = g.minimo !== g.maximo ? '<div class="desde">Desde ' + formatoUsd(g.minimo) + '</div>' : '';
     const specs = g.configs.length > 1 ? (g.chip || '') : [g.chip, c.etiqueta].filter(Boolean).join(' · ');
     return '<div class="arriba"><div><div class="modelo">' + escaparHtml(conMarca) + '</div>' +

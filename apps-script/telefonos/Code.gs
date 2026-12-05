@@ -37,6 +37,7 @@ const CONFIG_POR_DEFECTO = [
   ['EMAIL', '', 'Email de contacto'],
   ['DIRECCION', '', 'Dirección o zona (ej: Palermo, CABA)'],
   ['HORARIO', '', 'Horario de atención'],
+  ['CANJE', '', 'Plan canje: qué equipos tomás como parte de pago (vacío = sin canje)'],
   ['AVISO', 'La lista de productos se actualiza semanalmente. El stock y los precios pueden variar al momento de consultar.', 'Aviso arriba de los productos'],
   // Apariencia
   ['COLOR_PRINCIPAL', '#c9a24b', 'Color de botones, precios y detalles'],
@@ -66,7 +67,7 @@ const CONFIG_POR_DEFECTO = [
 const CAMPOS_EDITABLES = {
   NOMBRE_TIENDA: { max: 60, obligatorio: true }, SUBTITULO: { max: 120 }, WHATSAPP: { tipo: 'telefono' },
   INSTAGRAM: { tipo: 'usuario' }, FACEBOOK: { tipo: 'usuario' }, TIKTOK: { tipo: 'usuario' }, EMAIL: { tipo: 'email' },
-  DIRECCION: { max: 120 }, HORARIO: { max: 120 }, AVISO: { max: 300 },
+  DIRECCION: { max: 120 }, HORARIO: { max: 120 }, AVISO: { max: 300 }, CANJE: { max: 200 },
   COLOR_PRINCIPAL: { tipo: 'color' }, COLOR_FONDO: { tipo: 'color' }, TIPOGRAFIA: { opciones: ['elegante', 'moderna', 'clasica'] },
   MONEDA: { max: 6, obligatorio: true }, MARGEN_USD: { tipo: 'margen', obligatorio: true },
   REDONDEO: { tipo: 'numero', minimo: 1 }
@@ -521,7 +522,7 @@ function tiendaPublica(c) {
     nombre: String(c.NOMBRE_TIENDA || ''), subtitulo: String(c.SUBTITULO || ''),
     whatsapp: String(c.WHATSAPP || '').replace(/\D/g, ''), instagram: usuario(c.INSTAGRAM),
     facebook: usuario(c.FACEBOOK), tiktok: usuario(c.TIKTOK), email: String(c.EMAIL || ''),
-    direccion: String(c.DIRECCION || ''), horario: String(c.HORARIO || ''), aviso: String(c.AVISO || ''),
+    direccion: String(c.DIRECCION || ''), horario: String(c.HORARIO || ''), aviso: String(c.AVISO || ''), canje: String(c.CANJE || ''),
     colorPrincipal: /^#[0-9a-f]{6}$/i.test(c.COLOR_PRINCIPAL) ? c.COLOR_PRINCIPAL : '#c9a24b',
     colorFondo: /^#[0-9a-f]{6}$/i.test(c.COLOR_FONDO) ? c.COLOR_FONDO : '#0a0a0a',
     tipografia: String(c.TIPOGRAFIA || 'elegante'), logo: /^https:\/\//.test(c.LOGO_URL) ? String(c.LOGO_URL) : '',

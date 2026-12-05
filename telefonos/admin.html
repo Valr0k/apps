@@ -211,6 +211,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
             <label class="campo">Dirección o zona<input name="DIRECCION" maxlength="120" placeholder="Ej: Palermo, CABA"></label>
             <label class="campo ancho">Horario de atención<input name="HORARIO" maxlength="120" placeholder="Ej: Lun a Vie de 10 a 18"></label>
             <label class="campo ancho">Aviso arriba de los productos<textarea name="AVISO" maxlength="300" rows="2" placeholder="Dejalo vacío para no mostrar aviso"></textarea></label>
+            <label class="campo ancho">Plan canje<input name="CANJE" maxlength="200" placeholder="Ej: Tomamos tu iPhone usado (11 en adelante) como parte de pago"><small>Si lo completás, cada producto del catálogo muestra el botón «Entregar mi equipo». Vacío = sin canje.</small></label>
           </div>
         </div>
 
@@ -427,7 +428,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   $('margenes').innerHTML = '<div class="margen-cab"><span>Categoría</span><span>Ganancia</span><span>Ejemplo</span></div>' +
     CATEGORIAS_MARGEN.map(c => '<label class="margen-fila"><span>' + c + '</span><input name="' + claveMargen(c) + '" inputmode="decimal" placeholder="= general" aria-label="Ganancia para ' + c + '">' +
       '<span class="ejemplo" data-ej="' + c + '"></span></label>').join('');
-  const CAMPOS_CONFIG = ['NOMBRE_TIENDA', 'SUBTITULO', 'WHATSAPP', 'INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'EMAIL', 'DIRECCION', 'HORARIO', 'AVISO',
+  const CAMPOS_CONFIG = ['NOMBRE_TIENDA', 'SUBTITULO', 'WHATSAPP', 'INSTAGRAM', 'FACEBOOK', 'TIKTOK', 'EMAIL', 'DIRECCION', 'HORARIO', 'AVISO', 'CANJE',
     'COLOR_PRINCIPAL', 'COLOR_FONDO', 'MONEDA', 'MARGEN_USD', 'REDONDEO'].concat(CATEGORIAS_MARGEN.map(claveMargen));
 
   /** Misma cuenta que el servidor: monto fijo o porcentaje, redondeado hacia arriba. */
