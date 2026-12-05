@@ -27,7 +27,8 @@ const ESQUEMA = {
     ["modelo", "texto", "Modelo"], ["version", "texto", "Versión"], ["tipoTalle", "texto", "Tipo de talle"],
     ["costo", "numero", "Costo"], ["precio", "numero", "Precio"], ["stock", "numero", "Stock total"],
     ["talles", "json", "Talles (no editar)"], ["tallesActivos", "json", "Talles que manejo (no editar)"],
-    ["notas", "texto", "Notas"], ["creado", "numero", "Creado"], ["codigo", "texto", "Código de barras"]] },
+    ["notas", "texto", "Notas"], ["creado", "numero", "Creado"], ["codigo", "texto", "Código de barras"],
+    ["colores", "json", "Colores (no editar)"]] },
   ventas: { hoja: "Ventas", campos: [
     ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["clienteNombre", "texto", "Cliente"], ["clienteId", "texto", "ID cliente"],
     ["detalle", "texto", "Detalle"], ["unidades", "numero", "Unidades"], ["total", "numero", "Total"],

@@ -177,7 +177,7 @@ select.estado.e-entr{color:var(--menta);border-color:var(--menta-borde);backgrou
       <a href="#clientes" data-vista="clientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"/></svg><span>Clientes</span></a>
       <a href="#gastos" data-vista="gastos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Gastos</span></a>
       <a href="#marca" data-vista="marca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9c0 2.5-2 3.5-3.5 3.5H16a2 2 0 0 0-1.5 3.3c.4.5.5 1.2.2 1.7-.5.7-1.6.5-2.7.5Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/></svg><span>Mi marca</span></a>
-      <a href="#conexion" data-vista="conexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span>Conexión</span></a>
+      <a href="#conexion" data-vista="conexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span id="navCuenta">Conexión</span></a>
     </nav>
     <div class="pie">
       <button class="btn chico" data-accion="respaldo">Respaldo</button>
@@ -239,7 +239,11 @@ function fechaCorta(f) { if (!f) return ""; const [a, m, d] = f.split("-"); retu
 const NOMBRES_MES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
 function nombreMes(m) { if (!m) return ""; const [a, mm] = m.split("-"); return NOMBRES_MES[Number(mm) - 1] + " " + a; }
 function normalizar(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim(); }
-function tallesDe(p) { return p && p.tipoTalle === "nino" ? TALLES_NINO : TALLES_ADULTO; }
+function tallesBase(p) { return p && p.tipoTalle === "nino" ? TALLES_NINO : TALLES_ADULTO; }
+function coloresDe(p) { return Array.isArray(p && p.colores) ? p.colores.filter(Boolean) : []; }
+// Con colores, cada variante es "Color · Talle" (ej. "Negro · M") y lleva su propio stock
+function tallesDe(p) { const c = coloresDe(p), b = tallesBase(p); return c.length ? c.flatMap(col => b.map(t => col + " · " + t)) : b; }
+function listaColores(texto) { return [...new Set(String(texto || "").split(/[,;\n]/).map(x => x.trim().replace(/·/g, "-")).filter(Boolean))].slice(0, 12); }
 function stockTotal(p) { return Object.values(p.talles || {}).reduce((a, b) => a + (Number(b) || 0), 0); }
 function nombreProducto(p) { if (!p) return "Producto eliminado"; return [[p.club, p.temporada].filter(Boolean).join(" "), p.modelo, p.version, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · "); }
 function opciones(lista, actual, vacio) {
@@ -372,9 +376,9 @@ async function borrar(col, id) {
 }
 function errorEscritura(e) {
   const code = e && e.code;
-  if (code === "clave") toast("La planilla rechazó la clave: revisala en Conexión.", true);
+  if (code === "clave") toast("La clave no es correcta: volvé a ingresar en Mi cuenta.", true);
   else if (code === "suspendido") toast("Tu cuenta está suspendida o vencida. Escribinos para reactivarla.", true);
-  else if (code === "red") toast("No pude guardar en Google Sheets: revisá tu conexión. Volví a cargar los datos de la planilla.", true);
+  else if (code === "red") toast("No pude guardar: revisá tu conexión a internet. Volví a cargar los datos.", true);
   else toast("No se pudo guardar en la planilla. Probá de nuevo.", true);
   console.error(e);
   if (conexion) setTimeout(refrescar, 300);
@@ -383,7 +387,7 @@ function pintarEstadoDatos() {
   const el = document.getElementById("estadoDatos");
   const m = enviando ? ["", "Guardando…"] : ({
     conectando: ["", "Conectando con la planilla…"],
-    sheets: ["ok", "Sincronizado con Google Sheets"],
+    sheets: ["ok", "Datos sincronizados"],
     "sheets-error": ["aviso", "Sin conexión con la planilla"],
     "sheets-clave": ["aviso", "Clave incorrecta"],
     "sheets-suspendido": ["aviso", "Cuenta suspendida"],
@@ -427,6 +431,7 @@ function iniciarDatos() {
     b.innerHTML = 'Demostración con datos de ejemplo: probá todo, se guarda solo en este navegador. <a href="../camisetas.html#probar" style="color:inherit">Crear mi cuenta gratis →</a>';
     document.body.prepend(b);
   }
+  if (NEGOCIO) { const n = document.getElementById("navCuenta"); if (n) n.textContent = "Mi cuenta"; }
   cargarLocal();
   conexion = leerConexion();
   if (conexion) { modo = "conectando"; pintarEstadoDatos(); render(); refrescar(); }
@@ -469,7 +474,7 @@ async function conectar() {
       await Promise.all(ps); toast("Datos subidos a la planilla.");
     });
   } else {
-    ultimoRemoto = ""; aplicarRemotos(remoto); render(); toast("Conectado con Google Sheets.");
+    ultimoRemoto = ""; aplicarRemotos(remoto); render(); toast("Listo, ya ingresaste.");
   }
 }
 
@@ -543,7 +548,7 @@ async function cargarMarcaPublica() {
 
 function vistaMarca() {
   const m = marca || {};
-  if (!conexion) return cabecera("Mi marca", "Tu nombre, tu logo y tus colores", "") + `<div class="panel"><p class="tenue" style="margin:0">Para guardar tu marca primero conectá tu planilla en <a href="#conexion" style="color:var(--menta)">Conexión</a>.</p></div>`;
+  if (!conexion) return cabecera("Mi marca", "Tu nombre, tu logo y tus colores", "") + `<div class="panel"><p class="tenue" style="margin:0">Para guardar tu marca primero ingresá con tu clave en <a href="#conexion" style="color:var(--menta)">Mi cuenta</a>.</p></div>`;
   return cabecera("Mi marca", "Tu nombre, tu logo y tus colores en toda la app", "") + `<div class="panel"><form id="formMarca" autocomplete="off">
     <div class="mm-grid">
       <div>
@@ -597,7 +602,7 @@ function datosFormArca() {
     produccion: f.produccion.value === "1", inicioActividades: f.inicioActividades.value };
 }
 async function arcaAccion(tipo, extra) {
-  if (!conexion) { toast("Primero conectá tu planilla.", true); return; }
+  if (!conexion) { toast("Primero ingresá con tu clave.", true); return; }
   try {
     if (tipo === "guardar") { const r = await llamar({ accion: "arcaGuardar", datos: Object.assign(datosFormArca(), extra || {}) }); arcaConf = r.arca; render(); toast("Datos de facturación guardados."); }
     if (tipo === "csr") {
@@ -669,29 +674,35 @@ function render() {
 }
 function avisoModo() {
   if (vistaActual === "conexion" || vistaActual === "marca") return "";
-  if (modo === "local" || modo === "sin-configurar") return `<div class="aviso">${ICONO_AVISO}<div>Estás usando la app sin conectar: los datos quedan solo en este navegador. <a href="#conexion">Conectá tu Google Sheets</a> para usarlo desde la PC y el celular.</div></div>`;
+  if (modo === "local" || modo === "sin-configurar") return NEGOCIO ? `<div class="aviso">${ICONO_AVISO}<div>Todavía no ingresaste. <a href="#conexion">Entrá con tu clave</a> para ver y guardar tus datos.</div></div>` : `<div class="aviso">${ICONO_AVISO}<div>Estás usando la app sin conectar: los datos quedan solo en este navegador. <a href="#conexion">Ingresá a tu cuenta</a> para usarla desde la PC y el celular.</div></div>`;
   if (modo === "sheets-error") return `<div class="aviso">${ICONO_AVISO}<div>No pude conectarme con tu planilla. Lo que ves puede estar desactualizado y los cambios nuevos no se guardan hasta que vuelva la conexión.</div></div>`;
-  if (modo === "sheets-clave") return `<div class="aviso">${ICONO_AVISO}<div>La planilla rechazó la clave. <a href="#conexion">Revisala en Conexión</a>.</div></div>`;
+  if (modo === "sheets-clave") return `<div class="aviso">${ICONO_AVISO}<div>La clave no es correcta. <a href="#conexion">Volvé a ingresar</a>.</div></div>`;
   return "";
 }
 function vistaConexion() {
   const hora = ultimaSync ? new Date(ultimaSync).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" }) : "—";
-  const bloque = conexion ? `<div class="panel" style="margin-bottom:16px"><h2>Google Sheets</h2><div class="lista">
+  const bloque = conexion ? `<div class="panel" style="margin-bottom:16px"><h2>${NEGOCIO ? "Tu cuenta" : "Google Sheets"}</h2><div class="lista">
       <div class="fila"><span>Estado</span><span class="chip ${modo === "sheets" ? "menta" : "naranja"}">${modo === "sheets" ? "Conectado" : modo === "conectando" ? "Conectando…" : "Con problemas"}</span></div>
       <div class="fila"><span>Última sincronización</span><span class="dato">${hora}</span></div>
       ${NEGOCIO ? `<div class="fila"><span>Negocio</span><span class="dato">${esc(NEGOCIO)}</span></div>` : ""}
       <div class="fila"${NEGOCIO && URL_SERVIDOR ? " style=\"display:none\"" : ""}><span>Dirección</span><span class="dato" style="overflow:hidden;text-overflow:ellipsis;max-width:60%;white-space:nowrap">${esc(conexion.url)}</span></div></div>
-      <div class="acciones" style="margin-top:14px"><button class="btn" data-accion="sincronizar">Sincronizar ahora</button><button class="btn peligro" data-accion="desconectar">Desconectar este dispositivo</button></div>
+      <div class="acciones" style="margin-top:14px"><button class="btn" data-accion="sincronizar">Sincronizar ahora</button><button class="btn peligro" data-accion="desconectar">${NEGOCIO ? "Cerrar sesión en este dispositivo" : "Desconectar este dispositivo"}</button></div>
       <div class="dato tenue" style="margin-top:12px;font-family:var(--sans)">La página se actualiza sola cada 30 segundos y cada vez que volvés a abrirla, así ves lo que cargaste desde el otro dispositivo.</div></div>`
-    : `<div class="panel" style="margin-bottom:16px"><h2>Conectá tu Google Sheets</h2>
-      <p class="tenue" style="margin:0 0 14px">${NEGOCIO && URL_SERVIDOR ? "Escribí la clave que te llegó por mail. Se hace una sola vez en cada dispositivo (la PC y el celular)." : "Pegá la dirección de la aplicación web de Apps Script y la clave que pusiste en el script. Se hace una sola vez en cada dispositivo (la PC y el celular)."}</p>
+    : (NEGOCIO && URL_SERVIDOR ? `<div class="panel" style="margin-bottom:16px"><h2>Ingresá a tu cuenta</h2>
+      <p class="tenue" style="margin:0 0 14px">Escribí la clave que te llegó por mail. Se pide una sola vez en cada dispositivo (la PC y el celular).</p>
       <form class="form" id="formConexion" autocomplete="off">
-        <div class="campo completo"${NEGOCIO && URL_SERVIDOR ? " style=\"display:none\"" : ""}><label for="cxUrl">Dirección de la aplicación web</label><input id="cxUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></div>
+        <div class="campo"><label for="cxClave">Clave</label><input id="cxClave" type="password" autocomplete="current-password"></div>
+        <div class="campo" style="justify-content:flex-end"><button class="btn principal-btn" type="submit" id="cxBoton">Entrar</button></div>
+      </form><div id="cxAviso"></div></div>`
+    : `<div class="panel" style="margin-bottom:16px"><h2>Ingresá desde tu link</h2>
+      <p class="tenue" style="margin:0 0 14px">Para entrar a tu cuenta usá el link que te llegó por mail cuando te registraste (termina en <b>?n=</b> y el nombre de tu negocio). ¿Todavía no tenés cuenta? <a href="../camisetas.html#probar" style="color:var(--menta)">Probala gratis</a>.</p>
+      <details><summary class="tenue" style="cursor:pointer">Tengo mi propia planilla</summary>
+      <form class="form" id="formConexion" autocomplete="off" style="margin-top:12px">
+        <div class="campo completo"><label for="cxUrl">Dirección de la aplicación web</label><input id="cxUrl" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec"></div>
         <div class="campo"><label for="cxClave">Clave</label><input id="cxClave" type="password"></div>
         <div class="campo" style="justify-content:flex-end"><button class="btn principal-btn" type="submit" id="cxBoton">Conectar</button></div>
-      </form><div id="cxAviso"></div></div>
-      ${modo !== "local" ? `<div class="info">¿Querés probarla antes? <a href="#resumen" data-accion="usar-local" style="color:var(--menta)">Usar sin conectar</a>: los datos quedan solo en este navegador y después los podés subir a la planilla.</div>` : ""}`;
-  return cabecera("Conexión", "Dónde se guardan tus datos", "") + bloque +
+      </form></details><div id="cxAviso"></div></div>`);
+  return cabecera(NEGOCIO ? "Mi cuenta" : "Conexión", NEGOCIO ? "Tu acceso y tus datos" : "Dónde se guardan tus datos", "") + bloque +
     (conexion && NEGOCIO ? `<div class="panel" style="margin-bottom:16px"><h2>Cambiar clave</h2><form class="form" id="formClave" autocomplete="off">
       <div class="campo"><label for="ccNueva">Clave nueva (8 o más caracteres)</label><input id="ccNueva" type="password" minlength="8" autocomplete="new-password"></div>
       <div class="campo" style="justify-content:flex-end"><button class="btn principal-btn" type="submit">Cambiar clave</button></div></form></div>` : "") +
@@ -920,7 +931,8 @@ function modalProducto(p) {
       <div class="campo"><label for="pTipo">Talles</label><select id="pTipo"><option value="adulto"${p.tipoTalle !== "nino" ? " selected" : ""}>Adulto</option><option value="nino"${p.tipoTalle === "nino" ? " selected" : ""}>Niño</option></select></div>
       <div class="campo"><label for="pCosto">Costo por unidad ($)</label><input id="pCosto" type="number" min="0" step="1" inputmode="numeric" value="${esc(p.costo)}" required></div>
       <div class="campo"><label for="pPrecio">Precio de venta ($)</label><input id="pPrecio" type="number" min="0" step="1" inputmode="numeric" value="${esc(p.precio)}" required></div>
-      <div class="campo completo"><label>Unidades por talle <span class="tenue">(dejá vacío el talle que no manejás)</span></label><div class="talles-form" id="pTalles"></div></div>
+      <div class="campo completo"><label for="pColores">Colores (opcional)</label><input id="pColores" value="${esc(coloresDe(p).join(", "))}" placeholder="Ej.: Negro, Blanco, Azul — separados por coma"><small class="tenue">Si cargás colores, el stock se lleva por color y talle.</small></div>
+      <div class="campo completo"><label>Unidades por talle <span class="tenue">(dejá vacío el talle que no manejás)</span></label><div id="pTalles"></div></div>
       <div class="campo"><label for="pCodigo">Código de barras (opcional)</label><div style="display:flex;gap:6px"><input id="pCodigo" inputmode="numeric" maxlength="40" value="${esc(p.codigo || "")}" style="flex:1;min-width:0"><button type="button" class="btn chico" data-escanear-codigo title="Escanear" aria-label="Escanear código de barras">📷</button></div></div>
       <div class="campo completo"><label for="pNotas">Notas (opcional)</label><input id="pNotas" value="${esc(p.notas || "")}" placeholder="Proveedor, calidad, detalles…"></div>
       <div class="dato tenue completo" id="pMargen"></div>
@@ -928,15 +940,22 @@ function modalProducto(p) {
     <div class="pie-modal"><button class="btn" data-cerrar>Cancelar</button><button class="btn principal-btn" data-guardar>${nuevo ? "Guardar camiseta" : "Guardar cambios"}</button></div>`);
   const cont = m.querySelector("#pTalles");
   const pintarTalles = () => {
+    // conserva lo que ya se escribió antes de redibujar
+    m.querySelectorAll("[data-talle]").forEach(i => { p.talles = { ...(p.talles || {}) }; if (i.value !== "") { p.talles[i.dataset.talle] = entero(i.value); if (!(p.tallesActivos || []).includes(i.dataset.talle)) p.tallesActivos = [...(p.tallesActivos || []), i.dataset.talle]; } });
     const tipo = m.querySelector("#pTipo").value;
     const lista = tipo === "nino" ? TALLES_NINO : TALLES_ADULTO;
-    cont.innerHTML = lista.map(t => {
-      const activo = (p.tallesActivos || []).includes(t) || Number((p.talles || {})[t]) > 0;
-      const val = activo ? (Number((p.talles || {})[t]) || 0) : "";
-      return `<div class="campo"><label for="t_${t}">${t}</label><input id="t_${t}" data-talle="${t}" type="number" min="0" step="1" inputmode="numeric" value="${val}" placeholder="–"></div>`;
-    }).join("");
+    const colores = listaColores(m.querySelector("#pColores").value);
+    const activosBase = (p.tallesActivos || []).map(k => String(k).split(" · ").pop());
+    const grilla = pref => `<div class="talles-form">` + lista.map(t => {
+      const k = pref ? pref + " · " + t : t, id = "t_" + Math.random().toString(36).slice(2, 8);
+      const activo = (p.tallesActivos || []).includes(k) || Number((p.talles || {})[k]) > 0 || (pref && !(p.tallesActivos || []).some(x => x.startsWith(pref + " · ")) && activosBase.includes(t));
+      const val = activo ? (Number((p.talles || {})[k]) || 0) : "";
+      return `<div class="campo"><label for="${id}">${t}</label><input id="${id}" data-talle="${esc(k)}" type="number" min="0" step="1" inputmode="numeric" value="${val}" placeholder="–"></div>`;
+    }).join("") + `</div>`;
+    cont.innerHTML = colores.length ? colores.map(c => `<div style="margin:0 0 10px"><div class="tenue" style="margin:0 0 4px;font-weight:600">${esc(c)}</div>${grilla(c)}</div>`).join("") : grilla("");
   };
   pintarTalles();
+  let tColores; m.querySelector("#pColores").addEventListener("input", () => { clearTimeout(tColores); tColores = setTimeout(pintarTalles, 350); });
   m.querySelector("[data-escanear-codigo]").addEventListener("click", () => window.Escaner && Escaner.abrir(c => { m.querySelector("#pCodigo").value = c; }));
   m.querySelector("#pTipo").addEventListener("change", () => { p = { ...p, talles: {}, tallesActivos: m.querySelector("#pTipo").value === "nino" ? ["6", "8", "10", "12", "14"] : ["S", "M", "L", "XL", "XXL"] }; pintarTalles(); });
   const margen = () => {
@@ -954,7 +973,7 @@ function modalProducto(p) {
     const obj = {
       id: nuevo ? nuevoId() : p.id, club, liga: m.querySelector("#pLiga").value.trim(), temporada: m.querySelector("#pTemporada").value.trim(),
       modelo: m.querySelector("#pModelo").value, version: m.querySelector("#pVersion").value, tipoTalle: m.querySelector("#pTipo").value,
-      talles, tallesActivos: activos, costo: numero(m.querySelector("#pCosto").value), precio: numero(m.querySelector("#pPrecio").value),
+      talles, tallesActivos: activos, colores: listaColores(m.querySelector("#pColores").value), costo: numero(m.querySelector("#pCosto").value), precio: numero(m.querySelector("#pPrecio").value),
       notas: m.querySelector("#pNotas").value.trim(), creado: p.creado || Date.now(), codigo: m.querySelector("#pCodigo").value.trim(),
     };
     const btn = m.querySelector("[data-guardar]"); btn.disabled = true;
@@ -982,6 +1001,7 @@ function importarCamisetas() {
       { clave: "precio", nombre: "Precio de venta", alias: ["precio", "venta", "pvp"] },
       { clave: "codigo", nombre: "Código de barras", alias: ["codigo", "ean", "sku", "barras"] },
       { clave: "talle", nombre: "Talle (si va una fila por talle)", alias: ["talle", "size"] },
+      { clave: "color", nombre: "Color (opcional)", alias: ["color", "colores", "colour"] },
       { clave: "cantidad", nombre: "Cantidad (si va una fila por talle)", alias: ["cantidad", "stock", "unidades", "cant"] }
     ].concat(tallesCampos),
     modos: [{ valor: "sumar", texto: "Sumar las unidades a lo que ya tengo" }, { valor: "reemplazar", texto: "Reemplazar las unidades" }],
@@ -1009,6 +1029,11 @@ function importarCamisetas() {
         if (codigo) p.codigo = codigo;
         p.talles = { ...(p.talles || {}) };
         const yaEnEsteArchivo = tocados.has(p.id);
+        const color = listaColores(f.color)[0];
+        if (color) {
+          Object.keys(talles).forEach(t => { talles[color + " · " + t] = talles[t]; delete talles[t]; });
+          if (!coloresDe(p).includes(color)) p.colores = [...coloresDe(p), color];
+        }
         Object.keys(talles).forEach(t => {
           p.talles[t] = (modo === "reemplazar" && !yaEnEsteArchivo ? 0 : (Number(p.talles[t]) || 0)) + talles[t];
           if (!(p.tallesActivos || []).includes(t)) p.tallesActivos = [...(p.tallesActivos || []), t];
