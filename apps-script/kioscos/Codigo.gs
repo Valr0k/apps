@@ -465,6 +465,7 @@ function accionAdmin(pedido, sesion) {
     case 'arcaConfig': return arcaConfPublica(leerArca());
     case 'arcaGuardar': return guardarArca(pedido.datos || {});
     case 'arcaProbar': return arcaProbar(leerArca(), almacen());
+    case 'notaCreditoTicket': return notaCreditoTicket(pedido.datos || {}, { nombre: 'Administración' });
     default: throw new Error('Acción desconocida: ' + pedido.accion);
   }
 }
@@ -735,7 +736,7 @@ function totalizar(lineas) {
  */
 const CODIGO_DEMO = 'demo';
 const CLAVE_DEMO = 'demo1234';
-const ACCIONES_BLOQUEADAS_DEMO = ['guardarConfiguracion', 'subirLogo', 'crearSucursal', 'abrirSucursal', 'archivarAhora', 'arcaGuardar', 'arcaProbar', 'facturarTicket'];
+const ACCIONES_BLOQUEADAS_DEMO = ['guardarConfiguracion', 'subirLogo', 'crearSucursal', 'abrirSucursal', 'archivarAhora', 'arcaGuardar', 'arcaProbar', 'facturarTicket', 'notaCreditoTicket'];
 
 function prepararDemo() {
   if (!MODO_MULTI) throw new Error('La demo es para el modo de varios kioscos');
@@ -847,7 +848,7 @@ function facturarTicket(datos, sesion) {
   const conf = leerArca();
   if (!conf || !conf.cert || !conf.clave) throw new Error('Primero configurá la factura electrónica en Accesos › Factura electrónica');
   const ticket = String(datos.ticket || '');
-  const ya = leerTodos('facturas').filter(function (f) { return f.ticket === ticket && ticket; })[0];
+  const ya = leerTodos('facturas').filter(function (f) { return f.ticket === ticket && ticket && !/^NC/.test(f.letra) && !f.anulada; })[0];
   if (ya) return Object.assign({ yaEmitida: true, items: itemsDeTicket(ticket) }, ya, { tipo: ARCA.TIPOS[ya.letra] });
   const items = itemsDeTicket(ticket);
   if (!items.length) throw new Error('No encontré ese ticket');
@@ -860,6 +861,27 @@ function facturarTicket(datos, sesion) {
       docTipo: String(f.docTipo), docNro: f.docNro, cae: f.cae, venceCae: f.venceCae, ambiente: conf.produccion ? 'Producción' : 'Pruebas', qr: f.qr, usuario: sesion.nombre });
   });
   return Object.assign(f, { items: items, nombreCliente: String(datos.nombreCliente || '').slice(0, 60) });
+}
+
+/** Anula la factura de un ticket con una nota de crédito por el mismo importe (solo administración) */
+function notaCreditoTicket(datos, sesion) {
+  const conf = leerArca();
+  if (!conf || !conf.cert || !conf.clave) throw new Error('La factura electrónica no está configurada');
+  const ticket = String(datos.ticket || '');
+  const facturas = leerTodos('facturas');
+  const f = facturas.filter(function (x) { return x.ticket === ticket && !/^NC/.test(x.letra); })[0];
+  if (!f) throw new Error('Ese ticket no tiene factura');
+  const nc = facturas.filter(function (x) { return x.ticket === ticket && /^NC/.test(x.letra); })[0];
+  if (nc) return Object.assign({ yaEmitida: true }, nc, { tipo: ARCA.TIPOS['NC_' + f.letra] });
+  const fecha = Utilities.formatDate(new Date(), zonaHoraria(), 'yyyy-MM-dd');
+  const fechaFactura = f.fecha instanceof Date ? Utilities.formatDate(f.fecha, zonaHoraria(), 'yyyy-MM-dd') : String(f.fecha).slice(0, 10);
+  const r = arcaFacturar(conf, almacen(), { total: Number(f.total), fecha: fecha, docTipo: Number(f.docTipo) || 99, docNro: f.docNro,
+    asociado: { tipo: ARCA.TIPOS[f.letra], puntoVenta: f.puntoVenta, numero: f.numero, fecha: fechaFactura } });
+  conCandado(function () {
+    crearRegistro('facturas', { fecha: r.fecha, ticket: ticket, letra: r.letra, puntoVenta: r.puntoVenta, numero: r.numero, total: r.total,
+      docTipo: String(r.docTipo), docNro: r.docNro, cae: r.cae, venceCae: r.venceCae, ambiente: conf.produccion ? 'Producción' : 'Pruebas', qr: r.qr, usuario: sesion.nombre });
+  });
+  return Object.assign(r, { items: [{ producto: 'Anula factura ' + f.letra + ' ' + String(f.puntoVenta).padStart(5, '0') + '-' + String(f.numero).padStart(8, '0'), cantidad: 1, precio: Number(f.total) }] });
 }
 
 function itemsDeTicket(ticket) {

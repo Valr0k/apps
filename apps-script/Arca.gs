@@ -206,7 +206,9 @@ function arcaProbar(conf, store) {
  * venta = { total, fecha 'yyyy-MM-dd', docTipo (99 consumidor final, 96 DNI, 80 CUIT), docNro, condicionReceptor (5 = consumidor final) }
  */
 function arcaFacturar(conf, store, venta) {
-  const tipoLetra = conf.tipo === 'B' ? 'B' : 'C', tipo = ARCA.TIPOS[tipoLetra], pv = Number(conf.puntoVenta);
+  const tipoLetra = conf.tipo === 'B' ? 'B' : 'C', pv = Number(conf.puntoVenta);
+  const asoc = venta.asociado || null;   // nota de crédito: { tipo, puntoVenta, numero, fecha } de la factura que anula
+  const tipo = asoc ? ARCA.TIPOS['NC_' + tipoLetra] : ARCA.TIPOS[tipoLetra];
   if (!(pv > 0)) throw new Error('Falta el punto de venta');
   const total = Math.round(Number(venta.total) * 100) / 100;
   if (!(total > 0)) throw new Error('El total tiene que ser mayor a 0');
@@ -226,7 +228,9 @@ function arcaFacturar(conf, store, venta) {
       '<ar:Concepto>1</ar:Concepto><ar:DocTipo>' + docTipo + '</ar:DocTipo><ar:DocNro>' + docNro + '</ar:DocNro><ar:CbteDesde>' + numero + '</ar:CbteDesde><ar:CbteHasta>' + numero +
       '</ar:CbteHasta><ar:CbteFch>' + fecha + '</ar:CbteFch><ar:ImpTotal>' + total.toFixed(2) + '</ar:ImpTotal><ar:ImpTotConc>0</ar:ImpTotConc><ar:ImpNeto>' + neto.toFixed(2) +
       '</ar:ImpNeto><ar:ImpOpEx>0</ar:ImpOpEx><ar:ImpTrib>0</ar:ImpTrib><ar:ImpIVA>' + iva.toFixed(2) + '</ar:ImpIVA><ar:MonId>PES</ar:MonId><ar:MonCotiz>1</ar:MonCotiz>' +
-      '<ar:CondicionIVAReceptorId>' + (Number(venta.condicionReceptor) || 5) + '</ar:CondicionIVAReceptorId>' + ivaXml +
+      '<ar:CondicionIVAReceptorId>' + (Number(venta.condicionReceptor) || 5) + '</ar:CondicionIVAReceptorId>' +
+      (asoc ? '<ar:CbtesAsoc><ar:CbteAsoc><ar:Tipo>' + Number(asoc.tipo) + '</ar:Tipo><ar:PtoVta>' + Number(asoc.puntoVenta) + '</ar:PtoVta><ar:Nro>' + Number(asoc.numero) +
+        '</ar:Nro><ar:Cuit>' + conf.cuit + '</ar:Cuit><ar:CbteFch>' + String(asoc.fecha).replace(/-/g, '') + '</ar:CbteFch></ar:CbteAsoc></ar:CbtesAsoc>' : '') + ivaXml +
       '</ar:FECAEDetRequest></ar:FeDetReq></ar:FeCAEReq>';
     const r = wsfe_(conf, store, 'FECAESolicitar', det);
     const resultado = xmlValor_(r.xml, 'Resultado'), cae = xmlValor_(r.xml, 'CAE');
@@ -236,7 +240,7 @@ function arcaFacturar(conf, store, venta) {
     const venceCae = xmlValor_(r.xml, 'CAEFchVto');
     const qr = { ver: 1, fecha: fecha.slice(0, 4) + '-' + fecha.slice(4, 6) + '-' + fecha.slice(6), cuit: Number(conf.cuit), ptoVta: pv, tipoCmp: tipo, nroCmp: numero,
       importe: total, moneda: 'PES', ctz: 1, tipoDocRec: docTipo, nroDocRec: Number(docNro) || 0, tipoCodAut: 'E', codAut: Number(cae) };
-    return { letra: tipoLetra, tipo: tipo, puntoVenta: pv, numero: numero, cae: cae, venceCae: venceCae.slice(0, 4) + '-' + venceCae.slice(4, 6) + '-' + venceCae.slice(6),
+    return { letra: asoc ? 'NC ' + tipoLetra : tipoLetra, tipo: tipo, puntoVenta: pv, numero: numero, cae: cae, venceCae: venceCae.slice(0, 4) + '-' + venceCae.slice(4, 6) + '-' + venceCae.slice(6),
       fecha: qr.fecha, total: total, neto: neto, iva: iva, docTipo: docTipo, docNro: String(docNro), observaciones: obs,
       qr: 'https://www.arca.gob.ar/fe/qr/?p=' + Utilities.base64Encode(JSON.stringify(qr)) };
   } finally { lock.releaseLock(); }

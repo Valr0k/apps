@@ -2143,12 +2143,52 @@ function dibujarVentas() {
     contenedor.innerHTML = '<p class="vacio">No hay ventas registradas para ese filtro.</p>';
     return;
   }
-  contenedor.innerHTML = `<table>\n    <thead><tr><th>Fecha</th><th>Hora</th><th>Vendedor</th><th>Productos</th><th>Medio</th><th class="num">Monto</th><th></th></tr></thead>\n    <tbody>${tickets.map(tk => `<tr>\n      <td>${fechaLinda(tk.fecha)}</td><td>${escapar(tk.hora)}</td>\n      <td>${escapar(tk.vendedor)}<br><small style="color:var(--suave)">${escapar(tk.rol)}</small></td>\n      <td>${tk.items.map(i => `${num(i.cantidad)} × ${escapar(i.producto)} ${etiquetaCategoria(i.categoria)} <small style="color:var(--suave)">${pesos(i.precio)}</small>`).join("<br>")}</td>\n      <td>${textoMedio(tk)}</td>\n      <td class="num"><b>${pesos(tk.monto)}</b></td>\n      <td class="botones"><button class="boton peligro chico" data-anular="${escapar(tk.ticket)}" title="Anular venta">Anular</button></td>\n    </tr>`).join("")}</tbody></table>`;
+  contenedor.innerHTML = `<table>\n    <thead><tr><th>Fecha</th><th>Hora</th><th>Vendedor</th><th>Productos</th><th>Medio</th><th class="num">Monto</th><th></th></tr></thead>\n    <tbody>${tickets.map(tk => `<tr>\n      <td>${fechaLinda(tk.fecha)}</td><td>${escapar(tk.hora)}</td>\n      <td>${escapar(tk.vendedor)}<br><small style="color:var(--suave)">${escapar(tk.rol)}</small></td>\n      <td>${tk.items.map(i => `${num(i.cantidad)} × ${escapar(i.producto)} ${etiquetaCategoria(i.categoria)} <small style="color:var(--suave)">${pesos(i.precio)}</small>`).join("<br>")}</td>\n      <td>${textoMedio(tk)}</td>\n      <td class="num"><b>${pesos(tk.monto)}</b></td>\n      <td class="botones">${arcaInfo.activa ? botonFacturaTicket(tk.ticket) : ""}<button class="boton peligro chico" data-anular="${escapar(tk.ticket)}" title="Anular venta">Anular</button></td>\n    </tr>`).join("")}</tbody></table>`;
+}
+
+function facturaDeTicket(ticket) {
+  const fs = (datos.facturas || []).filter(f => f.ticket === ticket);
+  return { factura: fs.find(f => !/^NC/.test(f.letra)), nc: fs.find(f => /^NC/.test(f.letra)) };
+}
+function botonFacturaTicket(ticket) {
+  const { factura, nc } = facturaDeTicket(ticket);
+  if (nc) return `<button class="boton secundario chico" data-reimprimir="${escapar(nc.id)}" title="Nota de crédito">NC</button> `;
+  if (factura) return `<button class="boton secundario chico" data-reimprimir="${escapar(factura.id)}" title="Ver factura">🧾 ${escapar(factura.letra)}</button> `;
+  return `<button class="boton secundario chico" data-facturar-ticket="${escapar(ticket)}" title="Emitir factura">🧾 Facturar</button> `;
+}
+async function reimprimirFactura(id) {
+  const f = (datos.facturas || []).find(x => x.id === id); if (!f) return;
+  const items = ventasMes.filter(v => v.ticket === f.ticket).map(v => ({ producto: v.producto, cantidad: v.cantidad, precio: v.precio }));
+  const tipos = { A: 1, B: 6, C: 11, "NC A": 3, "NC B": 8, "NC C": 13 };
+  await ArcaCliente.imprimir(Object.assign({}, f, { tipo: tipos[f.letra], fecha: typeof f.fecha === "string" ? f.fecha.slice(0, 10) : f.fecha, venceCae: String(f.venceCae).slice(0, 10), docTipo: Number(f.docTipo), items: /^NC/.test(f.letra) ? [] : items }), arcaInfo.emisor || {});
+}
+async function facturarDesdeVentas(ticket) {
+  const doc = prompt("¿DNI o CUIT del cliente? Dejalo vacío para consumidor final.", "");
+  if (doc === null) return;
+  const nro = doc.replace(/\D/g, ""), docTipo = !nro ? 99 : nro.length === 11 ? 80 : 96;
+  mostrarAviso("Pidiendo CAE a ARCA…");
+  try {
+    const f = await llamarApi("facturarTicket", { datos: { ticket, docTipo, docNro: nro } });
+    const recibido = await llamarApi("listarTodo"); datos.facturas = recibido.facturas || datos.facturas;
+    dibujarVentas(); mostrarAviso(`Factura ${f.letra} ${f.numero} emitida ✓`);
+    await ArcaCliente.imprimir(f, arcaInfo.emisor || {});
+  } catch (e) { mostrarAviso("No se pudo facturar: " + e.message, true); }
 }
 
 async function anularTicket(ticket) {
   const lineas = ventasMes.filter(v => v.ticket === ticket);
   if (!lineas.length) return;
+  if (arcaInfo.activa) { try { const r = await llamarApi("listarTodo"); datos.facturas = r.facturas || datos.facturas; } catch (e) {} }
+  const { factura, nc } = facturaDeTicket(ticket);
+  if (factura && !nc) {
+    if (!confirm(`Esta venta tiene la factura ${factura.letra} ${factura.numero}. Para anularla hay que emitir una nota de crédito en ARCA. ¿La emito?`)) return;
+    try {
+      const n = await llamarApi("notaCreditoTicket", { datos: { ticket } });
+      const recibido = await llamarApi("listarTodo"); datos.facturas = recibido.facturas || datos.facturas;
+      mostrarAviso(`Nota de crédito ${n.numero} emitida ✓`);
+      await ArcaCliente.imprimir(n, arcaInfo.emisor || {});
+    } catch (e) { mostrarAviso("No se pudo emitir la nota de crédito: " + e.message, true); return; }
+  }
   const monto = lineas.reduce((t, v) => t + num(v.subtotal), 0);
   if (!confirm(`¿Anular esta venta de ${pesos(monto)}? Se borra de la planilla.` + (lineas[0].cierre ? "\n\nOjo: ya está incluida en un cierre de caja enviado; ese cierre no se recalcula." : ""))) return;
   try {
@@ -2248,6 +2288,7 @@ async function emitirFactura(ticket, docTipo, docNro) {
     if (docTipo !== "99" && !String(docNro || "").replace(/\D/g, "")) throw new Error("Escribí el número de documento");
     const f = await llamarApi("facturarTicket", { datos: { ticket, docTipo: Number(docTipo), docNro } });
     document.getElementById("facturaUltima").classList.add("oculto");
+    if (esAdmin()) llamarApi("listarTodo").then(r => { datos.facturas = r.facturas || datos.facturas; }).catch(() => {});
     mostrarAviso(`Factura ${f.letra} ${String(f.puntoVenta).padStart(5, "0")}-${String(f.numero).padStart(8, "0")} emitida ✓`);
     await ArcaCliente.imprimir(f, arcaInfo.emisor || {});
   } catch (e) {
@@ -2268,7 +2309,7 @@ async function cargarArca() {
     document.getElementById("estadoArca").innerHTML = c.configurada ? `✓ Certificado cargado (vence ${fechaLinda(c.certVence)}) · ${c.produccion ? "<b>Producción</b>" : "Pruebas"}`
       : c.tieneClave ? "Falta subir el certificado (.crt)" : "Todavía sin configurar";
     const fs = (datos.facturas || []).slice(-8).reverse();
-    document.getElementById("ultimasFacturas").innerHTML = fs.length ? `<h3>Últimas facturas</h3><table><tbody>${fs.map(f => `<tr><td>${fechaLinda(f.fecha)}</td><td>${escapar(f.letra)} ${String(f.puntoVenta).padStart(5, "0")}-${String(f.numero).padStart(8, "0")}</td><td class="num">${pesos(f.total)}</td><td>${escapar(f.ambiente)}</td></tr>`).join("")}</tbody></table>` : "";
+    document.getElementById("ultimasFacturas").innerHTML = fs.length ? `<h3>Últimas facturas</h3><table><tbody>${fs.map(f => `<tr><td>${fechaLinda(f.fecha)}</td><td>${escapar(f.letra)} ${String(f.puntoVenta).padStart(5, "0")}-${String(f.numero).padStart(8, "0")}</td><td class="num">${pesos(f.total)}</td><td>${escapar(f.ambiente)}</td><td><button class="boton secundario chico" data-reimprimir="${escapar(f.id)}">Ver</button></td></tr>`).join("")}</tbody></table>` : "";
   } catch (e) { document.getElementById("estadoArca").textContent = e.message; }
 }
 function datosFormArca() {
@@ -3717,7 +3758,7 @@ function cambiarVista(nombre) {
   if (nombre === "graficos" && esAdmin()) cargarGraficos();
   if (nombre === "caja") cargarResumenCaja();
   if (nombre === "accesos" && esAdmin()) { cargarAccesos(); cargarArca(); }
-  if (nombre === "vender") cargarArcaInfo();
+  if (nombre === "vender" || nombre === "ventas") cargarArcaInfo().then(() => { if (nombre === "ventas") dibujarVentas(); });
   if (nombre === "sucursales" && esAdmin()) cargarSucursales();
 }
 
@@ -3864,6 +3905,8 @@ function iniciar() {
     }
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.facturarTicket) { facturarDesdeVentas(b.dataset.facturarTicket); return; }
+    if (b.dataset.reimprimir) { reimprimirFactura(b.dataset.reimprimir); return; }
     if (b.dataset.sumarStock) prepararSumaStock(b.dataset.sumarStock); else if (b.dataset.revisar) marcarRevisado(b.dataset.revisar); else if (b.dataset.anular) anularTicket(b.dataset.anular); else if (b.dataset.editar) editarRegistro(b.dataset.editar, b.dataset.id); else if (b.dataset.eliminar) eliminarRegistro(b.dataset.eliminar, b.dataset.id); else if (b.dataset.pagar !== undefined) {
       cambiarVista("proveedores");
       prepararPago(b.dataset.pagar);

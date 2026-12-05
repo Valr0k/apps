@@ -57,19 +57,20 @@
     let qrSvg = '';
     try { await cargarQr(); const q = qrcode(0, 'M'); q.addData(factura.qr); q.make(); qrSvg = q.createSvgTag({ cellSize: 3, margin: 0 }); } catch (e) {}
     const pv = String(factura.puntoVenta).padStart(5, '0'), nro = String(factura.numero).padStart(8, '0');
+    const esNC = /^NC/.test(factura.letra), letra = String(factura.letra).replace(/^NC\s*/, ''), nombreCbte = esNC ? 'NOTA DE CRÉDITO' : 'FACTURA';
     const items = (factura.items || []).map(i => `<tr><td>${esc(i.cantidad)} × ${esc(i.producto)}</td><td class="r">${plata(i.cantidad * i.precio)}</td></tr>`).join('');
-    v.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Factura ${factura.letra} ${pv}-${nro}</title>
+    v.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${nombreCbte} ${letra} ${pv}-${nro}</title>
 <style>body{font:13px/1.4 system-ui,Arial;margin:0;padding:16px;color:#000;max-width:340px}h1{font-size:16px;margin:0}.letra{float:right;border:2px solid #000;font:800 26px system-ui;padding:2px 10px;margin-left:8px}
 .m{color:#333;font-size:12px}hr{border:0;border-top:1px dashed #000;margin:10px 0}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.r{text-align:right;white-space:nowrap}
 .tot{font:800 18px system-ui}.qr{display:flex;gap:10px;align-items:center;margin-top:10px}.qr svg{width:110px;height:110px}.no{margin-top:16px}@media print{.no{display:none}body{padding:0}}</style></head><body>
-<div class="letra">${esc(factura.letra)}</div><h1>${esc(emisor.razonSocial || emisor.nombre)}</h1>
+<div class="letra">${esc(letra)}</div><h1>${esc(emisor.razonSocial || emisor.nombre)}</h1>
 <div class="m">${esc(emisor.nombre && emisor.nombre !== emisor.razonSocial ? emisor.nombre + ' · ' : '')}CUIT ${esc(emisor.cuit)}<br>${esc(emisor.domicilio || '')}<br>${esc(emisor.condicionIva || '')}${emisor.inicioActividades ? ' · Inicio de actividades ' + esc(fecha(emisor.inicioActividades)) : ''}</div>
-<hr><b>FACTURA ${esc(factura.letra)}</b> · Cód. ${String(factura.tipo).padStart(3, '0')}<br>N° ${pv}-${nro} · Fecha ${esc(fecha(factura.fecha))}<br>
+<hr><b>${nombreCbte} ${esc(letra)}</b> · Cód. ${String(factura.tipo).padStart(3, '0')}<br>N° ${pv}-${nro} · Fecha ${esc(fecha(factura.fecha))}<br>
 <span class="m">Cliente: ${esc(DOCS[factura.docTipo] || 'Doc.')}${factura.docTipo !== 99 ? ' ' + esc(factura.docNro) : ''}${factura.nombreCliente ? ' · ' + esc(factura.nombreCliente) : ''}</span>
 <hr><table>${items || `<tr><td>Venta</td><td class="r">${plata(factura.total)}</td></tr>`}</table><hr>
-${factura.letra === 'B' ? `<table><tr><td>Subtotal sin IVA</td><td class="r">${plata(factura.neto)}</td></tr><tr><td>IVA 21%</td><td class="r">${plata(factura.iva)}</td></tr></table>` : ''}
+${letra === 'B' ? `<table><tr><td>Subtotal sin IVA</td><td class="r">${plata(factura.neto)}</td></tr><tr><td>IVA 21%</td><td class="r">${plata(factura.iva)}</td></tr></table>` : ''}
 <table><tr><td class="tot">TOTAL</td><td class="r tot">${plata(factura.total)}</td></tr></table>
-${factura.letra === 'B' ? '<p class="m">Régimen de Transparencia Fiscal al Consumidor (Ley 27.743): IVA contenido ' + plata(factura.iva) + '</p>' : ''}
+${letra === 'B' ? '<p class="m">Régimen de Transparencia Fiscal al Consumidor (Ley 27.743): IVA contenido ' + plata(factura.iva) + '</p>' : ''}
 <div class="qr">${qrSvg}<div class="m"><b>CAE</b> ${esc(factura.cae)}<br>Vence ${esc(fecha(factura.venceCae))}<br>Comprobante autorizado por ARCA</div></div>
 <div class="no"><button onclick="print()" style="font:700 15px system-ui;padding:10px 16px">Imprimir o guardar PDF</button></div>
 </body></html>`);

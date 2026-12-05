@@ -43,5 +43,13 @@ S.pedir({ accion: 'crearKiosco', datos: { negocio: 'Kiosco Ana', responsable: 'A
   await pop.waitForLoadState(); await pop.waitForTimeout(500);
   console.log('factura:', (await pop.textContent('body')).replace(/\s+/g, ' ').slice(0, 300));
   await pop.screenshot({ path: '/tmp/a2.png', fullPage: true });
+  await pop.close();
+  await pg.click('#pestanias [data-vista="ventas"]'); await pg.waitForTimeout(2500);
+  console.log('botón en ventas:', await pg.locator('#tablaVentas [data-reimprimir]').count(), await pg.textContent('#tablaVentas .botones'));
+  await pg.click('#tablaVentas [data-anular]'); await pg.waitForTimeout(4000);
+  console.log('paginas', ctx.pages().length, 'avisos', await pg.evaluate(() => [...document.querySelectorAll('.aviso')].map(x => x.textContent).join(' | ')));
+  const p2 = ctx.pages()[ctx.pages().length - 1]; console.log('NC:', (await p2.textContent('body')).replace(/\s+/g, ' ').slice(0, 160));
+  await pg.waitForTimeout(2000);
+  console.log('ventas tras anular:', await pg.textContent('#tablaVentas'));
   console.log('errores', errs); await b.close();
 })();

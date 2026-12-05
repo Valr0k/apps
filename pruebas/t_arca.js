@@ -34,4 +34,11 @@ r = P('facturarTicket', { datos: { ticket: 'T1' } }); c('no factura dos veces', 
 c('ticket de acceso cacheado (1 login)', llamadas.filter(x => /LoginCms/.test(x)).length === 1, llamadas);
 r = P('listarTodo'); c('facturas en la planilla', r.datos.facturas.length === 1, r.datos.facturas);
 r = P('datosVenta'); c('datosVenta con emisor', r.datos.arca.activa && r.datos.arca.emisor.cuit === '20123456786' && !JSON.stringify(r.datos.arca).includes('PRIVATE'), r.datos.arca);
+const llamadasNC = [];
+const fetchViejo = S.ctx.UrlFetchApp.fetch;
+S.ctx.UrlFetchApp.fetch = (u, o) => { if (/FECAESolicitar/.test(o.headers && o.headers.SOAPAction || '')) llamadasNC.push(o.payload); return fetchViejo(u, o); };
+r = P('notaCreditoTicket', { datos: { ticket: 'T1' } });
+c('nota de crédito', r.ok && r.datos.letra === 'NC C' && r.datos.tipo === 13, r);
+c('NC asociada a la factura', /<ar:CbtesAsoc><ar:CbteAsoc><ar:Tipo>11<\/ar:Tipo><ar:PtoVta>3<\/ar:PtoVta><ar:Nro>42<\/ar:Nro>/.test(llamadasNC[0] || ''), llamadasNC[0]);
+r = P('notaCreditoTicket', { datos: { ticket: 'T1' } }); c('NC no se repite', r.ok && r.datos.yaEmitida, r);
 console.log(ok, 'bien', mal, 'mal');
