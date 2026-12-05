@@ -89,7 +89,7 @@ function crear(rutaGs, extras) {
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/KIO/exec' }) }
   };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(rutaGs, 'utf8') + '\n;this.__exp = { procesarPedido, crearKiosco, leerClientes, inicializar, hojaClientes };', ctx);
+  vm.runInContext(fs.readFileSync(rutaGs, 'utf8') + '\n;this.__exp = { procesarPedido, crearKiosco, leerClientes, inicializar, hojaClientes, prepararDemo: typeof prepararDemo === "function" ? prepararDemo : null };', ctx);
   const pedir = o => ctx.__exp.procesarPedido(JSON.parse(JSON.stringify(o)));
   return { ctx, libros, panel, props, cache, fetches, archivosDrive, pedir, copias };
 }

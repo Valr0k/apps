@@ -209,7 +209,8 @@ const UMBRAL_STOCK_BAJO = 1;
 // URL_SERVIDOR: la dirección /exec del Apps Script de Vestuario. Con ?n= el negocio solo escribe su clave.
 const URL_SERVIDOR = "https://script.google.com/macros/s/AKfycbxb0fKxH_t9XHR1rdJdjVJZBNu-RbiEj_CkXGqLj7Xw-Dsb5azvVjPmLVG5jxAj89aOTw/exec";
 const NEGOCIO = (new URLSearchParams(location.search).get("n") || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
-const SUFIJO = NEGOCIO ? "-" + NEGOCIO : "";   // cada negocio guarda lo suyo aparte en el navegador
+const DEMO = new URLSearchParams(location.search).get("demo") === "1";   // demostración pública: datos de ejemplo, solo en este navegador
+const SUFIJO = DEMO ? "-demo" : NEGOCIO ? "-" + NEGOCIO : "";   // cada negocio guarda lo suyo aparte en el navegador
 const CLAVE_LOCAL = "vestuario-datos-v1" + SUFIJO;
 
 /* ===================== Estado ===================== */
@@ -389,7 +390,41 @@ function pintarEstadoDatos() {
   }[modo] || ["", ""]);
   el.innerHTML = `<span class="punto ${m[0]}"></span><span>${m[1]}</span>`;
 }
+function datosDemo() {
+  const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+  const P = (club, temp, modelo, version, costo, precio, talles, liga) => ({ id: nuevoId(), club, liga: liga || "", temporada: temp, modelo, version, tipoTalle: "adulto",
+    talles, tallesActivos: Object.keys(talles), costo, precio, notas: "", creado: Date.now(), codigo: "" });
+  const ps = [
+    P("Boca Juniors", "2026", "Titular", "Hincha", 28000, 52000, { S: 2, M: 4, L: 3, XL: 1 }, "Argentina"),
+    P("River Plate", "2026", "Titular", "Hincha", 28000, 52000, { S: 1, M: 3, L: 2, XL: 2 }, "Argentina"),
+    P("Argentina", "2026", "Titular", "Jugador", 42000, 79000, { M: 2, L: 2, XL: 1 }, "Selecciones"),
+    P("Real Madrid", "25/26", "Suplente", "Hincha", 30000, 55000, { S: 1, M: 0, L: 2 }, "España"),
+    P("Barcelona", "25/26", "Titular", "Hincha", 30000, 55000, { M: 2, L: 1, XL: 0 }, "España"),
+    P("Racing Club", "1967", "Titular", "Retro", 25000, 48000, { M: 1, L: 1 }, "Argentina")
+  ];
+  ps[0].codigo = "7791234500017";
+  const c = [{ id: nuevoId(), nombre: "Juan Pérez", telefono: "1155550001", instagram: "juanp", ciudad: "CABA", notas: "", creado: Date.now() },
+    { id: nuevoId(), nombre: "Sofía Gómez", telefono: "", instagram: "sofi.g", ciudad: "Rosario", notas: "", creado: Date.now() }];
+  const V = (dias, cli, p, talle, cant, canal, estado) => ({ id: nuevoId(), fecha: d(dias), clienteNombre: cli.nombre, clienteId: cli.id,
+    total: p.precio * cant, descuento: 0, envio: canal === "Instagram" ? 4500 : 0, canal, medioPago: "Transferencia", estado, encargo: false, descontoStock: true, nota: "",
+    items: [{ productoId: p.id, talle, cant, precio: p.precio, pers: "", club: p.club, desc: nombreProducto(p), costo: p.costo }], creado: Date.now() - dias * 864e5 });
+  return { productos: ps, clientes: c,
+    ventas: [V(1, c[0], ps[0], "M", 1, "Instagram", "Pagada"), V(3, c[1], ps[2], "L", 1, "WhatsApp", "Enviada"), V(6, c[0], ps[1], "L", 2, "Feria / local", "Entregada"),
+      V(9, c[1], ps[3], "S", 1, "Mercado Libre", "Entregada"), V(14, c[0], ps[5], "M", 1, "Instagram", "Entregada")],
+    gastos: [{ id: nuevoId(), fecha: d(2), categoria: "Publicidad", descripcion: "Promoción en Instagram", monto: 15000, creado: Date.now() },
+      { id: nuevoId(), fecha: d(8), categoria: "Compra de mercadería", descripcion: "Pedido al proveedor", monto: 280000, creado: Date.now() }] };
+}
 function iniciarDatos() {
+  if (DEMO) {
+    try {
+      localStorage.setItem(CLAVE_SIN_CONEXION, "1"); localStorage.removeItem(CLAVE_CONEXION);
+      if (!localStorage.getItem(CLAVE_LOCAL)) localStorage.setItem(CLAVE_LOCAL, JSON.stringify(datosDemo()));
+    } catch (e) {}
+    const b = document.createElement("div");
+    b.style.cssText = "position:sticky;top:0;z-index:50;background:#facc15;color:#1e1b4b;text-align:center;font:700 14px system-ui;padding:8px";
+    b.innerHTML = 'Demostración con datos de ejemplo: probá todo, se guarda solo en este navegador. <a href="../camisetas.html#probar" style="color:inherit">Crear mi cuenta gratis →</a>';
+    document.body.prepend(b);
+  }
   cargarLocal();
   conexion = leerConexion();
   if (conexion) { modo = "conectando"; pintarEstadoDatos(); render(); refrescar(); }
@@ -711,7 +746,7 @@ function vistaStock() {
     (!filtros.stockSoloConStock || stockTotal(p) > 0));
   lista.sort((a, c) => normalizar(a.club).localeCompare(normalizar(c.club)) || String(c.temporada || "").localeCompare(String(a.temporada || "")));
   const unidades = lista.reduce((a, p) => a + stockTotal(p), 0);
-  return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<button class="btn principal-btn" data-accion="nuevo-producto">+ Nueva camiseta</button>`) + `
+  return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<button class="btn" data-accion="importar-productos">⬆ Importar Excel</button> <button class="btn principal-btn" data-accion="nuevo-producto">+ Nueva camiseta</button>`) + `
   <div class="filtros">
     <input type="search" id="stockBuscar" placeholder="Buscar club, liga, temporada…" value="${esc(filtros.stockBuscar)}">
     <select id="stockVersion">${opciones(VERSIONES, filtros.stockVersion, "Todas las versiones")}</select>
@@ -822,6 +857,7 @@ function modalProducto(p) {
       <div class="campo"><label for="pCosto">Costo por unidad ($)</label><input id="pCosto" type="number" min="0" step="1" inputmode="numeric" value="${esc(p.costo)}" required></div>
       <div class="campo"><label for="pPrecio">Precio de venta ($)</label><input id="pPrecio" type="number" min="0" step="1" inputmode="numeric" value="${esc(p.precio)}" required></div>
       <div class="campo completo"><label>Unidades por talle <span class="tenue">(dejá vacío el talle que no manejás)</span></label><div class="talles-form" id="pTalles"></div></div>
+      <div class="campo"><label for="pCodigo">Código de barras (opcional)</label><div style="display:flex;gap:6px"><input id="pCodigo" inputmode="numeric" maxlength="40" value="${esc(p.codigo || "")}" style="flex:1;min-width:0"><button type="button" class="btn chico" data-escanear-codigo title="Escanear" aria-label="Escanear código de barras">📷</button></div></div>
       <div class="campo completo"><label for="pNotas">Notas (opcional)</label><input id="pNotas" value="${esc(p.notas || "")}" placeholder="Proveedor, calidad, detalles…"></div>
       <div class="dato tenue completo" id="pMargen"></div>
     </form>
@@ -837,6 +873,7 @@ function modalProducto(p) {
     }).join("");
   };
   pintarTalles();
+  m.querySelector("[data-escanear-codigo]").addEventListener("click", () => window.Escaner && Escaner.abrir(c => { m.querySelector("#pCodigo").value = c; }));
   m.querySelector("#pTipo").addEventListener("change", () => { p = { ...p, talles: {}, tallesActivos: m.querySelector("#pTipo").value === "nino" ? ["6", "8", "10", "12", "14"] : ["S", "M", "L", "XL", "XXL"] }; pintarTalles(); });
   const margen = () => {
     const c = numero(m.querySelector("#pCosto").value), pr = numero(m.querySelector("#pPrecio").value);
@@ -854,7 +891,7 @@ function modalProducto(p) {
       id: nuevo ? nuevoId() : p.id, club, liga: m.querySelector("#pLiga").value.trim(), temporada: m.querySelector("#pTemporada").value.trim(),
       modelo: m.querySelector("#pModelo").value, version: m.querySelector("#pVersion").value, tipoTalle: m.querySelector("#pTipo").value,
       talles, tallesActivos: activos, costo: numero(m.querySelector("#pCosto").value), precio: numero(m.querySelector("#pPrecio").value),
-      notas: m.querySelector("#pNotas").value.trim(), creado: p.creado || Date.now(),
+      notas: m.querySelector("#pNotas").value.trim(), creado: p.creado || Date.now(), codigo: m.querySelector("#pCodigo").value.trim(),
     };
     const btn = m.querySelector("[data-guardar]"); btn.disabled = true;
     try { await guardar("productos", obj); cerrarModal(); toast(nuevo ? "Camiseta cargada." : "Cambios guardados."); }
@@ -862,6 +899,65 @@ function modalProducto(p) {
   };
   m.querySelector("[data-guardar]").addEventListener("click", enviar);
   m.querySelector("#formProducto").addEventListener("submit", e => { e.preventDefault(); enviar(); });
+}
+
+/* ---------- Importar camisetas desde Excel / CSV ---------- */
+function importarCamisetas() {
+  if (!window.Importador) { toast("No se pudo cargar el importador.", true); return; }
+  const tallesCampos = TALLES_ADULTO.map(t => ({ clave: "t_" + t, nombre: "Talle " + t, alias: [t, "talle " + t] }))
+    .concat(TALLES_NINO.map(t => ({ clave: "t_" + t, nombre: "Talle " + t + " (niño)", alias: ["talle " + t, "t" + t] })));
+  Importador.abrir({
+    titulo: "Importar camisetas",
+    campos: [
+      { clave: "club", nombre: "Club / producto", requerido: true, alias: ["club", "equipo", "seleccion", "producto", "articulo", "descripcion", "nombre"] },
+      { clave: "temporada", nombre: "Temporada", alias: ["temporada", "año", "anio", "season"] },
+      { clave: "modelo", nombre: "Modelo", alias: ["modelo", "tipo"] },
+      { clave: "version", nombre: "Versión", alias: ["version", "calidad"] },
+      { clave: "liga", nombre: "Liga", alias: ["liga", "grupo", "pais"] },
+      { clave: "costo", nombre: "Costo", alias: ["costo", "compra"] },
+      { clave: "precio", nombre: "Precio de venta", alias: ["precio", "venta", "pvp"] },
+      { clave: "codigo", nombre: "Código de barras", alias: ["codigo", "ean", "sku", "barras"] },
+      { clave: "talle", nombre: "Talle (si va una fila por talle)", alias: ["talle", "size"] },
+      { clave: "cantidad", nombre: "Cantidad (si va una fila por talle)", alias: ["cantidad", "stock", "unidades", "cant"] }
+    ].concat(tallesCampos),
+    modos: [{ valor: "sumar", texto: "Sumar las unidades a lo que ya tengo" }, { valor: "reemplazar", texto: "Reemplazar las unidades" }],
+    alConfirmar: async (filas, modo) => {
+      const res = { creados: 0, actualizados: 0, omitidos: 0, errores: [] }, tocados = new Map();
+      const n = v => { const x = numero(String(v ?? "").replace(/[^\d,.\-]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", ".")); return x; };
+      const claveDe = o => normalizar([o.club, o.temporada, o.modelo, o.version, o.tipoTalle].join("|"));
+      filas.forEach((f, i) => {
+        const club = String(f.club || "").trim();
+        if (!club) { res.omitidos++; if (res.errores.length < 10) res.errores.push("Fila " + (i + 2) + ": sin club o producto"); return; }
+        const talles = {};
+        TALLES_ADULTO.concat(TALLES_NINO).forEach(t => { const v = f["t_" + t]; if (v !== undefined && String(v).trim() !== "") talles[t] = entero(v); });
+        if (f.talle !== undefined && String(f.talle).trim() !== "") { const t = String(f.talle).trim().toUpperCase().replace("XXXL", "3XL"); talles[t] = (talles[t] || 0) + entero(f.cantidad); }
+        const nino = Object.keys(talles).length && Object.keys(talles).every(t => TALLES_NINO.includes(t));
+        const modelo = MODELOS.find(x => normalizar(x) === normalizar(f.modelo)) || (f.modelo ? String(f.modelo).trim() : "Titular");
+        const version = VERSIONES.find(x => normalizar(x) === normalizar(f.version)) || (f.version ? String(f.version).trim() : "Hincha");
+        const base = { club, temporada: String(f.temporada || "").trim(), modelo, version, tipoTalle: nino ? "nino" : "adulto" };
+        const codigo = String(f.codigo || "").trim().replace(/\.0+$/, "");
+        let p = (codigo && datos.productos.find(x => String(x.codigo || "").trim() === codigo)) || datos.productos.find(x => claveDe(x) === claveDe(base));
+        const nuevo = !p;
+        if (nuevo) { p = { id: nuevoId(), ...base, liga: String(f.liga || "").trim(), talles: {}, tallesActivos: [], costo: 0, precio: 0, notas: "", creado: Date.now(), codigo: "" }; datos.productos.push(p); }
+        if (f.liga) p.liga = String(f.liga).trim();
+        if (f.costo !== undefined && f.costo !== "") p.costo = n(f.costo);
+        if (f.precio !== undefined && f.precio !== "") p.precio = n(f.precio);
+        if (codigo) p.codigo = codigo;
+        p.talles = { ...(p.talles || {}) };
+        const yaEnEsteArchivo = tocados.has(p.id);
+        Object.keys(talles).forEach(t => {
+          p.talles[t] = (modo === "reemplazar" && !yaEnEsteArchivo ? 0 : (Number(p.talles[t]) || 0)) + talles[t];
+          if (!(p.tallesActivos || []).includes(t)) p.tallesActivos = [...(p.tallesActivos || []), t];
+        });
+        if (!(p.tallesActivos || []).length) p.tallesActivos = nino ? ["6", "8", "10", "12", "14"] : ["S", "M", "L", "XL", "XXL"];
+        if (!tocados.has(p.id)) { if (nuevo) res.creados++; else res.actualizados++; }
+        tocados.set(p.id, p);
+      });
+      guardarLocal(); render();
+      if (conexion) await Promise.all([...tocados.values()].map(p => encolar({ col: "productos", tipo: "guardar", obj: paraHoja("productos", p) })));
+      return res;
+    }
+  });
 }
 
 /* ---------- Venta ---------- */
@@ -881,7 +977,7 @@ function modalVenta() {
       <div class="campo" style="grid-column:1/-1"><label class="check"><input type="checkbox" id="vEncargo"${sinProductos ? " checked" : ""}> Es un encargo: no descuenta stock y podés escribir cualquier camiseta</label>
         <div class="dato tenue" id="vAyudaEncargo" style="font-family:var(--sans)"></div></div>
       <div class="campo completo" style="grid-column:1/-1"><label>Camisetas</label><div class="items" id="vItems"></div>
-        <div><button type="button" class="btn chico" data-agregar-item style="margin-top:4px">+ Agregar otra camiseta</button></div></div>
+        <div><button type="button" class="btn chico" data-agregar-item style="margin-top:4px">+ Agregar otra camiseta</button> <button type="button" class="btn chico" data-escanear-venta style="margin-top:4px">📷 Escanear código</button></div></div>
       <div class="campo"><label for="vDescuento">Descuento ($)</label><input id="vDescuento" type="number" min="0" step="1" value="0"></div>
       <div class="campo"><label for="vEnvio">Envío cobrado ($)</label><input id="vEnvio" type="number" min="0" step="1" value="0"></div>
       <div class="campo"></div>
@@ -957,6 +1053,16 @@ function modalVenta() {
     pintarModo();
   };
 
+  m.querySelector("[data-escanear-venta]").addEventListener("click", () => window.Escaner && Escaner.abrir(codigo => {
+    const p = datos.productos.find(x => String(x.codigo || "").trim() === codigo);
+    if (!p) { toast("Ese código no está cargado en ninguna camiseta.", true); return; }
+    if (esEncargo()) { chkEncargo.checked = false; chkEncargo.dispatchEvent(new Event("change")); }
+    let fila = [...cont.querySelectorAll(".item")].find(d => !d.querySelector('[data-f="producto"]').value);
+    if (!fila) { agregarItem(); fila = cont.lastElementChild; }
+    const sel = fila.querySelector('[data-f="producto"]'); sel.value = p.id; sel.dispatchEvent(new Event("change"));
+    toast(nombreProducto(p) + " · elegí el talle");
+    fila.querySelector('[data-f="talle"]').focus();
+  }));
   const leerItems = () => [...cont.querySelectorAll(".item")].map(d => {
     const base = { cant: entero(d.querySelector('[data-f="cant"]').value), precio: numero(d.querySelector('[data-f="precio"]').value), pers: d.querySelector('[data-f="pers"]').value.trim() };
     if (esEncargo()) {
@@ -1199,6 +1305,7 @@ document.addEventListener("click", e => {
       break;
     case "ir-stock": cerrarModal(); location.hash = "stock"; break;
     case "nuevo-producto": modalProducto(); break;
+    case "importar-productos": importarCamisetas(); break;
     case "editar-producto": modalProducto(datos.productos.find(x => x.id === id)); break;
     case "borrar-producto": {
       const p = datos.productos.find(x => x.id === id); if (!p) break;
@@ -1290,5 +1397,7 @@ iniciarDatos();
 cargarMarcaPublica();
 })();
 </script>
+<script src="../escaner.js"></script>
+<script src="../importar.js"></script>
 </body>
 </html>

@@ -146,6 +146,9 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
 @keyframes p{0%{content:'.'}33%{content:'..'}66%{content:'...'}}
 @media (prefers-reduced-motion:reduce){.puntos::after{animation:none}}
 @media(max-width:600px){header h1{font-size:16px;flex-basis:100%}.msg{max-width:96%}}
+.imeis{font-family:ui-monospace,monospace;font-size:12px;color:var(--suave);margin-top:4px;word-break:break-all}
+.editor-imei{flex-direction:column;align-items:stretch;gap:8px}.editor-imei textarea{width:100%;min-height:90px;font-family:ui-monospace,monospace;font-size:13px;padding:8px;border-radius:8px;border:1px solid var(--borde,#ccc);background:transparent;color:inherit}
+.equipo.resaltado{outline:3px solid var(--acento,#c9a24b);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -187,6 +190,8 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
         <button class="btn-sec" data-filtro="Nuevo">Nuevos</button>
         <button class="btn-sec" data-filtro="Usado">Usados</button>
         <button class="btn-sec" data-filtro="sin">Sin stock</button>
+        <button class="btn-sec" id="btn-escanear-imei" title="Buscar un equipo por IMEI con la cámara">📷 IMEI</button>
+        <button class="btn-sec" id="btn-importar">⬆ Importar Excel</button>
       </div>
       <p id="resumen-stock" style="color:var(--suave);font-size:14px;margin:0 0 10px"></p>
       <div id="lista-stock"></div>
@@ -825,7 +830,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
       else if (!disponible) return false;
       if (filtro === 'Nuevo' || filtro === 'Usado') { if (eq.tipo !== filtro) return false; }
       if (cat && eq.categoria !== cat) return false;
-      return !q || (nombreEquipo(eq) + ' ' + eq.estado + ' ' + eq.marca + ' ' + eq.categoria).toLowerCase().includes(q);
+      return !q || (nombreEquipo(eq) + ' ' + eq.estado + ' ' + eq.marca + ' ' + eq.categoria + ' ' + (eq.imeis || '')).toLowerCase().includes(q.replace(/[\s-]/g, '').length >= 6 && /^\d+$/.test(q.replace(/[\s-]/g, '')) ? q.replace(/[\s-]/g, '') : q);
     });
 
     // Agrupar por producto (mismo criterio que el catálogo)
@@ -854,11 +859,13 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
           .filter(Boolean).join(' · ') || 'Única';
         const det = [eq.estado, 'Stock: ' + eq.cantidad, 'Costo ' + formatoUsd(eq.precio_proveedor)].filter(Boolean).map(escaparHtml).join(' · ');
         return '<div class="equipo' + (disponible ? '' : ' apagado') + '" data-id="' + escaparHtml(eq.id) + '">' +
-          '<div><div style="font-weight:600">' + escaparHtml(variante) + '</div><div style="font-size:13px;color:var(--suave)">' + det + '</div></div>' +
+          '<div><div style="font-weight:600">' + escaparHtml(variante) + '</div><div style="font-size:13px;color:var(--suave)">' + det + '</div>' +
+          (eq.imeis ? '<div class="imeis">IMEI: ' + escaparHtml(eq.imeis) + '</div>' : '') + '</div>' +
           '<div class="precio">' + formatoUsd(eq.precio_venta) + '</div>' +
           '<div class="acciones">' +
           (disponible ? '<button class="btn" data-acc="vendido">Vendí 1</button>' : '<button class="btn" data-acc="reponer">Volver a stock (1)</button>') +
           '<button class="btn-sec" data-acc="precio">Cambiar precio</button>' +
+          '<button class="btn-sec" data-acc="imeis">IMEI</button>' +
           (disponible ? '<button class="btn-sec" data-acc="sacar">Sacar de stock</button>' : '') +
           '</div></div>';
       }).join('');
@@ -906,10 +913,95 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
       });
       return;
     }
+    if (acc === 'imeis') {
+      if (tarjeta.querySelector('.editor')) return;
+      const editor = document.createElement('form');
+      editor.className = 'editor acciones editor-imei';
+      editor.innerHTML = '<label style="font-size:13px">Un IMEI (o número de serie) por línea. La cantidad en stock pasa a ser la cantidad de IMEI.</label>' +
+        '<textarea spellcheck="false" inputmode="numeric"></textarea><div class="acciones"><button type="button" class="btn-sec" data-escanear>📷 Escanear</button><button class="btn">Guardar IMEI</button></div>';
+      tarjeta.appendChild(editor);
+      const area = editor.querySelector('textarea');
+      area.value = String(eq.imeis || '').split(/[\s,;]+/).filter(Boolean).join('\n');
+      area.focus();
+      editor.querySelector('[data-escanear]').addEventListener('click', () => window.Escaner && Escaner.abrir(c => { area.value = (area.value.trim() ? area.value.trim() + '\n' : '') + c; }, { texto: 'Apuntá al código de barras del IMEI (en la caja o en Ajustes › General › Información)' }));
+      editor.addEventListener('submit', async ev => {
+        ev.preventDefault();
+        await editar(eq, { imeis: area.value.split(/[\s,;]+/).filter(Boolean), motivo: 'Carga de IMEI' });
+      });
+      return;
+    }
+    if (acc === 'vendido' && eq.imeis) {
+      if (tarjeta.querySelector('.editor')) return;
+      const lista = String(eq.imeis).split(/[\s,;]+/).filter(Boolean);
+      const editor = document.createElement('form');
+      editor.className = 'editor acciones';
+      editor.innerHTML = '<select style="flex:1 1 200px" aria-label="IMEI vendido">' + lista.map(x => '<option>' + escaparHtml(x) + '</option>').join('') + '</select>' +
+        '<button type="button" class="btn-sec" data-escanear>📷</button><button class="btn">Vendí este</button>';
+      tarjeta.appendChild(editor);
+      const sel = editor.querySelector('select');
+      editor.querySelector('[data-escanear]').addEventListener('click', () => window.Escaner && Escaner.abrir(c => {
+        const x = c.replace(/[\s-]/g, '').toUpperCase();
+        if (lista.includes(x)) sel.value = x; else avisar('Ese IMEI no es de este equipo');
+      }));
+      editor.addEventListener('submit', async ev => { ev.preventDefault(); await editar(eq, { venderImei: sel.value, motivo: 'Venta' }); });
+      return;
+    }
     boton.disabled = true;
     if (acc === 'vendido') await editar(eq, { cantidad: Number(eq.cantidad) - 1, motivo: 'Venta' });
     if (acc === 'sacar') await editar(eq, { cantidad: 0, motivo: 'Sacado de stock' });
     if (acc === 'reponer') await editar(eq, { cantidad: 1, motivo: 'Vuelve a stock' });
+  });
+
+  // Buscar un equipo por IMEI con la cámara
+  $('btn-escanear-imei').addEventListener('click', () => window.Escaner && Escaner.abrir(c => {
+    const x = c.replace(/[\s-]/g, '').toUpperCase();
+    const eq = stock.find(e => String(e.imeis || '').split(/[\s,;]+/).includes(x));
+    if (!eq) { avisar('No hay ningún equipo con el IMEI ' + x); return; }
+    filtro = 'Todos'; $('buscar').value = x; pintarStock();
+    const d = document.querySelector('.equipo[data-id="' + CSS.escape(String(eq.id)) + '"]');
+    if (d) { d.closest('details').open = true; d.classList.add('resaltado'); d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  }, { texto: 'Apuntá al código de barras del IMEI' }));
+
+  // Importar stock desde Excel / CSV
+  $('btn-importar').addEventListener('click', () => {
+    if (!window.Importador) { avisar('No se pudo cargar el importador'); return; }
+    Importador.abrir({
+      titulo: 'Importar stock',
+      campos: [
+        { clave: 'modelo', nombre: 'Modelo', requerido: true, alias: ['modelo', 'equipo', 'producto', 'descripcion', 'articulo'] },
+        { clave: 'marca', nombre: 'Marca', alias: ['marca', 'fabricante'] },
+        { clave: 'tipo', nombre: 'Nuevo / Usado', alias: ['tipo', 'condicion', 'nuevo usado'] },
+        { clave: 'capacidad_gb', nombre: 'Capacidad (GB)', alias: ['capacidad', 'gb', 'memoria', 'almacenamiento'] },
+        { clave: 'color', nombre: 'Color', alias: ['color'] },
+        { clave: 'bateria', nombre: 'Batería %', alias: ['bateria', 'battery', 'condicion bateria'] },
+        { clave: 'estado', nombre: 'Estado', alias: ['estado', 'grado', 'calidad'] },
+        { clave: 'precio', nombre: 'Costo (US$)', alias: ['costo', 'precio costo', 'proveedor', 'compra'] },
+        { clave: 'precio_venta', nombre: 'Precio de venta (US$)', alias: ['precio venta', 'venta', 'precio', 'pvp'] },
+        { clave: 'cantidad', nombre: 'Cantidad', alias: ['cantidad', 'stock', 'unidades', 'cant'] },
+        { clave: 'imeis', nombre: 'IMEI / serie', alias: ['imei', 'imei1', 'serie', 'serial', 'numero de serie'] }
+      ],
+      alConfirmar: async filas => {
+        const num = v => { const t = String(v ?? '').replace(/[^\d,.\-]/g, ''); if (!t) return null; const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(/,/g, '')); return isNaN(n) ? null : n; };
+        const grupos = {}, errores = []; let omitidos = 0;
+        filas.forEach((f, i) => {
+          const modelo = String(f.modelo || '').trim();
+          const costo = num(f.precio), venta = num(f.precio_venta);
+          if (!modelo || !(costo || venta)) { omitidos++; if (errores.length < 10) errores.push('Fila ' + (i + 2) + ': falta modelo o precio'); return; }
+          const tipo = /usad|seminuev|refurb|reacond/i.test(String(f.tipo || '') + ' ' + String(f.estado || '')) ? 'Usado' : 'Nuevo';
+          const it = { tipo, marca: String(f.marca || (/iphone|ipad|mac|airpods|watch/i.test(modelo) ? 'Apple' : '')).trim(), modelo,
+            capacidad_gb: num(f.capacidad_gb), color: String(f.color || '').trim(), bateria: num(f.bateria), estado: String(f.estado || '').trim(),
+            precio: costo || venta, precio_venta: venta || null, cantidad: Math.max(1, Math.round(num(f.cantidad) || 1)), linea: 'Importado de Excel', detalle: '',
+            imeis: String(f.imeis || '').split(/[\s,;]+/).filter(Boolean) };
+          const k = [it.tipo, it.modelo.toLowerCase(), it.capacidad_gb, it.color.toLowerCase(), it.bateria, it.estado.toLowerCase()].join('|');
+          if (grupos[k]) { grupos[k].cantidad += it.cantidad; grupos[k].imeis = grupos[k].imeis.concat(it.imeis); } else grupos[k] = it;
+        });
+        const items = Object.values(grupos);
+        items.forEach(it => { if (it.imeis.length) it.cantidad = Math.max(it.imeis.length, 1); });
+        const r = items.length ? await llamarScript({ accion: 'aplicar', clave: clave, items, idsSinStock: [] }) : { altas: 0, actualizados: 0 };
+        await cargarStock();
+        return { creados: r.altas || 0, actualizados: r.actualizados || 0, omitidos, errores };
+      }
+    });
   });
 
   async function editar(eq, cambios) {
@@ -921,5 +1013,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   }
 }
 </script>
+<script src="../escaner.js"></script>
+<script src="../importar.js"></script>
 </body>
 </html>

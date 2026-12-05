@@ -16,7 +16,8 @@ function crear(rutaGs) {
         setValues(vs) { vs.forEach((f, i) => { while (h.c.length < r + i) h.c.push([]); h.c[r - 1 + i] = f.map(String); }); return this; },
         setFontWeight() { return this; },
         setValue(v) { while (h.c.length < r) h.c.push([]); h.c[r - 1][col - 1] = String(v); return this; },
-        getValues() { return [h.c[r - 1].slice(col - 1, col - 1 + nc)]; }
+        getValue() { return (h.c[r - 1] || [])[col - 1] || ''; },
+        getValues() { const out = []; for (let i = 0; i < (nr || 1); i++) out.push((h.c[r - 1 + i] || []).slice(col - 1, col - 1 + (nc || 1))); return out; }
       };
     }
     setFrozenRows() {}

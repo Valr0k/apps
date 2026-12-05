@@ -105,7 +105,8 @@ function rsaFirmarSha256_(bytes, pkcs8Pem) {
   const T = [0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20].concat(hash);
   const em = [0x00, 0x01]; for (let i = 0; i < k - T.length - 3; i++) em.push(0xff); em.push(0x00); em.push.apply(em, T);
   const m = big(em);
-  const potencia = (base, exp, mod) => { let r = 1n; base %= mod; while (exp > 0n) { if (exp & 1n) r = r * base % mod; base = base * base % mod; exp >>= 1n; } return r; };
+  const CERO = BigInt(0), UNO = BigInt(1);   // sin literales 1n: el editor de Apps Script no los acepta
+  const potencia = (base, exp, mod) => { let r = UNO; base %= mod; while (exp > CERO) { if ((exp & UNO) === UNO) r = r * base % mod; base = base * base % mod; exp >>= UNO; } return r; };
   const m1 = potencia(m, dp, p), m2 = potencia(m, dq, q);
   let h = (qinv * ((m1 - m2) % p + p)) % p;
   const s = m2 + h * q;

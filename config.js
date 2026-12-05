@@ -21,3 +21,5 @@ const PRECIOS_PUBLICOS = {
   camisetas: { mensual: 20, trimestral: 50, anual: 200 },
   telefonos: { mensual: 30, trimestral: 75, anual: 300 }
 };
+// Dólar de referencia para mostrar el precio aproximado en pesos si dolarapi.com no responde
+const DOLAR_REFERENCIA = 1475;

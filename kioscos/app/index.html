@@ -356,7 +356,7 @@ window.addEventListener("load", function() {
   .item-venta .monto { font-variant-numeric: tabular-nums; font-weight: 600; }
   .quitar { background: none; border: 0; color: var(--rojo); font-size: 18px; cursor: pointer; padding: 4px 8px; }
   .monto-venta { display: flex; justify-content: space-between; font-size: 20px; font-weight: 800; padding: 14px 0 4px; }
-  .medios { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+  .medios { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
   .medio { border: 2px solid var(--borde); background: #fff; border-radius: 12px; padding: 14px; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; color: var(--texto); }
   .medio.elegido { border-color: var(--amarillo); background: var(--amarillo-claro); }
   .boton.grande { width: 100%; padding: 13px; font-size: 17px; }
@@ -381,6 +381,10 @@ window.addEventListener("load", function() {
     main { padding: 12px; }
     .indicador .valor { font-size: 19px; }
   }
+.con-escaner{display:flex;gap:6px;align-items:stretch}.con-escaner input{flex:1;min-width:0}.boton.escanear{padding:0 12px;font-size:18px;min-width:44px}
+.titulo-fiados{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.titulo-fiados h2,.titulo-fiados h3{margin:0}
+.fiado-fila{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--linea,#eee);align-items:center}
+.fiado-fila b.debe{color:var(--rojo)}.fiado-fila .boton{margin-left:6px}
 </style>
 </head>
 <body class="sin-menu">
@@ -537,7 +541,7 @@ window.addEventListener("load", function() {
       <p class="nota" style="margin:-6px 0 12px">Queda registrada a nombre de <b id="nombreVendedor"></b> y entra en el próximo cierre de caja.</p>
       <form id="formItemVenta" autocomplete="off">
         <div class="fila-producto">
-          <label class="producto">Producto <input name="producto" list="listaProductosVenta" placeholder="Escribí o elegí un producto" required></label>
+          <label class="producto">Producto <span class="con-escaner"><input name="producto" list="listaProductosVenta" placeholder="Escribí, elegí o escaneá" required><button type="button" class="boton secundario escanear" data-escanear="venta" title="Escanear código de barras" aria-label="Escanear código de barras">📷</button></span></label>
           <label>Cantidad <input name="cantidad" type="number" min="0.01" step="any" value="1" inputmode="decimal" required></label>
           <label>Precio c/u <input name="precio" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
           <button class="boton" type="submit">+ Agregar</button>
@@ -551,6 +555,12 @@ window.addEventListener("load", function() {
       <div class="medios">
         <button type="button" class="medio" data-medio-admin="Efectivo">💵 Efectivo</button>
         <button type="button" class="medio" data-medio-admin="Mercado Pago">📱 Mercado Pago</button>
+        <button type="button" class="medio" data-medio-admin="Fiado">📒 Fiado</button>
+      </div>
+      <div class="pago-mixto oculto" id="pagoFiado">
+        <label>Cliente que se lo lleva fiado <input id="clienteFiado" list="listaClientesFiado" maxlength="60" placeholder="Nombre del cliente" autocomplete="off"></label>
+        <datalist id="listaClientesFiado"></datalist>
+        <p class="nota" id="notaFiado" style="margin:8px 0 0">Queda anotado en su cuenta. No entra plata a la caja hasta que pague.</p>
       </div>
       <div class="pago-mixto oculto" id="pagoMixto">
         <p class="nota" style="margin:0 0 8px">Pagó con los dos: cargá uno de los montos y el otro se completa solo.</p>
@@ -562,6 +572,23 @@ window.addEventListener("load", function() {
       </div>
       <div id="errorVentaAdmin" class="error-venta oculto"></div>
       <button class="boton grande" id="botonRegistrarVentaAdmin" disabled>Registrar venta</button>
+    </div>
+
+    <div class="tarjeta">
+      <div class="titulo-fiados"><h3>📒 Fiados</h3><button type="button" class="boton secundario chico" id="botonVerFiados">Ver cuentas</button></div>
+      <div id="panelFiados" class="oculto">
+        <div id="listaFiados"><p class="vacio">Cargando…</p></div>
+        <form id="formCobroFiado" autocomplete="off" class="cobro-fiado">
+          <h4 style="margin:14px 0 6px">Cobrar a un cliente</h4>
+          <div class="campos">
+            <label>Cliente <input name="cliente" list="listaClientesFiado" maxlength="60" required></label>
+            <label>Monto que paga <input name="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+            <label>Cómo paga <select name="medio"><option>Efectivo</option><option>Mercado Pago</option></select></label>
+          </div>
+          <div class="acciones"><button class="boton" type="submit">Registrar pago</button></div>
+          <p class="nota">El pago entra a la caja del turno y descuenta de lo que debe.</p>
+        </form>
+      </div>
     </div>
 
     <div class="tarjeta" data-roles="gerente empleado">
@@ -638,7 +665,7 @@ window.addEventListener("load", function() {
   <section class="vista" id="vista-stock">
     <div class="grilla-2">
       <div class="tarjeta">
-        <h2 id="tituloProducto">Agregar producto</h2>
+        <div class="titulo-fiados"><h2 id="tituloProducto">Agregar producto</h2><button type="button" class="boton secundario chico" id="botonImportarProductos">⬆ Importar Excel</button></div>
         <p class="nota" style="margin:-6px 0 12px">Escribí el nombre: si ya está en el stock lo trae para editarlo; si no, lo crea. Los productos también se agregan solos al venderse por primera vez.</p>
         <form id="formProducto" autocomplete="off">
           <input type="hidden" name="id">
@@ -647,6 +674,8 @@ window.addEventListener("load", function() {
             <p class="nota" id="notaProductoStock" style="grid-column:1 / -1;margin:-4px 0 0"></p>
             <label>Categoría <input type="text" name="categoria" list="listaCategorias" required style="text-transform:uppercase"></label>
             <label>Precio <input type="number" name="precio" step="0.01" min="0" inputmode="decimal"></label>
+            <label>Código de barras <span class="con-escaner"><input type="text" name="codigo" inputmode="numeric" maxlength="40" placeholder="Opcional"><button type="button" class="boton secundario escanear" data-escanear="stock" title="Escanear" aria-label="Escanear código de barras">📷</button></span></label>
+            <label>Costo <input type="number" name="costo" step="0.01" min="0" inputmode="decimal" placeholder="Opcional"></label>
             <label class="ancho">Sumar al stock (unidades que entran) <input type="number" name="sumarStock" step="any" min="0" inputmode="decimal" placeholder="Ej: 24"></label>
           </div>
           <div class="acciones">
@@ -1980,6 +2009,7 @@ function dibujarResumen() {
 
 function partesDePago(v) {
   const monto = num(v.subtotal), ef = num(v.montoEfectivo), mp = num(v.montoMercadoPago);
+  if (v.medio === "Fiado") return { efectivo: 0, mercadoPago: 0 };
   if (v.medio === "Mixto" || ef || mp) return {
     efectivo: ef,
     mercadoPago: mp
@@ -2000,11 +2030,15 @@ function totalizarVentas(lineas) {
     puchosEfectivo: 0,
     puchosMercadoPago: 0,
     total: 0,
+    fiado: 0,
+    cobrosFiado: 0,
     tickets: new Set
   };
   lineas.forEach(v => {
     const monto = num(v.subtotal);
     const partes = partesDePago(v);
+    if (v.categoria === "Cobro de fiado") { t.efectivo += partes.efectivo; t.mercadoPago += partes.mercadoPago; t.cobrosFiado += monto; return; }
+    if (v.medio === "Fiado") t.fiado += monto;
     if (v.categoria === "PUCHOS") {
       t.puchosEfectivo += partes.efectivo;
       t.puchosMercadoPago += partes.mercadoPago;
@@ -2118,7 +2152,8 @@ function nuevaVentaAdmin() {
     ticket: "a-" + generarId(),
     items: [],
     medios: [],
-    efectivoMixto: ""
+    efectivoMixto: "",
+    cliente: ""
   };
 }
 
@@ -2158,8 +2193,78 @@ function guardarVentaAdmin() {
 }
 
 function productoDelStock(nombre) {
-  const clave = normalizarNombre(nombre);
-  return datos.productos.find(p => normalizarNombre(p.nombre) === clave);
+  const clave = normalizarNombre(nombre), codigo = String(nombre || "").trim();
+  return datos.productos.find(p => normalizarNombre(p.nombre) === clave) || (codigo && /^\d{4,}$/.test(codigo) ? datos.productos.find(p => String(p.codigo || "").trim() === codigo) : undefined);
+}
+
+/* ── Fiados ── */
+let saldosFiado = [];
+async function cargarFiados() {
+  try {
+    saldosFiado = await llamarApi("saldosFiado");
+    document.getElementById("listaClientesFiado").innerHTML = saldosFiado.map(c => `<option value="${escapar(c.cliente)}">${c.saldo > 0 ? "Debe " + pesos(c.saldo) : "Al día"}</option>`).join("");
+    const deben = saldosFiado.filter(c => c.saldo > 0), total = deben.reduce((t, c) => t + c.saldo, 0);
+    document.getElementById("listaFiados").innerHTML = deben.length ? `<p class="nota">${deben.length} ${deben.length === 1 ? "cliente debe" : "clientes deben"} <b>${pesos(total)}</b> en total.</p>` +
+      deben.map(c => `<div class="fiado-fila"><span><b>${escapar(c.cliente)}</b><br><small class="nota">Último movimiento: ${fechaLinda(c.ultimo)}</small></span>
+        <span><b class="debe">${pesos(c.saldo)}</b><button type="button" class="boton chico" data-cobrar-fiado="${escapar(c.cliente)}" data-saldo="${c.saldo}">Cobrar</button></span></div>`).join("")
+      : '<p class="vacio">Nadie debe nada 🎉</p>';
+  } catch (e) { document.getElementById("listaFiados").innerHTML = `<p class="vacio">${escapar(e.message)}</p>`; }
+}
+async function cobrarFiado(evento) {
+  evento.preventDefault();
+  const f = evento.target, boton = f.querySelector("button[type=submit]");
+  boton.disabled = true;
+  try {
+    const r = await llamarApi("cobrarFiado", { datos: { id: "cf-" + generarId(), cliente: f.elements.cliente.value.trim(), monto: num(f.elements.monto.value), medio: f.elements.medio.value } });
+    mostrarAviso(`Pago registrado ✓ ${r.saldo > 0 ? "Le queda debiendo " + pesos(r.saldo) : "Quedó al día"}`);
+    f.reset(); cargarFiados();
+    if (!esAdmin()) cargarMisVentas();
+  } catch (e) { mostrarAviso(e.message, true); }
+  boton.disabled = false;
+}
+
+/* ── Código de barras ── */
+function escanearPara(destino) {
+  if (!window.Escaner) return mostrarAviso("El lector no está disponible", true);
+  Escaner.abrir(codigo => {
+    if (destino === "stock") {
+      const f = document.getElementById("formProducto");
+      const p = datos.productos.find(x => String(x.codigo || "").trim() === codigo);
+      if (p) { f.elements.nombre.value = p.nombre; alEscribirProductoStock(); }
+      f.elements.codigo.value = codigo;
+      if (!p) { mostrarAviso("Código nuevo: escribí el nombre del producto"); f.elements.nombre.focus(); }
+      return;
+    }
+    const p = datos.productos.find(x => String(x.codigo || "").trim() === codigo);
+    const f = document.getElementById("formItemVenta");
+    if (!p) { mostrarAviso("Ese código no está en el stock. Cargalo en Stock o escribí el producto.", true); f.elements.producto.focus(); return; }
+    f.elements.producto.value = p.nombre; f.elements.cantidad.value = 1; f.elements.precio.value = p.precio || "";
+    alCambiarProductoAdmin();
+    if (num(p.precio) > 0) f.requestSubmit(); else f.elements.precio.focus();
+  });
+}
+
+/* ── Importar productos desde Excel / CSV ── */
+function importarProductos() {
+  Importador.abrir({
+    titulo: "Importar productos",
+    campos: [
+      { clave: "nombre", nombre: "Producto", requerido: true, alias: [ "descripcion", "articulo", "nombre", "detalle", "item" ] },
+      { clave: "codigo", nombre: "Código de barras", alias: [ "codigo", "cod", "ean", "barras", "sku", "plu" ] },
+      { clave: "categoria", nombre: "Categoría", alias: [ "rubro", "familia", "categoria", "seccion" ] },
+      { clave: "precio", nombre: "Precio de venta", alias: [ "precio", "pvp", "venta", "precio venta", "precio final", "lista" ] },
+      { clave: "costo", nombre: "Costo", alias: [ "costo", "compra", "precio compra" ] },
+      { clave: "stock", nombre: "Stock", alias: [ "stock", "cantidad", "existencia", "unidades", "cant" ] }
+    ],
+    modos: [ { valor: "sumar", texto: "Sumar el stock y actualizar el precio" }, { valor: "reemplazar", texto: "Reemplazar el stock y el precio" } ],
+    alConfirmar: async (filas, modo) => {
+      const r = await llamarApi("importarProductos", { filas, modo });
+      const recibido = await llamarApi("listarTodo");
+      datos.productos = recibido.productos || datos.productos;
+      dibujarListaProductosVenta(); dibujarStock();
+      return r;
+    }
+  });
 }
 
 function detectarCategoria(nombre) {
@@ -2209,7 +2314,8 @@ function agregarItemAdmin(evento) {
   const form = evento.target;
   const nombre = form.elements.producto.value.trim().replace(/\s+/g, " ");
   const cantidad = redondear(num(form.elements.cantidad.value));
-  const precio = redondear(num(form.elements.precio.value));
+  const delStock = productoDelStock(nombre);
+  const precio = redondear(num(form.elements.precio.value)) || (delStock ? redondear(num(delStock.precio)) : 0);
   if (!nombre || cantidad <= 0 || precio <= 0) {
     mostrarAviso("Completá producto, cantidad y precio", true);
     return;
@@ -2240,7 +2346,10 @@ function dibujarVentaAdmin() {
   document.querySelectorAll("[data-medio-admin]").forEach(b => b.classList.toggle("elegido", ventaAdmin.medios.includes(b.dataset.medioAdmin)));
   dibujarPagoMixto();
   const medio = medioVentaActual();
-  document.getElementById("botonRegistrarVentaAdmin").disabled = !ventaAdmin.items.length || !medio || medio === "Mixto" && !pagoMixtoValido();
+  document.getElementById("pagoFiado").classList.toggle("oculto", medio !== "Fiado");
+  const campoCli = document.getElementById("clienteFiado");
+  if (document.activeElement !== campoCli) campoCli.value = ventaAdmin.cliente || "";
+  document.getElementById("botonRegistrarVentaAdmin").disabled = !ventaAdmin.items.length || !medio || medio === "Mixto" && !pagoMixtoValido() || medio === "Fiado" && !String(ventaAdmin.cliente || "").trim();
 }
 
 function dibujarPagoMixto() {
@@ -2279,6 +2388,7 @@ async function registrarVentaAdmin() {
       datos: {
         ticket: ventaAdmin.ticket,
         medio: medioVentaActual(),
+        cliente: medioVentaActual() === "Fiado" ? String(ventaAdmin.cliente || "").trim() : undefined,
         efectivo: medioVentaActual() === "Mixto" ? num(ventaAdmin.efectivoMixto) : undefined,
         items: ventaAdmin.items.map(i => ({
           producto: i.producto,
@@ -2293,10 +2403,12 @@ async function registrarVentaAdmin() {
       const p = productoDelStock(i.producto);
       if (p) p.stock = Math.max(0, redondear(num(p.stock) - i.cantidad));
     });
+    const fueFiado = medioVentaActual() === "Fiado";
     ventaAdmin = nuevaVentaAdmin();
     guardarVentaAdmin();
     document.getElementById("errorVentaAdmin").classList.add("oculto");
-    mostrarAviso("Venta registrada ✓");
+    mostrarAviso(fueFiado ? "Venta fiada anotada ✓" : "Venta registrada ✓");
+    if (fueFiado) cargarFiados();
     if (esAdmin()) {
       if (nuevos.length) {
         const recibido = await llamarApi("listarTodo");
@@ -2415,6 +2527,10 @@ function mostrarPantalla(cual) {
   if (MODO_MULTI) {
     document.getElementById("lineaKiosco").classList.toggle("oculto", !kioscoActual);
     document.getElementById("codigoKioscoIngreso").textContent = kioscoActual;
+    if (kioscoActual === "demo" && cual === "ingreso") {
+      document.getElementById("textoIngreso").innerHTML = "Es una <b>demostración</b> con datos de ejemplo: entrá con la clave <b>demo1234</b>. Todo se reinicia cada noche.";
+      const campo = document.querySelector("#formIngreso [name=clave]"); if (campo && !campo.value) campo.value = "demo1234";
+    }
   }
   const enApp = cual === "app";
   document.body.classList.toggle("sin-menu", !enApp);
@@ -2705,6 +2821,8 @@ function alEscribirProductoStock() {
       f.id.value = existente.id;
       f.categoria.value = existente.categoria;
       f.precio.value = existente.precio;
+      if (f.codigo) f.codigo.value = existente.codigo || "";
+      if (f.costo) f.costo.value = existente.costo || "";
     }
     form.dataset.desdeBusqueda = "1";
     titulo.textContent = "Editando producto";
@@ -2716,6 +2834,8 @@ function alEscribirProductoStock() {
       f.id.value = "";
       f.categoria.value = "";
       f.precio.value = "";
+      if (f.codigo) f.codigo.value = "";
+      if (f.costo) f.costo.value = "";
       delete form.dataset.desdeBusqueda;
       titulo.textContent = "Agregar producto";
       boton.textContent = "Guardar producto";
@@ -2788,7 +2908,7 @@ function dibujarStock() {
     return;
   }
   const sinStock = datos.productos.filter(p => num(p.stock) <= 0).length;
-  contenedor.innerHTML = `<p class="nota">${lista.length} de ${datos.productos.length} productos · <b style="color:var(--rojo)">${sinStock} sin stock</b></p><table>\n    <thead><tr><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Stock</th><th class="num">Vendidos en el mes</th><th>Alta</th><th></th></tr></thead>\n    <tbody>${lista.map(p => `<tr>\n      <td><b>${escapar(p.nombre)}</b></td><td>${etiquetaCategoria(p.categoria)}</td>\n      <td class="num">${pesos(p.precio)}</td>\n      <td class="num">${num(p.stock) <= 0 ? '<span class="etiqueta-estado e-vencida">Sin stock</span>' : num(p.stock) <= 3 ? `<span class="etiqueta-estado e-proxima">${num(p.stock)}</span>` : `<b>${num(p.stock)}</b>`}</td>\n      <td class="num">${vendidos[normalizarNombre(p.nombre)] || "—"}</td>\n      <td>${fechaLinda(p.registrado)}</td>\n      <td class="botones"><button class="boton chico" data-sumar-stock="${p.id}" title="Cargar unidades">+ Stock</button>\n        <button class="boton secundario chico" data-editar="productos" data-id="${p.id}">Editar</button>\n        <button class="boton peligro chico" data-eliminar="productos" data-id="${p.id}">✕</button></td></tr>`).join("")}</tbody></table>`;
+  contenedor.innerHTML = `<p class="nota">${lista.length} de ${datos.productos.length} productos · <b style="color:var(--rojo)">${sinStock} sin stock</b></p><table>\n    <thead><tr><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Stock</th><th class="num">Vendidos en el mes</th><th>Alta</th><th></th></tr></thead>\n    <tbody>${lista.map(p => `<tr>\n      <td><b>${escapar(p.nombre)}</b>${p.codigo ? `<br><small class="nota">${escapar(p.codigo)}</small>` : ""}</td><td>${etiquetaCategoria(p.categoria)}</td>\n      <td class="num">${pesos(p.precio)}</td>\n      <td class="num">${num(p.stock) <= 0 ? '<span class="etiqueta-estado e-vencida">Sin stock</span>' : num(p.stock) <= 3 ? `<span class="etiqueta-estado e-proxima">${num(p.stock)}</span>` : `<b>${num(p.stock)}</b>`}</td>\n      <td class="num">${vendidos[normalizarNombre(p.nombre)] || "—"}</td>\n      <td>${fechaLinda(p.registrado)}</td>\n      <td class="botones"><button class="boton chico" data-sumar-stock="${p.id}" title="Cargar unidades">+ Stock</button>\n        <button class="boton secundario chico" data-editar="productos" data-id="${p.id}">Editar</button>\n        <button class="boton peligro chico" data-eliminar="productos" data-id="${p.id}">✕</button></td></tr>`).join("")}</tbody></table>`;
 }
 
 function dibujarPalabras() {
@@ -3581,12 +3701,27 @@ function iniciar() {
   });
   document.querySelectorAll("[data-medio-admin]").forEach(b => b.addEventListener("click", () => {
     const medio = b.dataset.medioAdmin;
-    ventaAdmin.medios = ventaAdmin.medios.includes(medio) ? ventaAdmin.medios.filter(m => m !== medio) : [ ...ventaAdmin.medios, medio ];
+    if (medio === "Fiado") ventaAdmin.medios = ventaAdmin.medios.includes("Fiado") ? [] : [ "Fiado" ];
+    else ventaAdmin.medios = ventaAdmin.medios.includes(medio) ? ventaAdmin.medios.filter(m => m !== medio) : [ ...ventaAdmin.medios.filter(m => m !== "Fiado"), medio ];
     if (ventaAdmin.medios.length < 2) ventaAdmin.efectivoMixto = "";
     guardarVentaAdmin();
     dibujarVentaAdmin();
     if (ventaAdmin.medios.length === 2) document.getElementById("mixtoEfectivo").focus();
+    if (ventaAdmin.medios[0] === "Fiado") { cargarFiados(); document.getElementById("clienteFiado").focus(); }
   }));
+  document.getElementById("clienteFiado").addEventListener("input", e => { ventaAdmin.cliente = e.target.value; guardarVentaAdmin(); dibujarVentaAdmin(); });
+  document.getElementById("botonVerFiados").addEventListener("click", () => {
+    const p = document.getElementById("panelFiados"); p.classList.toggle("oculto");
+    if (!p.classList.contains("oculto")) cargarFiados();
+  });
+  document.getElementById("formCobroFiado").addEventListener("submit", cobrarFiado);
+  document.getElementById("listaFiados").addEventListener("click", e => {
+    const b = e.target.closest("[data-cobrar-fiado]"); if (!b) return;
+    const f = document.getElementById("formCobroFiado");
+    f.elements.cliente.value = b.dataset.cobrarFiado; f.elements.monto.value = b.dataset.saldo; f.elements.monto.focus();
+  });
+  document.querySelectorAll("[data-escanear]").forEach(b => b.addEventListener("click", () => escanearPara(b.dataset.escanear)));
+  document.getElementById("botonImportarProductos").addEventListener("click", importarProductos);
   document.getElementById("mixtoEfectivo").addEventListener("input", alEscribirMontoMixto);
   document.getElementById("mixtoMercadoPago").addEventListener("input", alEscribirMontoMixto);
   document.getElementById("botonRegistrarVentaAdmin").addEventListener("click", registrarVentaAdmin);
@@ -3688,5 +3823,7 @@ function iniciar() {
 }
 
 iniciar();</script>
+<script src="../../escaner.js"></script>
+<script src="../../importar.js"></script>
 </body>
 </html>

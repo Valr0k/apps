@@ -99,6 +99,7 @@ function doPost(e) {
       case 'pagos':         return json({ ok: true, datos: pagosDe(texto(p.id || '', 40)) });
       case 'resolverSolicitud': return json({ ok: true, datos: resolverSolicitud(texto(p.codigo, 30)) });
       case 'asignarPago':   return json({ ok: true, datos: asignarPago(texto(p.pagoId, 40), texto(p.clienteId, 40)) });
+      case 'marketing':     return json({ ok: true, datos: marketing(p.dias, !!p.forzar) });
       case 'salir':         CacheService.getScriptCache().remove('ses_' + p.token); return json({ ok: true });
       default:              return json({ ok: false, error: 'Acción desconocida' });
     }
@@ -693,6 +694,89 @@ function resumen() {
     .map(x => ({ codigo: x.codigo, fecha: x.fecha, tipo: x.tipo, email: x.email, app: x.app, estado: x.estado }));
   cache.put('resumen', JSON.stringify(r), 120);
   return r;
+}
+
+/* ═════════════════ MARKETING: Google Analytics 4 + Google Ads (gratis) ═════════════════
+ * GA4: servicio avanzado "Google Analytics Data API" (AnalyticsData) + propiedad GA4_PROPIEDAD (número).
+ * Google Ads: un script dentro de Google Ads (ver publicidad/script-google-ads.js) escribe cada día
+ * la hoja "Ads" de esta planilla. Sin claves ni pagos extra.
+ */
+const HOJA_ADS = ['fecha', 'campania', 'impresiones', 'clics', 'costo', 'conversiones', 'moneda'];
+
+function marketing(dias, forzar) {
+  dias = [7, 14, 30, 90].indexOf(Number(dias)) >= 0 ? Number(dias) : 30;
+  const cache = CacheService.getScriptCache(), clave = 'mkt_' + dias;
+  if (!forzar) { const g = cache.get(clave); if (g) return JSON.parse(g); }
+  const r = { dias: dias, desde: sumarDias(hoy(), -(dias - 1)), hasta: hoy(), ga4: null, ads: null, registros: registrosPorOrigen(dias) };
+  try { r.ga4 = datosGA4(dias); } catch (e) { r.ga4 = { error: mensajeGA4(e) }; }
+  try { r.ads = datosAds(r.desde); } catch (e) { r.ads = { error: String(e.message || e).slice(0, 200) }; }
+  cache.put(clave, JSON.stringify(r), 1800);
+  return r;
+}
+
+function registrosPorOrigen(dias) {
+  const desde = sumarDias(hoy(), -(dias - 1)), out = { total: 0, google: 0, meta: 0, porDia: {} };
+  tabla('Clientes').filas.forEach(f => {
+    if (esSucursal(f) || !(f.alta >= desde)) return;
+    out.total++; out.porDia[f.alta] = (out.porDia[f.alta] || 0) + 1;
+    const o = String(f.origen || '').toLowerCase();
+    if (o.indexOf('google') >= 0) out.google++;
+    if (/facebook|instagram|meta/.test(o)) out.meta++;
+  });
+  return out;
+}
+
+function mensajeGA4(e) {
+  const m = String(e.message || e);
+  if (/AnalyticsData is not defined/.test(m)) return 'Falta activar el servicio "Google Analytics Data API" en el Apps Script.';
+  if (/GA4_PROPIEDAD/.test(m)) return m;
+  if (/permission|PERMISSION_DENIED|403/i.test(m)) return 'La cuenta de Google del panel no tiene acceso a esa propiedad de Analytics.';
+  return m.slice(0, 200);
+}
+
+function informeGA4(prop, cuerpo) {
+  /* global AnalyticsData */
+  const rep = AnalyticsData.Properties.runReport(cuerpo, 'properties/' + prop);
+  return (rep.rows || []).map(x => ({ d: (x.dimensionValues || []).map(v => v.value), m: (x.metricValues || []).map(v => Number(v.value) || 0) }));
+}
+
+function datosGA4(dias) {
+  const prop = String(PropertiesService.getScriptProperties().getProperty('GA4_PROPIEDAD') || '').replace(/\D/g, '');
+  if (!prop) throw new Error('Falta la propiedad GA4_PROPIEDAD (el número de la propiedad de Analytics).');
+  const rango = [{ startDate: (dias - 1) + 'daysAgo', endDate: 'today' }];
+  const metricas = ['activeUsers', 'sessions', 'engagementRate', 'keyEvents'].map(n => ({ name: n }));
+  const tot = informeGA4(prop, { dateRanges: rango, metrics: metricas })[0] || { m: [0, 0, 0, 0] };
+  const porDia = informeGA4(prop, { dateRanges: rango, dimensions: [{ name: 'date' }], metrics: [{ name: 'activeUsers' }, { name: 'keyEvents' }], orderBys: [{ dimension: { dimensionName: 'date' } }] })
+    .map(x => ({ fecha: x.d[0].slice(0, 4) + '-' + x.d[0].slice(4, 6) + '-' + x.d[0].slice(6), usuarios: x.m[0], conversiones: x.m[1] }));
+  const canales = informeGA4(prop, { dateRanges: rango, dimensions: [{ name: 'sessionSourceMedium' }], metrics: [{ name: 'sessions' }, { name: 'activeUsers' }, { name: 'keyEvents' }], orderBys: [{ metric: { metricName: 'sessions' }, desc: true }], limit: 10 })
+    .map(x => ({ canal: x.d[0], sesiones: x.m[0], usuarios: x.m[1], conversiones: x.m[2] }));
+  const paginas = informeGA4(prop, { dateRanges: rango, dimensions: [{ name: 'landingPage' }], metrics: [{ name: 'sessions' }, { name: 'keyEvents' }], orderBys: [{ metric: { metricName: 'sessions' }, desc: true }], limit: 8 })
+    .map(x => ({ pagina: x.d[0], sesiones: x.m[0], conversiones: x.m[1] }));
+  const eventos = informeGA4(prop, { dateRanges: rango, dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }],
+    dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ['generate_lead', 'purchase', 'click_whatsapp', 'ver_precios', 'probar_demo'] } } } })
+    .reduce((o, x) => { o[x.d[0]] = x.m[0]; return o; }, {});
+  return { usuarios: tot.m[0], sesiones: tot.m[1], interaccion: tot.m[2], conversiones: tot.m[3], porDia: porDia, canales: canales, paginas: paginas, eventos: eventos };
+}
+
+function datosAds(desde) {
+  const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Ads');
+  if (!h || h.getLastRow() < 2) return { pendiente: true };
+  const v = h.getRange(2, 1, h.getLastRow() - 1, HOJA_ADS.length).getValues();
+  const porCamp = {}, porDia = {}, tot = { impresiones: 0, clics: 0, costo: 0, conversiones: 0 };
+  let moneda = 'USD', actualizado = h.getRange(1, HOJA_ADS.length + 2).getValue();
+  v.forEach(f => {
+    const fecha = f[0] instanceof Date ? Utilities.formatDate(f[0], Session.getScriptTimeZone(), 'yyyy-MM-dd') : String(f[0]).slice(0, 10);
+    if (fecha < desde) return;
+    const x = { impresiones: +f[2] || 0, clics: +f[3] || 0, costo: +f[4] || 0, conversiones: +f[5] || 0 };
+    moneda = f[6] || moneda;
+    const c = porCamp[f[1]] = porCamp[f[1]] || { campania: String(f[1]), impresiones: 0, clics: 0, costo: 0, conversiones: 0 };
+    const d = porDia[fecha] = porDia[fecha] || { fecha: fecha, clics: 0, costo: 0, conversiones: 0 };
+    Object.keys(x).forEach(k => { c[k] += x[k]; tot[k] += x[k]; if (d[k] !== undefined) d[k] += x[k]; });
+  });
+  const red = o => { Object.keys(o).forEach(k => { if (typeof o[k] === 'number') o[k] = redondear2(o[k]); }); return o; };
+  return { moneda: moneda, actualizado: actualizado ? String(actualizado) : '', total: red(tot),
+    campanias: Object.keys(porCamp).map(k => red(porCamp[k])).sort((a, b) => b.costo - a.costo),
+    porDia: Object.keys(porDia).sort().map(k => red(porDia[k])) };
 }
 
 function cambiarEstado(id, estado) {

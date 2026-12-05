@@ -68,6 +68,9 @@ body:has(#login:not([hidden])){min-height:100vh;background:radial-gradient(800px
 .apilada>div{flex:1;display:flex;flex-direction:column-reverse;height:100%}.apilada i{display:block;min-height:0}
 .apilada>div i:last-child{border-radius:4px 4px 0 0}
 .ley{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--mut);margin-top:8px}.ley b{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.mk-tablas{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}.mk-graf{width:100%;height:170px;display:block}.mk-graf text{fill:var(--mut);font-size:11px}
+.aviso{border-color:var(--amar)!important}.aviso ol{margin:6px 0 0;padding-left:20px}.aviso li{margin:3px 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;background:none;padding:6px 12px;font-weight:700;color:var(--mut);cursor:pointer}.seg button.on{background:var(--azul);color:#fff}
 .sube{color:var(--verde);font-weight:700}.baja{color:var(--rojo);font-weight:700}
 .form2{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));align-items:end}
 .form2 label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
@@ -90,7 +93,7 @@ body:has(#login:not([hidden])){min-height:100vh;background:radial-gradient(800px
 <div id="app" hidden>
   <div class="demo" id="avisoDemo" hidden>Demostración con datos de ejemplo · nada de esto se guarda</div>
   <header class="top"><img class="logo" src="logo.svg" alt=""><b><small>Tu App de Negocio</small>Panel de suscripciones</b>
-    <nav id="nav"><button data-v="resumen" class="on">Resumen</button><button data-v="clientes">Clientes</button><button data-v="publicidad">Publicidad</button><button data-v="config">Configuración</button></nav>
+    <nav id="nav"><button data-v="resumen" class="on">Resumen</button><button data-v="clientes">Clientes</button><button data-v="marketing">Marketing</button><button data-v="publicidad">Publicidad</button><button data-v="config">Configuración</button></nav>
   </header>
   <main>
     <div id="avisoClave" class="card" style="border-color:var(--rojo)" hidden><b>Estás usando la clave inicial.</b> Cambiala ahora en Configuración.</div>
@@ -102,6 +105,7 @@ body:has(#login:not([hidden])){min-height:100vh;background:radial-gradient(800px
         <button class="btn sec" id="bRefrescar" type="button">Actualizar</button></div>
       <div class="card" style="padding:0 8px"><table><thead><tr><th>Negocio</th><th>App</th><th>Estado</th><th class="r">Vence</th><th class="ocultar-m">Origen</th><th class="ocultar-m">Acceso</th></tr></thead><tbody id="tClientes"></tbody></table></div>
     </section>
+    <section id="v-marketing" hidden></section>
     <section id="v-publicidad" hidden></section>
     <section id="v-config" hidden></section>
   </main>
@@ -163,9 +167,10 @@ $('nav').addEventListener('click', e => { const b = e.target.closest('button'); 
 function mostrar(v) {
   vista = v;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  ['resumen', 'clientes', 'publicidad', 'config'].forEach(x => { $('v-' + x).hidden = x !== v; });
+  ['resumen', 'clientes', 'marketing', 'publicidad', 'config'].forEach(x => { $('v-' + x).hidden = x !== v; });
   if (v === 'resumen') cargarResumen();
   if (v === 'clientes') cargarClientes();
+  if (v === 'marketing') cargarMarketing();
   if (v === 'publicidad') pintarPublicidad();
   if (v === 'config') cargarConfig();
 }
@@ -341,6 +346,66 @@ $('cajon').addEventListener('submit', async e => {
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') $('cajon').hidden = true; });
 function confirmar(t) { return Promise.resolve(window.confirm(t)); }
+
+/* ── Marketing: Google Analytics + Google Ads ── */
+let mkDias = 30;
+const num = n => (Number(n) || 0).toLocaleString('es-AR', { maximumFractionDigits: 0 });
+const pct = n => ((Number(n) || 0) * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + '%';
+const usd = (n, m) => (m === 'ARS' ? '$ ' : 'US$ ') + (Number(n) || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+async function cargarMarketing(forzar) {
+  const el = $('v-marketing'); el.innerHTML = '<p class="vacio">Cargando Google Analytics y Google Ads…</p>';
+  try { pintarMarketing((await api('marketing', { dias: mkDias, forzar: !!forzar })).datos); }
+  catch (err) { el.innerHTML = `<h2>Marketing</h2><p class="vacio">${esc(err.message)}</p>`; }
+}
+function graficoDias(dias, series) {
+  // series: [{valores:{fecha:n}, color, tipo:'barra'|'linea', nombre}]
+  const W = 600, H = 170, pb = 20, n = dias.length, ancho = W / n;
+  const partes = series.map(s => {
+    const max = Math.max(1, ...dias.map(d => s.valores[d] || 0));
+    const y = v => H - pb - (v / max) * (H - pb - 10);
+    if (s.tipo === 'barra') return dias.map((d, i) => `<rect x="${(i * ancho + ancho * .15).toFixed(1)}" y="${y(s.valores[d] || 0).toFixed(1)}" width="${(ancho * .7).toFixed(1)}" height="${(H - pb - y(s.valores[d] || 0)).toFixed(1)}" rx="2" fill="${s.color}" opacity=".85"><title>${d.slice(8)}/${d.slice(5, 7)} · ${s.nombre}: ${s.valores[d] || 0}</title></rect>`).join('');
+    return `<polyline fill="none" stroke="${s.color}" stroke-width="2.5" stroke-linejoin="round" points="${dias.map((d, i) => (i * ancho + ancho / 2).toFixed(1) + ',' + y(s.valores[d] || 0).toFixed(1)).join(' ')}"/>` +
+      dias.map((d, i) => (s.valores[d] ? `<circle cx="${(i * ancho + ancho / 2).toFixed(1)}" cy="${y(s.valores[d]).toFixed(1)}" r="3" fill="${s.color}"><title>${d.slice(8)}/${d.slice(5, 7)} · ${s.nombre}: ${s.valores[d]}</title></circle>` : '')).join('');
+  }).join('');
+  return `<svg class="mk-graf" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img">${partes}<line x1="0" x2="${W}" y1="${H - pb}" y2="${H - pb}" stroke="var(--line)"/></svg>
+    <div class="ejes"><span>${dias[0].slice(8)}/${dias[0].slice(5, 7)}</span><span>hoy</span></div>
+    <div class="ley">${series.map(s => `<span><b style="background:${s.color}"></b>${esc(s.nombre)}</span>`).join('')}</div>`;
+}
+function pintarMarketing(r) {
+  const el = $('v-marketing'), ga = r.ga4 || {}, ads = r.ads || {}, reg = r.registros || { total: 0, google: 0, porDia: {} };
+  const dias = []; for (let d = new Date(r.desde + 'T12:00:00'); d <= new Date(r.hasta + 'T12:00:00'); d.setDate(d.getDate() + 1)) dias.push(d.toISOString().slice(0, 10));
+  const adsOk = ads.total && !ads.error, gaOk = !ga.error && ga.porDia;
+  const costoReg = adsOk && reg.google ? ads.total.costo / reg.google : null;
+  const avisos = [];
+  if (ga.error) avisos.push(`<b>Google Analytics:</b> ${esc(ga.error)}`);
+  if (ads.error) avisos.push(`<b>Google Ads:</b> ${esc(ads.error)}`);
+  if (ads.pendiente) avisos.push('<b>Google Ads:</b> todavía no llegaron datos. El script de Google Ads los carga una vez por día.');
+  el.innerHTML = `<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><h2 style="margin:0">Marketing</h2>
+      <div class="seg" id="mkDias">${[7, 14, 30, 90].map(d => `<button type="button" data-d="${d}" class="${d === r.dias ? 'on' : ''}">${d} días</button>`).join('')}</div>
+      <button class="btn sec" type="button" id="mkAct" style="margin-left:auto">Actualizar</button></div>
+    ${avisos.length ? `<div class="card aviso">${avisos.map(a => `<div>${a}</div>`).join('')}</div>` : ''}
+    <div class="grid">
+      <div class="card kpi"><small>Inversión en Google Ads</small><span class="n">${adsOk ? usd(ads.total.costo, ads.moneda) : '—'}</span><small>${adsOk ? num(ads.total.clics) + ' clics · CPC ' + usd(ads.total.clics ? ads.total.costo / ads.total.clics : 0, ads.moneda) : 'sin datos'}</small></div>
+      <div class="card kpi"><small>Costo por registro (Google)</small><span class="n">${costoReg === null ? '—' : usd(costoReg, ads.moneda)}</span><small>${reg.google} registros desde Google · ${adsOk ? num(ads.total.conversiones) : 0} conversiones en Ads</small></div>
+      <div class="card kpi"><small>Visitas a la web</small><span class="n">${gaOk ? num(ga.usuarios) : '—'}</span><small>${gaOk ? num(ga.sesiones) + ' sesiones · interacción ' + pct(ga.interaccion) : 'sin datos'}</small></div>
+      <div class="card kpi"><small>Registros de prueba</small><span class="n">${reg.total}</span><small>${gaOk && ga.usuarios ? 'conversión web ' + pct(reg.total / ga.usuarios) : 'en el período'}</small></div>
+    </div>
+    <div class="card"><h3>Día por día</h3>${graficoDias(dias, [
+      gaOk ? { nombre: 'Visitantes (Analytics)', color: 'var(--azul)', tipo: 'barra', valores: Object.fromEntries(ga.porDia.map(x => [x.fecha, x.usuarios])) } : null,
+      adsOk ? { nombre: 'Clics en anuncios', color: 'var(--naranja)', tipo: 'linea', valores: Object.fromEntries(ads.porDia.map(x => [x.fecha, x.clics])) } : null,
+      { nombre: 'Registros', color: 'var(--rosa)', tipo: 'linea', valores: reg.porDia }].filter(Boolean))}</div>
+    <div class="grid mk-tablas">
+      <div class="card" style="grid-column:1/-1"><h3>Campañas de Google Ads</h3>${adsOk && ads.campanias.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Campaña</th><th class="r">Clics</th><th class="r">CTR</th><th class="r">Gasto</th><th class="r">Conv.</th></tr></thead><tbody>
+        ${ads.campanias.map(c => `<tr><td>${esc(c.campania)}</td><td class="r">${num(c.clics)}</td><td class="r">${pct(c.impresiones ? c.clics / c.impresiones : 0)}</td><td class="r">${usd(c.costo, ads.moneda)}</td><td class="r">${num(c.conversiones)}</td></tr>`).join('')}</tbody></table></div>
+        ${ads.actualizado ? `<small class="mut">Datos de Google Ads al ${esc(ads.actualizado)}</small>` : ''}` : '<p class="vacio">Sin datos de campañas.</p>'}</div>
+      <div class="card"><h3>De dónde llegan (Analytics)</h3>${gaOk && ga.canales.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Fuente / medio</th><th class="r">Sesiones</th><th class="r">Conv.</th></tr></thead><tbody>
+        ${ga.canales.map(c => `<tr><td>${esc(c.canal)}</td><td class="r">${num(c.sesiones)}</td><td class="r">${num(c.conversiones)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vacio">Sin datos.</p>'}</div>
+      <div class="card"><h3>Páginas de entrada</h3>${gaOk && ga.paginas.length ? `<div style="overflow-x:auto"><table><thead><tr><th>Página</th><th class="r">Sesiones</th><th class="r">Conv.</th></tr></thead><tbody>
+        ${ga.paginas.map(c => `<tr><td>${esc(c.pagina || '/')}</td><td class="r">${num(c.sesiones)}</td><td class="r">${num(c.conversiones)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vacio">Sin datos.</p>'}</div>
+    </div>`;
+  $('mkDias').onclick = e => { const b = e.target.closest('button'); if (b) { mkDias = +b.dataset.d; cargarMarketing(); } };
+  $('mkAct').onclick = () => cargarMarketing(true);
+}
 
 /* ── Publicidad ── */
 function pintarPublicidad() {

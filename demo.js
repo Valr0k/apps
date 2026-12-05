@@ -97,6 +97,23 @@
         const p = { id: 'P' + pagos.length, fecha: hoy, cliente_id: c.id, app: c.app, negocio: c.negocio, monto: String(monto), meses: String(m), medio: d.datos.medio, nota: d.datos.nota || '' };
         pagos.push(p); ev(c.id, 'pago', 'US$' + monto + ' · ' + m + (m === 1 ? ' mes' : ' meses') + ' · ' + p.medio + ' → vence ' + c.vence);
         return ok({ cliente: Object.assign({}, c), pago: p }); }
+      case 'marketing': {
+        const n = Number(d.dias) || 30, hoyD = new Date(), porDia = [], adsDia = [], regDia = {};
+        let u = 0, cl = 0, co = 0;
+        for (let i = n - 1; i >= 0; i--) { const f = new Date(hoyD); f.setDate(f.getDate() - i); const k = f.toISOString().slice(0, 10);
+          const us = 20 + Math.round(30 * Math.abs(Math.sin(i / 3))), c = Math.round(us * .45), g = Math.round(c * .22 * 100) / 100;
+          porDia.push({ fecha: k, usuarios: us, conversiones: i % 4 ? 0 : 1 }); adsDia.push({ fecha: k, clics: c, costo: g, conversiones: i % 5 ? 0 : 1 });
+          if (i % 4 === 0) regDia[k] = 1 + (i % 3 === 0 ? 1 : 0); u += us; cl += c; co += g; }
+        const regs = Object.values(regDia).reduce((a, b) => a + b, 0);
+        return ok({ dias: n, desde: porDia[0].fecha, hasta: porDia[n - 1].fecha, registros: { total: regs, google: Math.round(regs * .7), meta: 0, porDia: regDia },
+          ga4: { usuarios: u, sesiones: Math.round(u * 1.3), interaccion: .58, conversiones: regs, porDia,
+            canales: [{ canal: 'google / cpc', sesiones: Math.round(u * .6), conversiones: Math.round(regs * .7) }, { canal: '(direct) / (none)', sesiones: Math.round(u * .25), conversiones: 1 }, { canal: 'instagram / social', sesiones: Math.round(u * .15), conversiones: 1 }],
+            paginas: [{ pagina: '/kioscos.html', sesiones: Math.round(u * .5), conversiones: 4 }, { pagina: '/camisetas.html', sesiones: Math.round(u * .25), conversiones: 2 }, { pagina: '/telefonos.html', sesiones: Math.round(u * .2), conversiones: 1 }] },
+          ads: { moneda: 'USD', actualizado: hoy + ' 06:00', total: { impresiones: cl * 14, clics: cl, costo: Math.round(co * 100) / 100, conversiones: Math.round(regs * .7) }, porDia: adsDia,
+            campanias: [{ campania: 'Kioscos - Búsqueda', impresiones: cl * 6, clics: Math.round(cl * .45), costo: Math.round(co * 45) / 100, conversiones: 3 },
+              { campania: 'Indumentaria - Búsqueda', impresiones: cl * 4, clics: Math.round(cl * .3), costo: Math.round(co * 30) / 100, conversiones: 1 },
+              { campania: 'Tecnología - Búsqueda', impresiones: cl * 4, clics: Math.round(cl * .25), costo: Math.round(co * 25) / 100, conversiones: 1 }] } });
+      }
       case 'resolverSolicitud': return ok({});
       case 'asignarPago': throw new Error('En la demostración no hay pagos sin asignar');
       case 'reintentarAlta': return ok(Object.assign({}, buscar(d.id)));
