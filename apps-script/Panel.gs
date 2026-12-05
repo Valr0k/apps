@@ -168,10 +168,43 @@ function registrar(p) {
   });
   if (!nuevo) return { ok: true, repetido: true };
   limpiarCacheResumen();
+  // Crear la app del cliente tarda (arma su planilla). Se hace en segundo plano para responderle
+  // enseguida a la landing; si no se puede programar, se hace ahora como antes.
+  if (programarAltas(nuevo.id)) return { ok: true };
+  terminarAlta(nuevo);
+  return { ok: true };
+}
+
+/** Crea la cuenta en la app y manda el mail de bienvenida. */
+function terminarAlta(nuevo) {
   let cliente = nuevo;
   try { cliente = aprovisionar(nuevo) || nuevo; } catch (err) { evento(nuevo.id, 'puente', 'Error: ' + err.message); }
   try { enviarMail(cliente, 0); } catch (err) { evento(nuevo.id, 'mail', 'No se pudo enviar: ' + err.message); }
-  return { ok: true };
+}
+
+/** Deja programada la tarea que termina las altas (corre en ~1 minuto). Devuelve false si no pudo. */
+function programarAltas(id) {
+  try {
+    const ya = ScriptApp.getProjectTriggers().some(t => t.getHandlerFunction() === 'procesarAltas');
+    if (!ya) ScriptApp.newTrigger('procesarAltas').timeBased().after(1000).create();
+    return bloqueado(() => {
+      const t = tabla('Clientes');
+      const i = indice(t, id);
+      t.filas[i].acceso = 'EN_COLA'; guardarFila(t, i);
+      return true;
+    });
+  } catch (e) { return false; }
+}
+
+/** Termina las altas que quedaron en cola. Lo dispara programarAltas y, por las dudas, el seguimiento de cada hora. */
+function procesarAltas() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'procesarAltas').forEach(t => { try { ScriptApp.deleteTrigger(t); } catch (e) {} });
+  const cola = bloqueado(() => {
+    const t = tabla('Clientes'), lista = [];
+    t.filas.forEach((f, i) => { if (f.acceso === 'EN_COLA') { f.acceso = 'PENDIENTE'; guardarFila(t, i); lista.push(Object.assign({}, f)); } });
+    return lista;
+  });
+  cola.forEach(terminarAlta);
 }
 
 /* ═════════════ SUCURSALES (un dueño con varios kioscos) ═════════════
@@ -732,6 +765,7 @@ function firmaValida(textoPlano, firma) {
 
 // paso: 0 bienvenida · 1 día 2 · 2 faltan 3 días · 3 terminó la prueba
 function procesarSeguimientos() {
+  try { procesarAltas(); } catch (e) {}
   const h = hoy(), aMandar = [], aSuspender = [];
   bloqueado(() => {
     const t = tabla('Clientes');

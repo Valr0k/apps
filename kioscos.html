@@ -147,7 +147,7 @@ footer .w{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || 'No se pudo registrar');
       form.reset(); msg.className = 'msg ok';
-      msg.textContent = '¡Listo! Te mandamos un mail con los próximos pasos. Revisá también la carpeta de spam.';
+      msg.textContent = '¡Listo! En un par de minutos te llega un mail con tu acceso. Revisá también la carpeta de spam.';
       if (window.gtag) gtag('event', 'generate_lead', { app: 'kioscos' });
       if (window.fbq) fbq('track', 'Lead');
     } catch (err) { msg.className = 'msg mal'; msg.textContent = err.message === 'Failed to fetch' ? 'Sin conexión. Probá de nuevo.' : err.message; }
