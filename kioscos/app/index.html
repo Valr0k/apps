@@ -1095,9 +1095,9 @@ if (MODO_MULTI) {
   }
 }
 
-let sesion = leerLocal("kiosco_sesion");
-
 const CLAVES_POR_KIOSCO = [ "kiosco_equipo", "kiosco_sesion", "kiosco_marca" ];
+
+let sesion = leerLocal("kiosco_sesion");
 
 function claveLocal(clave) {
   return MODO_MULTI && CLAVES_POR_KIOSCO.includes(clave) ? clave + "@" + kioscoActual : clave;

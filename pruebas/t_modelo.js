@@ -1,0 +1,15 @@
+const S = require('./sim_kiosco').crear('/home/claude/kio/Codigo.gs');
+const ALTA = (require('fs').readFileSync('/home/claude/kio/Codigo.gs','utf8').match(/CODIGO_DE_ALTA = '([^']*)'/)||[])[1];
+const c = (n, v) => console.log(v ? '✔' : '✘', n);
+S.ctx.__exp.inicializar && S.ctx.__exp.inicializar();
+const alta = n => S.ctx.__exp.crearKiosco({ negocio: 'Kiosco ' + n, responsable: 'A', email: n + '@x.com', claveAdmin: 'clave1234', codigoAlta: ALTA });
+const a = alta('uno');
+c('primera alta guarda modelo', !!S.props.PLANTILLA_KIOSCO && S.copias.includes('Kiosco · MODELO (no borrar)'));
+const modelo = S.libros[S.props.PLANTILLA_KIOSCO];
+c('el modelo no tiene datos internos ni config', !modelo.hojas.some(h => h.nombre === 'Datos internos'));
+const b = alta('dos');
+c('segunda alta copia el modelo', S.copias.some(n => /Kiosco dos/.test(n)));
+const lb = Object.values(S.libros).find(l => /Kiosco dos/.test(l.nombre));
+c('la copia tiene todas las hojas', lb.hojas.length >= modelo.hojas.length);
+c('la copia tiene su config propia', lb.hojas.some(h => h.nombre === 'Datos internos'));
+c('el modelo sigue sin config', !modelo.hojas.some(h => h.nombre === 'Datos internos'));

@@ -59,6 +59,7 @@ function crear(rutaGs, extras) {
     getSheets() { return this.hojas.slice(); } deleteSheet(h) { this.hojas = this.hojas.filter(x => x !== h); }
     getSpreadsheetTimeZone() { return ZONA; } setSpreadsheetTimeZone() {} setSpreadsheetLocale() {} getSpreadsheetLocale() { return 'es_AR'; }
   }
+  const copias = [];
   const panel = new Libro('Panel');
   const validacion = { requireValueInList() { return this; }, setAllowInvalid() { return this; }, requireDate() { return this; }, build() { return {}; } };
   const ctx = {
@@ -77,7 +78,10 @@ function crear(rutaGs, extras) {
       Access: { ANYONE_WITH_LINK: 'A' }, Permission: { VIEW: 'V' },
       getFoldersByName: () => ({ hasNext: () => false }),
       createFolder: () => ({ createFile: blob => { const id = 'F' + (++nId) + 'xxxxxxxxxxxxxxxxxxxx'; archivosDrive[id] = blob; return { getId: () => id, setSharing() {} }; } }),
-      getFileById: () => ({ moveTo() {} })
+      getFileById: id => ({ moveTo() {}, isTrashed: () => false, makeCopy: (nombre) => {
+        const o = libros[id]; if (!o) throw new Error('No existe'); copias.push(nombre);
+        const l = new Libro(nombre); o.hojas.forEach(h => { const n = l.insertSheet(h.nombre); n.g = JSON.parse(JSON.stringify(h.g)); n.maxR = h.maxR; n.maxC = h.maxC; });
+        return { getId: () => l.id }; } })
     },
     UrlFetchApp: { fetch: (u, o) => { fetches.push({ u, o }); return { getContentText: () => JSON.stringify((extras && extras.respuesta) || { ok: true }), getResponseCode: () => 200 }; } },
     ContentService: { createTextOutput: t => ({ t, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
@@ -87,6 +91,6 @@ function crear(rutaGs, extras) {
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(rutaGs, 'utf8') + '\n;this.__exp = { procesarPedido, crearKiosco, leerClientes, inicializar, hojaClientes };', ctx);
   const pedir = o => ctx.__exp.procesarPedido(JSON.parse(JSON.stringify(o)));
-  return { ctx, libros, panel, props, cache, fetches, archivosDrive, pedir };
+  return { ctx, libros, panel, props, cache, fetches, archivosDrive, pedir, copias };
 }
 module.exports = { crear };
