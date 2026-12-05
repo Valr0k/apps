@@ -89,6 +89,31 @@ function leerCertificado_(pem) {
   return { der: b, serie: serie, emisor: emisor, desde: fecha(validez[0]), hasta: fecha(validez[1]), cuit: cuit };
 }
 
+/**
+ * Firma RSA PKCS#1 v1.5 con SHA-256 hecha en JavaScript (BigInt).
+ * Utilities.computeRsaSignature no firma bien bytes arbitrarios (solo texto), y la firma CMS es binaria.
+ */
+function rsaFirmarSha256_(bytes, pkcs8Pem) {
+  const b = pemABytes_(pkcs8Pem);
+  const info = asnHijos_(b, asnLeer_(b, 0));                  // PrivateKeyInfo
+  const rsa = asnLeer_(b, info[2].inicio);                    // RSAPrivateKey dentro del OCTET STRING
+  const c = asnHijos_(b, rsa).map(el => b.slice(el.inicio, el.fin));
+  const big = a => BigInt('0x' + (a.map(x => ('0' + x.toString(16)).slice(-2)).join('') || '0'));
+  const n = big(c[1]), p = big(c[4]), q = big(c[5]), dp = big(c[6]), dq = big(c[7]), qinv = big(c[8]);
+  const k = Math.ceil(n.toString(16).length / 2);
+  const hash = sinSigno_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, conSigno_(bytes)));
+  const T = [0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20].concat(hash);
+  const em = [0x00, 0x01]; for (let i = 0; i < k - T.length - 3; i++) em.push(0xff); em.push(0x00); em.push.apply(em, T);
+  const m = big(em);
+  const potencia = (base, exp, mod) => { let r = 1n; base %= mod; while (exp > 0n) { if (exp & 1n) r = r * base % mod; base = base * base % mod; exp >>= 1n; } return r; };
+  const m1 = potencia(m, dp, p), m2 = potencia(m, dq, q);
+  let h = (qinv * ((m1 - m2) % p + p)) % p;
+  const s = m2 + h * q;
+  let hex = s.toString(16); while (hex.length < k * 2) hex = '0' + hex;
+  const out = []; for (let i = 0; i < hex.length; i += 2) out.push(parseInt(hex.substr(i, 2), 16));
+  return out;
+}
+
 /** Firma CMS (PKCS#7 SignedData con el contenido adentro) del ticket de pedido de acceso, con SHA-256 */
 function firmarCms_(textoTra, certPem, clavePem) {
   const c = leerCertificado_(certPem);
@@ -101,7 +126,7 @@ function firmarCms_(textoTra, certPem, clavePem) {
     asnSeq_(asnOid_(ARCA.OID.messageDigest), asnSet_([asnOctetos_(digest)]))
   ];
   const setAtributos = asnSet_(atributos);                         // se firma como SET (0x31)…
-  const firma = sinSigno_(Utilities.computeRsaSignature(Utilities.RsaAlgorithm.RSA_SHA_256, conSigno_(setAtributos), clavePkcs8_(clavePem)));
+  const firma = rsaFirmarSha256_(setAtributos, clavePkcs8_(clavePem));
   const signerInfo = asnSeq_(asnInt_(1), asnSeq_(c.emisor, c.serie), algSha,
     [0xA0].concat(setAtributos.slice(1)),   // …y va como [0] IMPLICIT
     asnSeq_(asnOid_(ARCA.OID.rsa), asnNull_()), asnOctetos_(firma));
