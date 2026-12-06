@@ -169,6 +169,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     <div class="tabs" role="tablist">
       <button class="activa" data-vista="chat">Chat</button>
       <button data-vista="stock">Stock</button>
+      <button data-vista="cuentas">Cuentas</button>
       <button data-vista="config">Configuración</button>
     </div>
     <button class="btn-sec" id="btn-compartir">Copiar enlace del catálogo</button>
@@ -195,6 +196,23 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
       </div>
       <p id="resumen-stock" style="color:var(--suave);font-size:14px;margin:0 0 10px"></p>
       <div id="lista-stock"></div>
+    </section>
+    <section id="vista-cuentas" class="oculto">
+      <div class="cfg-bloque">
+        <h3>Anotar en una cuenta corriente</h3>
+        <form id="form-cuenta" class="cfg-grilla" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end" autocomplete="off">
+          <label class="campo">Cliente<input name="cliente" list="lista-clientes-cc" maxlength="80" required placeholder="Nombre y apellido"></label>
+          <label class="campo">Movimiento<select name="tipo"><option value="venta">Le vendí a cuenta (debe)</option><option value="pago">Me pagó (entrega)</option></select></label>
+          <label class="campo">Monto<input name="monto" type="number" min="0.01" step="0.01" inputmode="decimal" required></label>
+          <label class="campo">Detalle<input name="detalle" maxlength="200" placeholder="Ej.: iPhone 15 128GB negro"></label>
+          <label class="campo">Medio<select name="medio"><option value="">—</option><option>Efectivo</option><option>Transferencia</option><option>Dólares</option><option>Canje</option><option>Otro</option></select></label>
+          <label class="campo">Fecha<input name="fecha" type="date"></label>
+          <button class="btn" type="submit" id="btn-cuenta">Guardar</button>
+        </form>
+        <datalist id="lista-clientes-cc"></datalist>
+      </div>
+      <p id="resumen-cuentas" style="color:var(--suave);font-size:14px;margin:0 0 10px"></p>
+      <div id="lista-cuentas"></div>
     </section>
     <section id="vista-config" class="oculto">
       <form id="form-config" novalidate>
@@ -408,13 +426,74 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     $('composer').classList.toggle('oculto', v !== 'chat');
     $('vista-stock').classList.toggle('oculto', v !== 'stock');
     $('vista-config').classList.toggle('oculto', v !== 'config');
+    $('vista-cuentas').classList.toggle('oculto', v !== 'cuentas');
     if (v === 'stock') cargarStock();
+    if (v === 'cuentas') cargarCuentas();
     if (v === 'config' && !configCargada) { configCargada = true; llenarConfig(configTienda); }
   }));
 
   $('btn-compartir').addEventListener('click', async () => {
     try { await navigator.clipboard.writeText(urlCatalogo()); avisar('Enlace copiado: ' + urlCatalogo()); }
     catch (e) { avisar(urlCatalogo()); }
+  });
+
+  /* ---------- Cuentas corrientes ---------- */
+  let movimientosCC = [], clienteAbiertoCC = '';
+  async function cargarCuentas() {
+    $('resumen-cuentas').textContent = 'Cargando…';
+    try { movimientosCC = (await llamarScript({ accion: 'cuentas', clave: clave })).movimientos || []; pintarCuentas(); }
+    catch (e) { $('resumen-cuentas').textContent = 'No pude cargar las cuentas: ' + e.message; }
+  }
+  function pintarCuentas() {
+    const porCliente = {};
+    movimientosCC.forEach(m => {
+      const k = m.cliente.trim().toLowerCase();
+      const c = porCliente[k] = porCliente[k] || { nombre: m.cliente, saldo: 0, movs: [] };
+      c.saldo += (m.tipo === 'venta' ? 1 : -1) * Number(m.monto || 0); c.movs.push(m);
+    });
+    const clientes = Object.values(porCliente).sort((a, b) => b.saldo - a.saldo);
+    $('lista-clientes-cc').innerHTML = clientes.map(c => '<option value="' + escaparHtml(c.nombre) + '">').join('');
+    const deben = clientes.filter(c => c.saldo > 0.005);
+    const total = deben.reduce((t, c) => t + c.saldo, 0);
+    $('resumen-cuentas').textContent = clientes.length ? (deben.length ? deben.length + (deben.length === 1 ? ' cliente debe ' : ' clientes deben ') + formatoUsd(total) + ' en total.' : 'Nadie te debe nada.') : 'Todavía no anotaste ventas a cuenta.';
+    $('lista-cuentas').innerHTML = clientes.map(c => {
+      const abierto = clienteAbiertoCC === c.nombre.toLowerCase();
+      const estado = c.saldo > 0.005 ? '<b style="color:var(--warn)">Debe ' + formatoUsd(c.saldo) + '</b>' : c.saldo < -0.005 ? 'A favor ' + formatoUsd(-c.saldo) : '<span style="color:var(--suave)">Al día</span>';
+      return '<div class="equipo"><div><b>' + escaparHtml(c.nombre) + '</b><div style="font-size:14px;margin-top:2px">' + estado + ' · ' + c.movs.length + ' movimiento' + (c.movs.length === 1 ? '' : 's') + '</div>' +
+        (abierto ? '<div style="margin-top:8px;font-size:14px">' + c.movs.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.creado - a.creado).map(m =>
+          '<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--linea);padding:6px 0"><span style="min-width:84px;color:var(--suave)">' + escaparHtml(String(m.fecha).split('-').reverse().join('/')) + '</span>' +
+          '<span style="flex:1">' + (m.tipo === 'venta' ? 'Venta' : 'Pago') + (m.detalle ? ': ' + escaparHtml(m.detalle) : '') + (m.medio ? ' <small style="color:var(--suave)">(' + escaparHtml(m.medio) + ')</small>' : '') + '</span>' +
+          '<b>' + (m.tipo === 'venta' ? '+' : '−') + formatoUsd(m.monto) + '</b><button class="btn-sec" data-borrar-cc="' + escaparHtml(m.id) + '" title="Borrar movimiento">✕</button></div>').join('') + '</div>' : '') +
+        '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-sec" data-ver-cc="' + escaparHtml(c.nombre) + '">' + (abierto ? 'Ocultar' : 'Ver') + '</button>' +
+        (c.saldo > 0.005 ? '<button class="btn" data-cobrar-cc="' + escaparHtml(c.nombre) + '" data-saldo="' + c.saldo + '">Cobrar</button>' : '') + '</div></div>';
+    }).join('');
+  }
+  $('lista-cuentas').addEventListener('click', async ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.verCc !== undefined) { const k = b.dataset.verCc.toLowerCase(); clienteAbiertoCC = clienteAbiertoCC === k ? '' : k; pintarCuentas(); }
+    if (b.dataset.cobrarCc !== undefined) {
+      const f = $('form-cuenta'); f.cliente.value = b.dataset.cobrarCc; f.tipo.value = 'pago'; f.monto.value = Math.round(Number(b.dataset.saldo) * 100) / 100; f.monto.focus();
+      f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    if (b.dataset.borrarCc) {
+      if (!confirm('¿Borrar este movimiento? El saldo del cliente se recalcula.')) return;
+      b.disabled = true;
+      try { movimientosCC = (await llamarScript({ accion: 'cuentaBorrar', clave: clave, id: b.dataset.borrarCc })).movimientos || []; pintarCuentas(); avisar('Movimiento borrado'); }
+      catch (e) { b.disabled = false; avisar('No se pudo borrar: ' + e.message); }
+    }
+  });
+  $('form-cuenta').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const f = ev.target, boton = $('btn-cuenta');
+    const datos = { cliente: f.cliente.value.trim(), tipo: f.tipo.value, monto: Number(f.monto.value), detalle: f.detalle.value.trim(), medio: f.medio.value, fecha: f.fecha.value };
+    if (!datos.cliente || !(datos.monto > 0)) { avisar('Completá el cliente y un monto mayor a 0'); return; }
+    boton.disabled = true;
+    try {
+      movimientosCC = (await llamarScript({ accion: 'cuentaMovimiento', clave: clave, datos: datos })).movimientos || [];
+      clienteAbiertoCC = datos.cliente.toLowerCase(); f.monto.value = ''; f.detalle.value = ''; pintarCuentas();
+      avisar(datos.tipo === 'venta' ? 'Venta anotada en la cuenta de ' + datos.cliente : 'Pago registrado');
+    } catch (e) { avisar('No se pudo guardar: ' + e.message); }
+    finally { boton.disabled = false; }
   });
 
   /* ---------- Configuración ---------- */

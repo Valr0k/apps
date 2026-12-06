@@ -19,6 +19,8 @@ const CARPETA_LOGOS = 'Catálogos - logos';
 const HOJA_STOCK = 'Stock';
 const HOJA_HISTORIAL = 'Historial';
 const HOJA_CONFIG = 'Config';
+const HOJA_CUENTAS = 'Cuentas';
+const COLUMNAS_CUENTAS = ['id', 'fecha', 'cliente', 'tipo', 'detalle', 'monto', 'medio', 'creado'];
 
 const COLUMNAS = ['id', 'clave', 'tipo', 'marca', 'modelo', 'capacidad_gb', 'color', 'bateria',
   'estado', 'precio_proveedor', 'precio_venta', 'cantidad', 'disponible', 'actualizado', 'linea_original',
@@ -249,6 +251,9 @@ function doPost(e) {
       case 'quitarLogo': return responderJson(quitarLogo());
       case 'cambiarClave': return responderJson(cambiarClaveNegocio(n, pedido.claveNueva));
       case 'recalcularPrecios': return responderJson(recalcularPrecios());
+      case 'cuentas': return responderJson({ ok: true, movimientos: leerCuentas() });
+      case 'cuentaMovimiento': return responderJson(agregarMovimientoCuenta(pedido.datos || {}));
+      case 'cuentaBorrar': return responderJson(borrarMovimientoCuenta(String(pedido.id || '')));
       default: return responderJson({ ok: false, error: 'Acción desconocida' });
     }
   } catch (err) {
@@ -722,6 +727,59 @@ function limpiarEstado(estado) {
 /** Un texto que empieza con = + - @ la planilla lo tomaría como fórmula: se guarda como texto. */
 function sinFormula(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }
 function filaSinFormulas(f) { return f.map(sinFormula); }
+
+/* =================== CUENTAS CORRIENTES ===================
+ * Ventas a cuenta y pagos de cada cliente. El saldo de un cliente = ventas − pagos.
+ */
+function hojaCuentas() {
+  const ss = libro();
+  let hoja = ss.getSheetByName(HOJA_CUENTAS);
+  if (!hoja) {
+    hoja = ss.insertSheet(HOJA_CUENTAS);
+    hoja.getRange(1, 1, 1, COLUMNAS_CUENTAS.length).setValues([COLUMNAS_CUENTAS]).setFontWeight('bold');
+    hoja.setFrozenRows(1);
+  }
+  return hoja;
+}
+
+function leerCuentas() {
+  const hoja = hojaCuentas();
+  if (hoja.getLastRow() < 2) return [];
+  return hoja.getRange(2, 1, hoja.getLastRow() - 1, COLUMNAS_CUENTAS.length).getValues().map(f => {
+    const o = {}; COLUMNAS_CUENTAS.forEach((c, i) => { o[c] = f[i] instanceof Date ? Utilities.formatDate(f[i], 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd') : f[i]; });
+    o.monto = Number(o.monto) || 0; o.cliente = String(o.cliente); return o;
+  }).filter(o => o.id);
+}
+
+function agregarMovimientoCuenta(d) {
+  const cliente = limpiarTexto(d.cliente).slice(0, 80);
+  if (!cliente) throw new Error('Escribí el nombre del cliente');
+  const tipo = d.tipo === 'pago' ? 'pago' : d.tipo === 'venta' ? 'venta' : '';
+  if (!tipo) throw new Error('Tipo de movimiento inválido');
+  const monto = Math.round(Number(d.monto) * 100) / 100;
+  if (!(monto > 0) || monto > 1e9) throw new Error('El monto tiene que ser mayor a 0');
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || '')) ? String(d.fecha) : Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd');
+  const fila = [Utilities.getUuid().slice(0, 8), fecha, cliente, tipo, limpiarTexto(d.detalle).slice(0, 200), monto, limpiarTexto(d.medio).slice(0, 40), Date.now()];
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const hoja = hojaCuentas();
+    hoja.getRange(hoja.getLastRow() + 1, 1, 1, fila.length).setNumberFormat('@').setValues([filaSinFormulas(fila.map(String))]);
+  } finally { candado.releaseLock(); }
+  return { ok: true, movimientos: leerCuentas() };
+}
+
+function borrarMovimientoCuenta(id) {
+  if (!/^[\w-]{1,40}$/.test(id)) throw new Error('Movimiento inválido');
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const hoja = hojaCuentas();
+    const ids = hoja.getLastRow() < 2 ? [] : hoja.getRange(2, 1, hoja.getLastRow() - 1, 1).getValues().map(f => String(f[0]));
+    const i = ids.indexOf(id);
+    if (i < 0) throw new Error('Ese movimiento ya no existe');
+    hoja.deleteRow(i + 2);
+  } finally { candado.releaseLock(); }
+  return { ok: true, movimientos: leerCuentas() };
+}
 
 function limpiarTexto(valor) {
   if (valor === null || valor === undefined) return '';
