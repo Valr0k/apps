@@ -28,7 +28,7 @@ const ESQUEMA = {
     ["costo", "numero", "Costo"], ["precio", "numero", "Precio"], ["stock", "numero", "Stock total"],
     ["talles", "json", "Talles (no editar)"], ["tallesActivos", "json", "Talles que manejo (no editar)"],
     ["notas", "texto", "Notas"], ["creado", "numero", "Creado"], ["codigo", "texto", "Código de barras"],
-    ["colores", "json", "Colores (no editar)"]] },
+    ["colores", "json", "Colores (no editar)"], ["imagen", "texto", "Imagen"]] },
   ventas: { hoja: "Ventas", campos: [
     ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["clienteNombre", "texto", "Cliente"], ["clienteId", "texto", "ID cliente"],
     ["detalle", "texto", "Detalle"], ["unidades", "numero", "Unidades"], ["total", "numero", "Total"],
@@ -64,6 +64,8 @@ function doPost(e) {
     const slug = normalizarSlug(pedido.negocio);
     // Marca pública (nombre, logo y colores): la pantalla de ingreso la muestra antes de poner la clave
     if (pedido.accion === "marca") return responder({ ok: true, marca: leerMarca(slug) });
+    // Catálogo público: solo lo que tiene stock, sin costos ni notas
+    if (pedido.accion === "catalogo") return responder(catalogoPublico(slug));
     controlarIntentos(slug || "dueno", false);
     if (!slug) {
       // Tu negocio (One Touch): esta misma planilla y tu clave
@@ -87,6 +89,7 @@ function doPost(e) {
     if (pedido.accion === "notaCreditoVenta") return responder({ ok: true, factura: notaCreditoVenta(slug, pedido.datos || {}) });
     if (pedido.accion === "guardarMarca") return responder({ ok: true, marca: guardarMarca(slug, pedido.marca || {}) });
     if (pedido.accion === "subirLogo") return responder({ ok: true, logo: subirLogo(slug, pedido.archivo || {}) });
+    if (pedido.accion === "subirImagen") return responder({ ok: true, url: subirLogo(slug, pedido.archivo || {}, "Vestuario - fotos", "foto") });
     if (pedido.accion === "escribir") {
       const candado = LockService.getScriptLock();
       candado.waitLock(25000); // si escriben la PC y el celular a la vez, van de a uno
@@ -150,6 +153,27 @@ function notaCreditoVenta(slug, d) {
   return r;
 }
 
+/* ===================== Catálogo público ===================== */
+function catalogoPublico(slug) {
+  if (!slug) return { ok: false, error: "Falta el negocio en el link (?n=)" };
+  const n = buscarNegocio(slug);
+  if (!n) return { ok: false, error: "No encontramos ese catálogo" };
+  if (!negocioActivo(n)) return { ok: false, error: "Este catálogo no está disponible por ahora." };
+  const cache = CacheService.getScriptCache(), clave = "cat_" + slug;
+  const guardado = cache.get(clave);
+  if (guardado) return JSON.parse(guardado);
+  LIBRO = SpreadsheetApp.openById(n.planilla_id);
+  const productos = leerColeccion("productos").map(p => {
+    const talles = {};
+    Object.keys(p.talles || {}).forEach(t => { const c = Math.floor(Number(p.talles[t]) || 0); if (c > 0) talles[t] = c; });
+    return { id: p.id, club: p.club, liga: p.liga, temporada: p.temporada, modelo: p.modelo, version: p.version, tipoTalle: p.tipoTalle,
+      precio: Number(p.precio) || 0, talles: talles, colores: Array.isArray(p.colores) ? p.colores : [], imagen: /^https:\/\/lh3\.googleusercontent\.com\//.test(p.imagen || "") ? p.imagen : "" };
+  }).filter(p => Object.keys(p.talles).length && p.precio > 0);
+  const r = { ok: true, marca: leerMarca(slug), productos: productos };
+  try { cache.put(clave, JSON.stringify(r), 120); } catch (e) { /* muy grande para la caché: se arma cada vez */ }
+  return r;
+}
+
 /* ===================== Mi marca ===================== */
 // Se guarda en las propiedades del script: marca_<código del negocio> (marca_dueno para tu negocio).
 
@@ -160,7 +184,8 @@ function leerMarca(slug) {
   try { m = JSON.parse(PropertiesService.getScriptProperties().getProperty("marca_" + (slug || "dueno")) || "{}") || {}; } catch (e) { m = {}; }
   const n = slug ? buscarNegocio(slug) : null;
   return { nombre: String(m.nombre || (n && n.nombre) || ""), logo: /^https:\/\//.test(m.logo || "") ? m.logo : "",
-    colorPrincipal: colorValido(m.colorPrincipal), colorAcento: colorValido(m.colorAcento) };
+    colorPrincipal: colorValido(m.colorPrincipal), colorAcento: colorValido(m.colorAcento),
+    whatsapp: String(m.whatsapp || ""), instagram: String(m.instagram || ""), aviso: String(m.aviso || "") };
 }
 
 function guardarMarca(slug, m) {
@@ -168,20 +193,23 @@ function guardarMarca(slug, m) {
   if ((c1 && !colorValido(c1)) || (c2 && !colorValido(c2))) throw new Error("Color inválido");
   const logo = String(m.logo || "").trim();
   if (logo && !/^https:\/\/[^\s"'<>]+$/.test(logo)) throw new Error("El logo tiene que ser una dirección https://");
-  const marca = { nombre: String(m.nombre || "").trim().slice(0, 40), logo: logo.slice(0, 500), colorPrincipal: colorValido(c1), colorAcento: colorValido(c2) };
+  const whatsapp = String(m.whatsapp || "").replace(/\D/g, "");
+  if (whatsapp && (whatsapp.length < 8 || whatsapp.length > 15)) throw new Error("El WhatsApp tiene que tener entre 8 y 15 números (con código de país, ej. 5491112345678)");
+  const marca = { nombre: String(m.nombre || "").trim().slice(0, 40), logo: logo.slice(0, 500), colorPrincipal: colorValido(c1), colorAcento: colorValido(c2),
+    whatsapp: whatsapp, instagram: String(m.instagram || "").replace(/[^A-Za-z0-9._]/g, "").slice(0, 30), aviso: String(m.aviso || "").replace(/\s+/g, " ").trim().slice(0, 200) };
   PropertiesService.getScriptProperties().setProperty("marca_" + (slug || "dueno"), JSON.stringify(marca));
   return leerMarca(slug);
 }
 
 /** Guarda el logo en tu Drive (carpeta "Vestuario - logos"), compartido solo para ver. */
-function subirLogo(slug, a) {
+function subirLogo(slug, a, nombreCarpeta, prefijo) {
   const tipos = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
   if (!tipos[a.tipo]) throw new Error("El logo tiene que ser PNG, JPG o WEBP");
   const base64 = String(a.base64 || "").replace(/^data:[^,]+,/, "");
   if (!base64 || base64.length > 1400000) throw new Error("La imagen es muy pesada (máximo 1 MB)");
-  const blob = Utilities.newBlob(Utilities.base64Decode(base64), a.tipo, "logo-" + (slug || "dueno") + "-" + Date.now() + "." + tipos[a.tipo]);
-  const it = DriveApp.getFoldersByName("Vestuario - logos");
-  const carpetaLogos = it.hasNext() ? it.next() : DriveApp.createFolder("Vestuario - logos");
+  const blob = Utilities.newBlob(Utilities.base64Decode(base64), a.tipo, (prefijo || "logo") + "-" + (slug || "dueno") + "-" + Date.now() + "." + tipos[a.tipo]);
+  const it = DriveApp.getFoldersByName(nombreCarpeta || "Vestuario - logos");
+  const carpetaLogos = it.hasNext() ? it.next() : DriveApp.createFolder(nombreCarpeta || "Vestuario - logos");
   const archivo = carpetaLogos.createFile(blob);
   archivo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return "https://lh3.googleusercontent.com/d/" + archivo.getId();
@@ -370,6 +398,7 @@ function validarRegistro(col, o) {
   if (col === "productos") {
     noNeg(o.costo, "El costo"); noNeg(o.precio, "El precio");
     Object.keys(o.talles || {}).forEach(t => noNeg(o.talles[t], "El stock del talle " + t));
+    if (o.imagen && !/^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+$/.test(String(o.imagen))) throw new Error("La imagen no es válida");
   }
   if (col === "ventas") {
     noNeg(o.total, "El total"); noNeg(o.descuento, "El descuento"); noNeg(o.envio, "El envío");

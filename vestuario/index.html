@@ -546,6 +546,7 @@ async function cargarMarcaPublica() {
   } catch (e) {}
 }
 
+function urlCatalogo() { return location.origin + location.pathname.replace(/[^/]*$/, "") + "catalogo.html?n=" + encodeURIComponent(NEGOCIO); }
 function vistaMarca() {
   const m = marca || {};
   if (!conexion) return cabecera("Mi marca", "Tu nombre, tu logo y tus colores", "") + `<div class="panel"><p class="tenue" style="margin:0">Para guardar tu marca primero ingresá con tu clave en <a href="#conexion" style="color:var(--menta)">Mi cuenta</a>.</p></div>`;
@@ -558,6 +559,9 @@ function vistaMarca() {
           <label class="btn" style="cursor:pointer">📷 Subir logo<input type="file" id="mmArchivo" accept="image/png,image/jpeg,image/webp" hidden></label>
           ${m.logo ? '<button type="button" class="btn" data-accion="quitar-logo">Quitar</button>' : ""}</div>
         <p class="tenue" style="font-size:13px;margin:6px 0 0">PNG, JPG o WEBP de hasta 1 MB. Mejor si es cuadrado.</p>
+        <div class="campo" style="margin-top:14px"><label for="mmWhatsapp">WhatsApp para el catálogo</label><input id="mmWhatsapp" inputmode="tel" maxlength="20" value="${esc(m.whatsapp || "")}" placeholder="5491112345678 (con 54 y 9, sin 0 ni 15)"></div>
+        <div class="campo" style="margin-top:10px"><label for="mmInstagram">Instagram</label><input id="mmInstagram" maxlength="31" value="${esc(m.instagram || "")}" placeholder="usuario, sin @"></div>
+        <div class="campo" style="margin-top:10px"><label for="mmAvisoCat">Aviso en el catálogo (opcional)</label><input id="mmAvisoCat" maxlength="200" value="${esc(m.aviso || "")}" placeholder="Ej.: Envíos a todo el país · Retiro en Palermo"></div>
       </div>
       <div>
         <label class="mm-color"><input type="color" id="mmPrincipal" value="${esc(m.colorPrincipal || ORIGINALES.principal)}"><b>Color principal</b><small>Botones, menú y detalles</small></label>
@@ -569,7 +573,10 @@ function vistaMarca() {
         <div class="c"><span class="b">Nueva venta</span><span class="ch">Pendiente de pago</span></div></div>
     </div>
     <div class="acciones" style="margin-top:16px"><button class="btn principal-btn" type="submit" id="mmGuardar">Guardar mi marca</button></div>
-  </form></div>` + panelArca();
+  </form></div>` + (NEGOCIO ? `<div class="panel" style="margin-top:16px"><h3 style="margin-top:0">🛍️ Tu catálogo online</h3>
+    <p class="tenue" style="margin-top:-4px">Una página con tus camisetas en stock, fotos, talles y precio, para compartir en Instagram y WhatsApp. Tus clientes te consultan por WhatsApp con la camiseta y el talle ya elegidos.</p>
+    <div class="acciones"><a class="btn" href="${esc(urlCatalogo())}" target="_blank" rel="noopener">Ver catálogo</a> <button type="button" class="btn principal-btn" data-accion="copiar-catalogo">Copiar enlace</button></div>
+    ${marca && marca.whatsapp ? "" : `<p class="tenue" style="font-size:13px">Cargá tu WhatsApp arriba para que aparezca el botón «Consultar».</p>`}</div>` : "") + panelArca();
 }
 
 /* ---------- Factura electrónica (ARCA) ---------- */
@@ -646,10 +653,27 @@ async function guardarMarcaUI(logo) {
   const btn = document.getElementById("mmGuardar"); if (btn) btn.disabled = true;
   try {
     const nueva = { nombre: document.getElementById("mmNombre").value.trim(), logo: logo !== undefined ? logo : (marca.logo || ""),
-      colorPrincipal: document.getElementById("mmPrincipal").value, colorAcento: document.getElementById("mmAcento").value };
+      colorPrincipal: document.getElementById("mmPrincipal").value, colorAcento: document.getElementById("mmAcento").value,
+      whatsapp: document.getElementById("mmWhatsapp").value, instagram: document.getElementById("mmInstagram").value.replace(/^@/, ""), aviso: document.getElementById("mmAvisoCat").value };
     const r = await llamar({ accion: "guardarMarca", marca: nueva });
     aplicarMarca(r.marca, true); render(); toast("Tu marca quedó guardada.");
   } catch (e) { toast(e.message || "No se pudo guardar la marca.", true); if (btn) btn.disabled = false; }
+}
+
+/** Achica una foto en el navegador (lado mayor = max px) y la devuelve como JPEG en base64. */
+function achicarImagen(archivo, max) {
+  return new Promise((ok, mal) => {
+    if (!/^image\//.test(archivo.type)) { mal(new Error("Elegí una imagen (JPG, PNG o WEBP).")); return; }
+    const url = URL.createObjectURL(archivo), img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); mal(new Error("No pude leer esa imagen.")); };
+    img.src = url;
+  });
 }
 
 async function subirLogoUI(archivo) {
@@ -833,7 +857,7 @@ function vistaStock() {
       const margen = Number(p.precio) > 0 ? Math.round((Number(p.precio) - Number(p.costo)) / Number(p.precio) * 100) : 0;
       const tl = tallesDe(p).filter(t => (p.tallesActivos || []).includes(t) || Number((p.talles || {})[t]) > 0);
       return `<tr>
-      <td><div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.temporada || "")}</span></div><div class="tenue" style="font-size:13px">${esc([p.modelo, p.version, p.liga, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · ")) || "Completá modelo y versión"}</div></td>
+      <td><div style="display:flex;gap:10px;align-items:center">${p.imagen ? `<img src="${esc(p.imagen)}" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none">` : ""}<div><div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.temporada || "")}</span></div><div class="tenue" style="font-size:13px">${esc([p.modelo, p.version, p.liga, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · ")) || "Completá modelo y versión"}</div></div></div></td>
       <td><div class="talles">${tl.length ? tl.map(t => { const n = Number((p.talles || {})[t]) || 0; return `<span class="chip ${n === 0 ? "cero" : n <= UMBRAL_STOCK_BAJO ? "naranja" : "menta"}">${esc(t)} ${n}</span>`; }).join("") : `<span class="tenue">—</span>`}</div></td>
       <td class="num">${stockTotal(p)}</td>
       <td class="num">${pesos(p.costo)}</td>
@@ -931,6 +955,11 @@ function modalProducto(p) {
       <div class="campo"><label for="pTipo">Talles</label><select id="pTipo"><option value="adulto"${p.tipoTalle !== "nino" ? " selected" : ""}>Adulto</option><option value="nino"${p.tipoTalle === "nino" ? " selected" : ""}>Niño</option></select></div>
       <div class="campo"><label for="pCosto">Costo por unidad ($)</label><input id="pCosto" type="number" min="0" step="1" inputmode="numeric" value="${esc(p.costo)}" required></div>
       <div class="campo"><label for="pPrecio">Precio de venta ($)</label><input id="pPrecio" type="number" min="0" step="1" inputmode="numeric" value="${esc(p.precio)}" required></div>
+      <div class="campo completo"><label>Foto (opcional)</label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><img id="pFotoVista" alt="" style="width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--borde, #ddd);${p.imagen ? "" : "display:none"}" src="${esc(p.imagen || "")}">
+        <label class="btn chico" style="cursor:pointer">📷 ${p.imagen ? "Cambiar foto" : "Subir foto"}<input type="file" id="pFotoArchivo" accept="image/*" hidden></label>
+        <button type="button" class="btn chico" id="pFotoQuitar" style="${p.imagen ? "" : "display:none"}">Quitar</button><input type="hidden" id="pImagen" value="${esc(p.imagen || "")}">
+        <small class="tenue" id="pFotoAviso">Se ve en tu catálogo. Se achica sola antes de subirse.</small></div></div>
       <div class="campo completo"><label for="pColores">Colores (opcional)</label><input id="pColores" value="${esc(coloresDe(p).join(", "))}" placeholder="Ej.: Negro, Blanco, Azul — separados por coma"><small class="tenue">Si cargás colores, el stock se lleva por color y talle.</small></div>
       <div class="campo completo"><label>Unidades por talle <span class="tenue">(dejá vacío el talle que no manejás)</span></label><div id="pTalles"></div></div>
       <div class="campo"><label for="pCodigo">Código de barras (opcional)</label><div style="display:flex;gap:6px"><input id="pCodigo" inputmode="numeric" maxlength="40" value="${esc(p.codigo || "")}" style="flex:1;min-width:0"><button type="button" class="btn chico" data-escanear-codigo title="Escanear" aria-label="Escanear código de barras">📷</button></div></div>
@@ -955,6 +984,21 @@ function modalProducto(p) {
     cont.innerHTML = colores.length ? colores.map(c => `<div style="margin:0 0 10px"><div class="tenue" style="margin:0 0 4px;font-weight:600">${esc(c)}</div>${grilla(c)}</div>`).join("") : grilla("");
   };
   pintarTalles();
+  m.querySelector("#pFotoArchivo").addEventListener("change", async ev => {
+    const archivo = ev.target.files[0]; ev.target.value = ""; if (!archivo) return;
+    const aviso = m.querySelector("#pFotoAviso");
+    if (!conexion) { aviso.textContent = "Para subir fotos primero ingresá con tu clave."; return; }
+    try {
+      aviso.textContent = "Subiendo foto…";
+      const base64 = await achicarImagen(archivo, 900);
+      const r = await llamar({ accion: "subirImagen", archivo: { tipo: "image/jpeg", base64 } });
+      m.querySelector("#pImagen").value = r.url; const v = m.querySelector("#pFotoVista"); v.src = r.url; v.style.display = "";
+      m.querySelector("#pFotoQuitar").style.display = ""; aviso.textContent = "Foto lista. Guardá la camiseta para que quede.";
+    } catch (e) { aviso.textContent = "No se pudo subir la foto: " + (e.message || e); }
+  });
+  m.querySelector("#pFotoQuitar").addEventListener("click", () => {
+    m.querySelector("#pImagen").value = ""; m.querySelector("#pFotoVista").style.display = "none"; m.querySelector("#pFotoQuitar").style.display = "none";
+  });
   let tColores; m.querySelector("#pColores").addEventListener("input", () => { clearTimeout(tColores); tColores = setTimeout(pintarTalles, 350); });
   m.querySelector("[data-escanear-codigo]").addEventListener("click", () => window.Escaner && Escaner.abrir(c => { m.querySelector("#pCodigo").value = c; }));
   m.querySelector("#pTipo").addEventListener("change", () => { p = { ...p, talles: {}, tallesActivos: m.querySelector("#pTipo").value === "nino" ? ["6", "8", "10", "12", "14"] : ["S", "M", "L", "XL", "XXL"] }; pintarTalles(); });
@@ -973,7 +1017,7 @@ function modalProducto(p) {
     const obj = {
       id: nuevo ? nuevoId() : p.id, club, liga: m.querySelector("#pLiga").value.trim(), temporada: m.querySelector("#pTemporada").value.trim(),
       modelo: m.querySelector("#pModelo").value, version: m.querySelector("#pVersion").value, tipoTalle: m.querySelector("#pTipo").value,
-      talles, tallesActivos: activos, colores: listaColores(m.querySelector("#pColores").value), costo: numero(m.querySelector("#pCosto").value), precio: numero(m.querySelector("#pPrecio").value),
+      talles, tallesActivos: activos, colores: listaColores(m.querySelector("#pColores").value), imagen: m.querySelector("#pImagen").value, costo: numero(m.querySelector("#pCosto").value), precio: numero(m.querySelector("#pPrecio").value),
       notas: m.querySelector("#pNotas").value.trim(), creado: p.creado || Date.now(), codigo: m.querySelector("#pCodigo").value.trim(),
     };
     const btn = m.querySelector("[data-guardar]"); btn.disabled = true;
@@ -1464,6 +1508,7 @@ document.addEventListener("input", e => { if (["mmPrincipal", "mmAcento", "mmNom
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-accion]"); if (!a) return;
   if (a.dataset.accion === "quitar-logo") guardarMarcaUI("");
+  if (a.dataset.accion === "copiar-catalogo") { (navigator.clipboard ? navigator.clipboard.writeText(urlCatalogo()) : Promise.reject()).then(() => toast("Enlace copiado: " + urlCatalogo())).catch(() => toast(urlCatalogo())); }
   if (a.dataset.accion === "colores-originales") { document.getElementById("mmPrincipal").value = ORIGINALES.principal; document.getElementById("mmAcento").value = ORIGINALES.acento; vistaPreviaMarca(); }
 });
 document.addEventListener("submit", async e => {
