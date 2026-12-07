@@ -42,6 +42,8 @@ main{max-width:1240px;margin:0 auto;padding:18px max(5vw,16px) 40px}
 .seccion h2 span{font-family:Geist,sans-serif;font-size:13px;color:var(--suave);font-weight:500;letter-spacing:0}
 .seccion h2::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,var(--oro-osc),transparent)}
 .grilla-mini{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.mini-foto{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:10px;background:#fff;margin-bottom:4px}
+.hoja-foto{width:100%;max-height:42vh;object-fit:contain;border-radius:12px;background:#fff}
 .mini{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:5px;padding:12px;min-height:122px;border-radius:14px;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--linea);color:var(--ink);transition:border-color .2s,transform .15s}
 .mini:hover{border-color:var(--oro-osc)}
 .mini:active{transform:scale(.98)}
@@ -156,7 +158,8 @@ footer a{color:var(--acento-texto)}
 <script src="config.js"></script>
 <script>
 {
-  let equipos = [];
+  let equipos = [], imagenes = {};
+  const fotoDe = g => imagenes[claveFoto(g.items[0])] || '';
   let whatsapp = '';
   let tipo = 'Todos';
   const grilla = document.getElementById('grilla');
@@ -318,7 +321,9 @@ footer a{color:var(--acento-texto)}
       (TIENDA.canje ? '<a class="canje" href="https://wa.me/' + whatsapp + '?text=' + textoCanje + '" target="_blank" rel="noopener" title="' + escaparHtml(TIENDA.canje) + '">Entregar mi equipo</a>' : '') : '';
     const desde = g.minimo !== g.maximo ? '<div class="desde">Desde ' + formatoUsd(g.minimo) + '</div>' : '';
     const specs = g.configs.length > 1 ? (g.chip || '') : [g.chip, c.etiqueta].filter(Boolean).join(' · ');
-    return '<div class="arriba"><div><div class="modelo">' + escaparHtml(conMarca) + '</div>' +
+    const foto = fotoDe(g);
+    return (foto ? '<img class="hoja-foto" src="' + escaparHtml(foto) + '" alt="' + escaparHtml(conMarca) + '" loading="lazy">' : '') +
+      '<div class="arriba"><div><div class="modelo">' + escaparHtml(conMarca) + '</div>' +
       (specs ? '<div class="specs">' + escaparHtml(specs) + '</div>' : '') + desde + '</div>' +
       '<span class="tipo ' + escaparHtml(g.tipo) + '">' + escaparHtml(g.tipo) + '</span></div>' +
       selectores + bateria +
@@ -408,7 +413,9 @@ footer a{color:var(--acento-texto)}
     } else if (g.configs[0].etiqueta) {
       sub = [sub, g.configs[0].etiqueta].filter(Boolean).join(' · ');
     }
+    const foto = fotoDe(g);
     return '<button type="button" class="mini" data-g="' + escaparHtml(g.clave) + '">' +
+      (foto ? '<img class="mini-foto" src="' + escaparHtml(foto) + '" alt="" loading="lazy">' : '') +
       '<span class="mini-tipo ' + escaparHtml(g.tipo) + '">' + escaparHtml(g.tipo) + '</span>' +
       '<span class="mini-nombre">' + escaparHtml(conMarca) + '</span>' +
       (sub ? '<span class="mini-sub">' + escaparHtml(sub) + '</span>' : '') +
@@ -479,7 +486,7 @@ footer a{color:var(--acento-texto)}
         throw new Error(r.error);
       }
       pintarTienda(r.tienda || {});
-      equipos = r.equipos;
+      equipos = r.equipos; imagenes = r.imagenes || {};
       whatsapp = (r.tienda || {}).whatsapp || '';
       const fechas = equipos.map(e => new Date(e.actualizado)).filter(d => !isNaN(d));
       if (fechas.length && !(r.tienda || {}).subtitulo) {

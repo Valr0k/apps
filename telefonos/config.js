@@ -50,6 +50,11 @@ function textoCapacidad(gb) {
 }
 
 /** Un producto = mismo tipo, marca, modelo y chip (RAM, capacidad y color son variantes). */
+/** La foto es la misma para nuevo y usado: marca + modelo + chip. */
+function claveFoto(eq) {
+  return [eq.marca, eq.modelo, chipDe(eq.detalle)].join('|').toLowerCase().trim();
+}
+
 function claveProducto(eq) {
   return [eq.tipo, eq.marca, eq.modelo, chipDe(eq.detalle)].join('|').toLowerCase();
 }

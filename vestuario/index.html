@@ -845,7 +845,7 @@ function vistaStock() {
     (!filtros.stockSoloConStock || stockTotal(p) > 0));
   lista.sort((a, c) => normalizar(a.club).localeCompare(normalizar(c.club)) || String(c.temporada || "").localeCompare(String(a.temporada || "")));
   const unidades = lista.reduce((a, p) => a + stockTotal(p), 0);
-  return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<button class="btn" data-accion="importar-productos">⬆ Importar Excel</button> <button class="btn principal-btn" data-accion="nuevo-producto">+ Nueva camiseta</button>`) + `
+  return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<button class="btn" data-accion="importar-productos">⬆ Importar Excel</button> <button class="btn" data-accion="exportar-tiendanube" title="Archivo para la carga masiva de Tiendanube">⬇ Para Tiendanube</button> <button class="btn principal-btn" data-accion="nuevo-producto">+ Nueva camiseta</button>`) + `
   <div class="filtros">
     <input type="search" id="stockBuscar" placeholder="Buscar club, liga, temporada…" value="${esc(filtros.stockBuscar)}">
     <select id="stockVersion">${opciones(VERSIONES, filtros.stockVersion, "Todas las versiones")}</select>
@@ -1439,6 +1439,23 @@ document.addEventListener("click", e => {
     case "ir-stock": cerrarModal(); location.hash = "stock"; break;
     case "nuevo-producto": modalProducto(); break;
     case "importar-productos": importarCamisetas(); break;
+    case "exportar-tiendanube": {
+      const prods = datos.productos.map(p => {
+        const claves = tallesDe(p).filter(t => (p.tallesActivos || []).includes(t) || Number((p.talles || {})[t]) > 0);
+        return {
+          nombre: [p.club, p.temporada, p.modelo, p.version].filter(Boolean).join(" "), categoria: p.liga || "", marca: (marca && marca.nombre) || "",
+          descripcion: [p.club, p.liga, p.temporada, p.modelo, p.version, p.tipoTalle === "nino" ? "Talle niño" : ""].filter(Boolean).join(" · "),
+          variantes: claves.map(k => {
+            const partes = String(k).split(" · "), talle = partes.pop(), color = partes.join(" · ");
+            return { props: color ? [["Color", color], ["Talle", talle]] : [["Talle", talle]], precio: p.precio, costo: p.costo, stock: Number((p.talles || {})[k]) || 0, codigo: p.codigo || "" };
+          })
+        };
+      }).filter(p => p.variantes.length);
+      if (!prods.length) { toast("Todavía no hay camisetas para exportar.", true); break; }
+      Tiendanube.descargar(prods, "camisetas");
+      toast(`Listo: ${prods.length} camisetas. En Tiendanube andá a Productos › Importar y subí el archivo.`);
+      break;
+    }
     case "facturar-venta": { const v = datos.ventas.find(x => x.id === id); if (v) facturarVentaUI(v); break; }
     case "arca-guardar": arcaAccion("guardar"); break;
     case "arca-csr": arcaAccion("csr"); break;
@@ -1552,6 +1569,7 @@ cargarMarcaPublica();
 </script>
 <script src="../escaner.js"></script>
 <script src="../importar.js"></script>
+<script src="../tiendanube.js"></script>
 <script src="../arca-cliente.js"></script>
 </body>
 </html>

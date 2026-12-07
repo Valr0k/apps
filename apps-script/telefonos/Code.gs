@@ -20,6 +20,8 @@ const HOJA_STOCK = 'Stock';
 const HOJA_HISTORIAL = 'Historial';
 const HOJA_CONFIG = 'Config';
 const HOJA_CUENTAS = 'Cuentas';
+const HOJA_IMAGENES = 'Imagenes';
+const CARPETA_FOTOS = 'Catálogos - fotos';
 const COLUMNAS_CUENTAS = ['id', 'fecha', 'cliente', 'tipo', 'detalle', 'monto', 'medio', 'creado'];
 
 const COLUMNAS = ['id', 'clave', 'tipo', 'marca', 'modelo', 'capacidad_gb', 'color', 'bateria',
@@ -235,7 +237,7 @@ function doPost(e) {
     }
     if (!negocioActivo(n)) return responderJson({ ok: false, suspendido: true, error: 'Tu cuenta está suspendida o vencida. Comunicate con tu proveedor del sistema.' });
     seleccionarNegocio(n);
-    if (n.slug === SLUG_DEMO && ['guardarConfig', 'subirLogo', 'quitarLogo', 'cambiarClave', 'interpretar', 'recalcularPrecios'].indexOf(accion) !== -1) {
+    if (n.slug === SLUG_DEMO && ['guardarConfig', 'subirLogo', 'quitarLogo', 'cambiarClave', 'interpretar', 'recalcularPrecios', 'subirImagenProducto', 'quitarImagenProducto'].indexOf(accion) !== -1) {
       return responderJson({ ok: false, error: 'En la demostración esto no se puede usar. Registrate gratis para cargar tu propio stock.' });
     }
 
@@ -243,7 +245,9 @@ function doPost(e) {
       case 'ingresar': return responderJson({ ok: true, config: leerConfig(), negocio: { slug: n.slug, nombre: n.nombre, vence: n.vence } });
       case 'interpretar': return responderJson(interpretarListado(pedido.texto, pedido.tipo));
       case 'aplicar': return responderJson(aplicarCarga(pedido.items, pedido.idsSinStock || []));
-      case 'stock': return responderJson({ ok: true, items: leerStock(), config: leerConfig() });
+      case 'stock': return responderJson({ ok: true, items: leerStock(), config: leerConfig(), imagenes: leerImagenes() });
+      case 'subirImagenProducto': return responderJson(subirImagenProducto(String(pedido.claveFoto || ''), pedido.archivo || {}));
+      case 'quitarImagenProducto': return responderJson(quitarImagenProducto(String(pedido.claveFoto || '')));
       case 'editar': return responderJson(editarEquipo(pedido.id, pedido.cambios || {}));
       case 'config': return responderJson({ ok: true, config: leerConfig() });
       case 'guardarConfig': return responderJson(guardarConfig(pedido.cambios || {}));
@@ -517,7 +521,7 @@ function obtenerCatalogo() {
       estado: limpiarEstado(eq.estado), precio: eq.precio_venta, cantidad: eq.cantidad, actualizado: eq.actualizado,
       categoria: eq.categoria, detalle: eq.detalle
     }));
-  return { ok: true, tienda: tiendaPublica(config), equipos: equipos };
+  return { ok: true, tienda: tiendaPublica(config), equipos: equipos, imagenes: leerImagenes() };
 }
 
 /** Solo los datos de marca/contacto que puede ver cualquiera (nada de márgenes ni costos). */
@@ -727,6 +731,72 @@ function limpiarEstado(estado) {
 /** Un texto que empieza con = + - @ la planilla lo tomaría como fórmula: se guarda como texto. */
 function sinFormula(v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }
 function filaSinFormulas(f) { return f.map(sinFormula); }
+
+/* =================== FOTOS DE PRODUCTOS ===================
+ * Una foto por producto (marca + modelo + chip), en la hoja "Imagenes". Sirve para nuevo y usado.
+ */
+function hojaImagenes() {
+  const ss = libro();
+  let hoja = ss.getSheetByName(HOJA_IMAGENES);
+  if (!hoja) { hoja = ss.insertSheet(HOJA_IMAGENES); hoja.getRange(1, 1, 1, 3).setValues([['clave', 'url', 'archivo_id']]).setFontWeight('bold'); hoja.setFrozenRows(1); }
+  return hoja;
+}
+
+function leerImagenes() {
+  const ss = libro(), hoja = ss.getSheetByName(HOJA_IMAGENES);
+  if (!hoja || hoja.getLastRow() < 2) return {};
+  const mapa = {};
+  hoja.getRange(2, 1, hoja.getLastRow() - 1, 2).getValues().forEach(f => {
+    if (f[0] && /^https:\/\/drive\.google\.com\/thumbnail\?id=[\w-]+&sz=w\d+$/.test(f[1])) mapa[String(f[0])] = String(f[1]);
+  });
+  return mapa;
+}
+
+function validarClaveFoto(clave) {
+  clave = String(clave || '').toLowerCase().trim();
+  if (!clave || clave.length > 150 || /[<>"]/.test(clave)) throw new Error('Producto inválido');
+  return clave;
+}
+
+function subirImagenProducto(clave, archivo) {
+  clave = validarClaveFoto(clave);
+  const tipos = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+  if (!tipos[archivo.tipo]) throw new Error('La foto tiene que ser JPG, PNG o WEBP');
+  const datos = String(archivo.base64 || '').replace(/^data:[^,]+,/, '');
+  if (!datos || datos.length > 1500000) throw new Error('La foto es muy pesada (máximo 1 MB)');
+  const blob = Utilities.newBlob(Utilities.base64Decode(datos), archivo.tipo, 'foto-' + NEGOCIO_ACTUAL.slug + '-' + Date.now() + '.' + tipos[archivo.tipo]);
+  const nuevo = carpeta(CARPETA_FOTOS).createFile(blob);
+  nuevo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  const url = 'https://drive.google.com/thumbnail?id=' + nuevo.getId() + '&sz=w800';
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const hoja = hojaImagenes();
+    const filas = hoja.getLastRow() < 2 ? [] : hoja.getRange(2, 1, hoja.getLastRow() - 1, 3).getValues();
+    const i = filas.findIndex(f => String(f[0]) === clave);
+    if (i >= 0) {
+      try { if (filas[i][2]) DriveApp.getFileById(String(filas[i][2])).setTrashed(true); } catch (e) { /* ya no existe */ }
+      hoja.getRange(i + 2, 2, 1, 2).setValues([[url, nuevo.getId()]]);
+    } else {
+      hoja.getRange(hoja.getLastRow() + 1, 1, 1, 3).setNumberFormat('@').setValues([[sinFormula(clave), url, nuevo.getId()]]);
+    }
+  } finally { candado.releaseLock(); }
+  return { ok: true, imagenes: leerImagenes() };
+}
+
+function quitarImagenProducto(clave) {
+  clave = validarClaveFoto(clave);
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const hoja = hojaImagenes();
+    const filas = hoja.getLastRow() < 2 ? [] : hoja.getRange(2, 1, hoja.getLastRow() - 1, 3).getValues();
+    const i = filas.findIndex(f => String(f[0]) === clave);
+    if (i >= 0) {
+      try { if (filas[i][2]) DriveApp.getFileById(String(filas[i][2])).setTrashed(true); } catch (e) { /* ya no existe */ }
+      hoja.deleteRow(i + 2);
+    }
+  } finally { candado.releaseLock(); }
+  return { ok: true, imagenes: leerImagenes() };
+}
 
 /* =================== CUENTAS CORRIENTES ===================
  * Ventas a cuenta y pagos de cada cliente. El saldo de un cliente = ventas − pagos.
