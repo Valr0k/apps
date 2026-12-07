@@ -576,11 +576,56 @@ function vistaMarca() {
   </form></div>` + (NEGOCIO ? `<div class="panel" style="margin-top:16px"><h3 style="margin-top:0">🛍️ Tu catálogo online</h3>
     <p class="tenue" style="margin-top:-4px">Una página con tus camisetas en stock, fotos, talles y precio, para compartir en Instagram y WhatsApp. Tus clientes te consultan por WhatsApp con la camiseta y el talle ya elegidos.</p>
     <div class="acciones"><a class="btn" href="${esc(urlCatalogo())}" target="_blank" rel="noopener">Ver catálogo</a> <button type="button" class="btn principal-btn" data-accion="copiar-catalogo">Copiar enlace</button></div>
-    ${marca && marca.whatsapp ? "" : `<p class="tenue" style="font-size:13px">Cargá tu WhatsApp arriba para que aparezca el botón «Consultar».</p>`}</div>` : "") + panelArca();
+    ${marca && marca.whatsapp ? "" : `<p class="tenue" style="font-size:13px">Cargá tu WhatsApp arriba para que aparezca el botón «Consultar».</p>`}</div>` : "") + panelTiendanube() + panelArca();
 }
 
 /* ---------- Factura electrónica (ARCA) ---------- */
 let arcaConf = { configurada: false }, facturas = [];
+/* ---------- Tiendanube ---------- */
+let tnEstadoUI = null, tnCargando = false, tnTrabajando = "", tnBorrador = { tienda: "", token: "" };
+function panelTiendanube() {
+  if (!NEGOCIO || !conexion) return "";
+  if (tnEstadoUI === null && !tnCargando) {
+    tnCargando = true;
+    llamar({ accion: "tiendanubeEstado" }).then(r => { tnEstadoUI = r.tiendanube || { conectada: false }; })
+      .catch(() => { tnEstadoUI = { conectada: false }; }).finally(() => { tnCargando = false; if (vistaActual === "marca") render(); });
+  }
+  const t = tnEstadoUI;
+  const cab = `<div class="panel" style="margin-top:16px"><h3 style="margin-top:0">🛒 Tiendanube</h3>`;
+  if (!t) return cab + `<p class="tenue">Cargando…</p></div>`;
+  if (!t.conectada) return cab + `<p class="tenue" style="margin-top:-4px">Si también vendés en Tiendanube, conectala y tus camisetas, talles, colores, precios y stock se cargan allá con un botón.</p>
+    <ol class="tenue" style="font-size:14px;padding-left:18px;line-height:1.6">
+      <li>En tu Tiendanube andá a <b>Configuración › Aplicaciones a medida</b> (o <b>Mis aplicaciones › Aplicaciones a medida</b>) y creá una con permiso de <b>Productos</b> (lectura y escritura).</li>
+      <li>Copiá el <b>token de acceso</b> y el <b>ID de tu tienda</b> (el número que aparece junto al token o en la dirección del panel).</li>
+      <li>Pegalos acá y tocá <b>Conectar</b>. El token queda guardado de forma segura y no se vuelve a mostrar.</li></ol>
+    <form id="tnForm" class="form" autocomplete="off" style="margin-top:10px">
+      <div class="campo"><label for="tnTienda">ID de la tienda</label><input id="tnTienda" inputmode="numeric" maxlength="12" placeholder="Ej.: 1234567" value="${esc(tnBorrador.tienda)}"></div>
+      <div class="campo"><label for="tnToken">Token de acceso</label><input id="tnToken" type="password" autocomplete="off" maxlength="200" value="${esc(tnBorrador.token)}"></div>
+      <div class="campo" style="justify-content:flex-end"><button class="btn principal-btn" type="submit" ${tnTrabajando ? "disabled" : ""}>${tnTrabajando || "Conectar"}</button></div>
+    </form></div>`;
+  const ult = t.ultima ? new Date(t.ultima).toLocaleString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "nunca";
+  return cab + `<div class="lista">
+      <div class="fila"><span>Tienda</span><span class="dato">${t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener" style="color:var(--menta)">${esc(t.nombre || t.tienda)}</a>` : esc(t.nombre || t.tienda)}</span></div>
+      <div class="fila"><span>Última sincronización</span><span class="dato">${esc(ult)}</span></div>
+      ${t.resumen ? `<div class="fila"><span>Resultado</span><span class="dato">${esc(t.resumen)}</span></div>` : ""}</div>
+    <p class="tenue" style="font-size:13px">Sincronizar crea en Tiendanube las camisetas nuevas y actualiza nombre, precio y stock de cada talle y color. Las fotos se cargan aparte en Tiendanube. Lo que vendas en Tiendanube todavía no descuenta stock acá: registralo como venta.</p>
+    <div class="acciones"><button class="btn principal-btn" data-accion="tn-sincronizar" ${tnTrabajando ? "disabled" : ""}>${tnTrabajando || "Sincronizar ahora"}</button> <button class="btn peligro" data-accion="tn-quitar" ${tnTrabajando ? "disabled" : ""}>Desconectar</button></div></div>`;
+}
+async function tnSincronizarUI() {
+  const desde = Date.now();
+  let hechas = 0, errores = [];
+  try {
+    for (let vuelta = 0; vuelta < 30; vuelta++) {
+      tnTrabajando = "Sincronizando…" + (hechas ? " (" + hechas + ")" : ""); render();
+      const r = await llamar({ accion: "tiendanubeSincronizar", desde });
+      hechas += r.hechas; errores = errores.concat(r.errores || []); tnEstadoUI = r.tiendanube;
+      if (!r.faltan || !r.hechas) break;
+    }
+    toast(errores.length ? `Listo, con ${errores.length} error${errores.length === 1 ? "" : "es"}: ${errores[0]}` : `Listo: ${hechas} camiseta${hechas === 1 ? "" : "s"} al día en Tiendanube.`, !!errores.length);
+  } catch (e) { toast("No se pudo sincronizar: " + (e.message || e), true); }
+  finally { tnTrabajando = ""; render(); }
+}
+
 function panelArca() {
   const c = arcaConf || {};
   return `<div class="panel" style="margin-top:16px"><h3 style="margin-top:0">🧾 Factura electrónica (ARCA)</h3>
@@ -1514,6 +1559,15 @@ document.addEventListener("click", e => {
 });
 document.addEventListener("submit", e => { if (e.target.id === "formConexion") { e.preventDefault(); conectar(); } });
 document.addEventListener("submit", e => { if (e.target.id === "formMarca") { e.preventDefault(); guardarMarcaUI(); } });
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "tnForm") return;
+  e.preventDefault();
+  const datos = { tienda: document.getElementById("tnTienda").value, token: document.getElementById("tnToken").value };
+  tnTrabajando = "Conectando…"; render();
+  try { tnEstadoUI = (await llamar({ accion: "tiendanubeConectar", datos })).tiendanube; tnBorrador = { tienda: "", token: "" }; toast("Tiendanube conectada" + (tnEstadoUI.nombre ? ": " + tnEstadoUI.nombre : "") + ". Ahora tocá Sincronizar."); }
+  catch (err) { toast("No se pudo conectar: " + (err.message || err), true); }
+  finally { tnTrabajando = ""; render(); }
+});
 document.addEventListener("change", e => { if (e.target.id === "mmArchivo") { subirLogoUI(e.target.files[0]); e.target.value = ""; } });
 document.addEventListener("change", async e => {
   if (e.target.id !== "arcaCrt" || !e.target.files[0]) return;
@@ -1522,9 +1576,12 @@ document.addEventListener("change", async e => {
   arcaAccion("guardar", { cert: texto });
 });
 document.addEventListener("input", e => { if (["mmPrincipal", "mmAcento", "mmNombre"].includes(e.target.id)) vistaPreviaMarca(); });
+document.addEventListener("input", e => { if (e.target.id === "tnTienda") tnBorrador.tienda = e.target.value; if (e.target.id === "tnToken") tnBorrador.token = e.target.value; });
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-accion]"); if (!a) return;
   if (a.dataset.accion === "quitar-logo") guardarMarcaUI("");
+  if (a.dataset.accion === "tn-sincronizar") tnSincronizarUI();
+  if (a.dataset.accion === "tn-quitar") { if (confirm("¿Desconectar Tiendanube? Tus productos quedan en Tiendanube, solo se deja de sincronizar.")) llamar({ accion: "tiendanubeQuitar" }).then(r => { tnEstadoUI = r.tiendanube; render(); toast("Tiendanube desconectada."); }).catch(e2 => toast("No se pudo desconectar: " + (e2.message || e2), true)); }
   if (a.dataset.accion === "copiar-catalogo") { (navigator.clipboard ? navigator.clipboard.writeText(urlCatalogo()) : Promise.reject()).then(() => toast("Enlace copiado: " + urlCatalogo())).catch(() => toast(urlCatalogo())); }
   if (a.dataset.accion === "colores-originales") { document.getElementById("mmPrincipal").value = ORIGINALES.principal; document.getElementById("mmAcento").value = ORIGINALES.acento; vistaPreviaMarca(); }
 });

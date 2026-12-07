@@ -46,6 +46,9 @@ const ESQUEMA = {
   gastos: { hoja: "Gastos", campos: [
     ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["categoria", "texto", "Categoría"],
     ["descripcion", "texto", "Descripción"], ["monto", "numero", "Monto"], ["creado", "numero", "Creado"]] },
+  // Vínculo de cada camiseta con su producto en Tiendanube (lo escribe solo el servidor)
+  tiendanube: { hoja: "Tiendanube", campos: [
+    ["id", "texto", "ID camiseta"], ["tnId", "texto", "ID en Tiendanube"], ["variantes", "json", "Variantes (no editar)"], ["sincronizado", "numero", "Sincronizado"]] },
 };
 
 let LIBRO = null;   // planilla del negocio que se está atendiendo
@@ -89,11 +92,15 @@ function doPost(e) {
     if (pedido.accion === "notaCreditoVenta") return responder({ ok: true, factura: notaCreditoVenta(slug, pedido.datos || {}) });
     if (pedido.accion === "guardarMarca") return responder({ ok: true, marca: guardarMarca(slug, pedido.marca || {}) });
     if (pedido.accion === "subirLogo") return responder({ ok: true, logo: subirLogo(slug, pedido.archivo || {}) });
+    if (pedido.accion === "tiendanubeEstado") return responder({ ok: true, tiendanube: tnEstado(slug) });
+    if (pedido.accion === "tiendanubeConectar") return responder({ ok: true, tiendanube: tnConectar(slug, pedido.datos || {}) });
+    if (pedido.accion === "tiendanubeQuitar") { tnGuardarConf(slug, null); return responder({ ok: true, tiendanube: tnEstado(slug) }); }
+    if (pedido.accion === "tiendanubeSincronizar") return responder(Object.assign({ ok: true }, tnSincronizar(slug, Number(pedido.desde) || 0)));
     if (pedido.accion === "subirImagen") return responder({ ok: true, url: subirLogo(slug, pedido.archivo || {}, "Vestuario - fotos", "foto") });
     if (pedido.accion === "escribir") {
       const candado = LockService.getScriptLock();
       candado.waitLock(25000); // si escriben la PC y el celular a la vez, van de a uno
-      try { aplicarCambios((pedido.ops || []).filter(op => op && op.col !== "facturas")); } finally { candado.releaseLock(); }   // las facturas solo las escribe ARCA
+      try { aplicarCambios((pedido.ops || []).filter(op => op && op.col !== "facturas" && op.col !== "tiendanube")); } finally { candado.releaseLock(); }   // las facturas solo las escribe ARCA
       return responder({ ok: true, datos: leerTodo() });
     }
     return responder({ ok: false, error: "accion" });
@@ -172,6 +179,137 @@ function catalogoPublico(slug) {
   const r = { ok: true, marca: leerMarca(slug), productos: productos };
   try { cache.put(clave, JSON.stringify(r), 120); } catch (e) { /* muy grande para la caché: se arma cada vez */ }
   return r;
+}
+
+/* ===================== Tiendanube =====================
+ * El negocio crea una "Aplicación a medida" en su Tiendanube y pega acá el ID de la tienda y el token.
+ * El token queda en las Propiedades del script (nunca vuelve a la página).
+ * "Sincronizar" crea o actualiza cada camiseta en Tiendanube: nombre, talles/colores, precio y stock.
+ */
+const TN_API = "https://api.tiendanube.com/v1/";
+const TN_AGENTE = "Tu App de Negocio (tuappdenegocios.ar@gmail.com)";
+
+function tnConf(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("TN_" + (slug || "dueno")) || "null"); } catch (e) { return null; } }
+function tnGuardarConf(slug, c) {
+  const p = PropertiesService.getScriptProperties(), k = "TN_" + (slug || "dueno");
+  if (c) p.setProperty(k, JSON.stringify(c)); else p.deleteProperty(k);
+}
+function tnEstado(slug) {
+  const c = tnConf(slug);
+  return c ? { conectada: true, tienda: c.tienda, nombre: c.nombre || "", url: c.url || "", ultima: c.ultima || 0, resumen: c.resumen || "" } : { conectada: false };
+}
+
+function tnPedir(conf, metodo, ruta, cuerpo) {
+  const op = { method: metodo, muteHttpExceptions: true, contentType: "application/json",
+    headers: { "Authentication": "bearer " + conf.token, "User-Agent": TN_AGENTE } };
+  if (cuerpo) op.payload = JSON.stringify(cuerpo);
+  for (let intento = 0; intento < 3; intento++) {
+    const r = UrlFetchApp.fetch(TN_API + conf.tienda + ruta, op), cod = r.getResponseCode();
+    if (cod === 429) { Utilities.sleep(2000 * (intento + 1)); continue; }   // límite de pedidos: esperar y reintentar
+    let json = null; try { json = JSON.parse(r.getContentText() || "null"); } catch (e) { /* sin cuerpo */ }
+    if (cod === 401 || cod === 403) throw new Error("Tiendanube rechazó el token. Revisá que esté bien copiado y que la aplicación tenga permiso de Productos.");
+    if (cod >= 400) throw new Error("Tiendanube respondió " + cod + ": " + ((json && (json.description || json.message)) || "error"));
+    Utilities.sleep(350);
+    return json;
+  }
+  throw new Error("Tiendanube está recibiendo demasiados pedidos. Probá de nuevo en un minuto.");
+}
+
+function tnConectar(slug, d) {
+  const tienda = String(d.tienda || "").replace(/\D/g, ""), token = String(d.token || "").trim();
+  if (!tienda || tienda.length > 12) throw new Error("Escribí el ID de tu tienda (solo números)");
+  if (!/^[\w-]{20,200}$/.test(token)) throw new Error("El token no parece válido. Copialo completo desde Tiendanube.");
+  const conf = { tienda: tienda, token: token };
+  const info = tnPedir(conf, "get", "/store");
+  conf.nombre = info && info.name ? (info.name.es || Object.values(info.name)[0] || "") : "";
+  conf.url = info && info.original_domain ? "https://" + info.original_domain : "";
+  tnGuardarConf(slug, conf);
+  return tnEstado(slug);
+}
+
+function tnVarianteClave(valores) { return valores.map(v => String(v).trim().toLowerCase()).join("|"); }
+
+/** Arma el producto como lo espera Tiendanube a partir de una camiseta. */
+function tnArmar(p, marca) {
+  const base = p.tipoTalle === "nino" ? ["2", "4", "6", "8", "10", "12", "14", "16"] : ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+  const colores = Array.isArray(p.colores) ? p.colores.filter(Boolean) : [];
+  const claves = (colores.length ? colores.flatMap(c => base.map(t => c + " · " + t)) : base)
+    .filter(k => (p.tallesActivos || []).indexOf(k) !== -1 || Number((p.talles || {})[k]) > 0);
+  const atributos = colores.length ? [{ es: "Color" }, { es: "Talle" }] : [{ es: "Talle" }];
+  const variantes = claves.map(k => {
+    const partes = String(k).split(" · "), talle = partes.pop(), color = partes.join(" · ");
+    const valores = colores.length ? [color, talle] : [talle];
+    return { clave: tnVarianteClave(valores), valores: valores, precio: Number(p.precio) || 0, stock: Math.max(0, Math.floor(Number((p.talles || {})[k]) || 0)), sku: p.codigo || "" };
+  });
+  return {
+    nombre: [p.club, p.temporada, p.modelo, p.version].filter(Boolean).join(" ").slice(0, 120) || "Camiseta",
+    descripcion: [p.club, p.liga, p.temporada, p.modelo, p.version, p.tipoTalle === "nino" ? "Talle niño" : ""].filter(Boolean).join(" · "),
+    marca: marca || "", atributos: atributos, variantes: variantes
+  };
+}
+
+function tnSincronizar(slug, desde) {
+  const conf = tnConf(slug);
+  if (!conf) throw new Error("Primero conectá tu Tiendanube");
+  const inicio = Date.now(), marca = (leerMarca(slug) || {}).nombre || "";
+  const vinculos = {}; leerColeccion("tiendanube").forEach(v => { vinculos[v.id] = v; });
+  const productos = leerColeccion("productos");
+  // primero las que nunca se subieron o cambiaron desde la última vez
+  // las que nunca se subieron primero, después las sincronizadas hace más tiempo (así cada vuelta sigue donde quedó la anterior)
+  const pendientes = productos.filter(p => !desde || !((Number((vinculos[p.id] || {}).sincronizado) || 0) >= desde)).sort((x, y) => (Number((vinculos[x.id] || {}).sincronizado) || 0) - (Number((vinculos[y.id] || {}).sincronizado) || 0));
+  let hechas = 0, creadas = 0, errores = [];
+  const nuevos = [];
+  for (let i = 0; i < pendientes.length; i++) {
+    if (Date.now() - inicio > 4.5 * 60 * 1000) break;   // Apps Script corta a los 6 minutos: seguimos en la próxima vuelta
+    const p = pendientes[i], a = tnArmar(p, marca), v = vinculos[p.id];
+    if (!a.variantes.length) { hechas++; continue; }
+    try {
+      if (!v || !v.tnId) {
+        const creado = tnPedir(conf, "post", "/products", { name: { es: a.nombre }, description: { es: a.descripcion }, brand: a.marca || undefined, attributes: a.atributos,
+          variants: a.variantes.map(x => ({ values: x.valores.map(val => ({ es: val })), price: String(x.precio), stock: x.stock, stock_management: true, sku: x.sku || undefined })) });
+        const mapa = {};
+        (creado.variants || []).forEach(tv => { mapa[tnVarianteClave((tv.values || []).map(val => val.es || Object.values(val)[0]))] = String(tv.id); });
+        nuevos.push({ col: "tiendanube", tipo: "guardar", obj: { id: p.id, tnId: String(creado.id), variantes: mapa, sincronizado: Date.now() } });
+        creadas++;
+      } else {
+        let actual;
+        try { actual = tnPedir(conf, "get", "/products/" + v.tnId); }
+        catch (e) { if (/404/.test(e.message)) { nuevos.push({ col: "tiendanube", tipo: "borrar", id: p.id }); continue; } throw e; }
+        tnPedir(conf, "put", "/products/" + v.tnId, { name: { es: a.nombre } });
+        const existentes = {};
+        (actual.variants || []).forEach(tv => { existentes[tnVarianteClave((tv.values || []).map(val => val.es || Object.values(val)[0]))] = tv; });
+        const mapa = {};
+        a.variantes.forEach(x => {
+          const tv = existentes[x.clave];
+          if (tv) {
+            if (Number(tv.price) !== x.precio || Number(tv.stock) !== x.stock)
+              tnPedir(conf, "put", "/products/" + v.tnId + "/variants/" + tv.id, { price: String(x.precio), stock: x.stock, stock_management: true });
+            mapa[x.clave] = String(tv.id); delete existentes[x.clave];
+          } else {
+            const nv = tnPedir(conf, "post", "/products/" + v.tnId + "/variants", { values: x.valores.map(val => ({ es: val })), price: String(x.precio), stock: x.stock, stock_management: true });
+            mapa[x.clave] = String(nv.id);
+          }
+        });
+        // las variantes que ya no manejás quedan sin stock (no se borran: Tiendanube guarda sus ventas)
+        Object.keys(existentes).forEach(k => { const tv = existentes[k]; if (Number(tv.stock) !== 0) tnPedir(conf, "put", "/products/" + v.tnId + "/variants/" + tv.id, { stock: 0 }); });
+        nuevos.push({ col: "tiendanube", tipo: "guardar", obj: { id: p.id, tnId: v.tnId, variantes: mapa, sincronizado: Date.now() } });
+      }
+      hechas++;
+    } catch (e) {
+      errores.push((p.club || "Camiseta") + ": " + e.message);
+      if (/rechazó el token/.test(e.message)) break;
+      hechas++;
+    }
+  }
+  if (nuevos.length) {
+    const candado = LockService.getScriptLock(); candado.waitLock(25000);
+    try { aplicarCambios(nuevos); } finally { candado.releaseLock(); }
+  }
+  const faltan = pendientes.length - hechas;
+  conf.ultima = Date.now();
+  conf.resumen = hechas + " de " + pendientes.length + " camisetas sincronizadas" + (creadas ? " (" + creadas + " nuevas)" : "") + (errores.length ? " · " + errores.length + " con error" : "");
+  tnGuardarConf(slug, conf);
+  return { hechas: hechas, total: pendientes.length, creadas: creadas, faltan: Math.max(0, faltan), errores: errores.slice(0, 10), tiendanube: tnEstado(slug) };
 }
 
 /* ===================== Mi marca ===================== */
