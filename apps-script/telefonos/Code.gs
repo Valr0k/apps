@@ -107,6 +107,12 @@ function instalar() {
   Logger.log('Listo. Cargá GEMINI_API_KEY en Propiedades del script y publicá como aplicación web.');
 }
 
+/** Subcarpeta de un negocio dentro de una carpeta general (ej. "Catálogos - fotos/mi-negocio"). */
+function carpetaDelNegocio(nombre, slug) {
+  const madre = carpeta(nombre), it = madre.getFoldersByName(slug || 'sin-negocio');
+  return it.hasNext() ? it.next() : madre.createFolder(slug || 'sin-negocio');
+}
+
 function carpeta(nombre) {
   const it = DriveApp.getFoldersByName(nombre);
   return it.hasNext() ? it.next() : DriveApp.createFolder(nombre);
@@ -472,7 +478,7 @@ function subirLogo(archivo) {
   const datos = String(archivo.base64 || '').replace(/^data:[^,]+,/, '');
   if (!datos || datos.length > 1500000) throw new Error('El logo es muy pesado (máximo 1 MB)');
   const blob = Utilities.newBlob(Utilities.base64Decode(datos), archivo.tipo, 'logo-' + NEGOCIO_ACTUAL.slug + '.' + tipos[archivo.tipo]);
-  const nuevo = carpeta(CARPETA_LOGOS).createFile(blob);
+  const nuevo = carpetaDelNegocio(CARPETA_LOGOS, NEGOCIO_ACTUAL.slug).createFile(blob);
   nuevo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   const anterior = leerConfig().LOGO_ID;
   if (anterior) { try { DriveApp.getFileById(anterior).setTrashed(true); } catch (e) { /* ya no existe */ } }
@@ -765,7 +771,7 @@ function subirImagenProducto(clave, archivo) {
   const datos = String(archivo.base64 || '').replace(/^data:[^,]+,/, '');
   if (!datos || datos.length > 1500000) throw new Error('La foto es muy pesada (máximo 1 MB)');
   const blob = Utilities.newBlob(Utilities.base64Decode(datos), archivo.tipo, 'foto-' + NEGOCIO_ACTUAL.slug + '-' + Date.now() + '.' + tipos[archivo.tipo]);
-  const nuevo = carpeta(CARPETA_FOTOS).createFile(blob);
+  const nuevo = carpetaDelNegocio(CARPETA_FOTOS, NEGOCIO_ACTUAL.slug).createFile(blob);
   nuevo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   const url = 'https://drive.google.com/thumbnail?id=' + nuevo.getId() + '&sz=w800';
   const candado = LockService.getScriptLock(); candado.waitLock(20000);

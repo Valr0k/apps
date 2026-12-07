@@ -209,7 +209,10 @@ function subirLogo(slug, a, nombreCarpeta, prefijo) {
   if (!base64 || base64.length > 1400000) throw new Error("La imagen es muy pesada (máximo 1 MB)");
   const blob = Utilities.newBlob(Utilities.base64Decode(base64), a.tipo, (prefijo || "logo") + "-" + (slug || "dueno") + "-" + Date.now() + "." + tipos[a.tipo]);
   const it = DriveApp.getFoldersByName(nombreCarpeta || "Vestuario - logos");
-  const carpetaLogos = it.hasNext() ? it.next() : DriveApp.createFolder(nombreCarpeta || "Vestuario - logos");
+  const madre = it.hasNext() ? it.next() : DriveApp.createFolder(nombreCarpeta || "Vestuario - logos");
+  // Una subcarpeta por negocio: más fácil de ordenar y de borrar si el negocio se da de baja
+  const sub = madre.getFoldersByName(slug || "dueno");
+  const carpetaLogos = sub.hasNext() ? sub.next() : madre.createFolder(slug || "dueno");
   const archivo = carpetaLogos.createFile(blob);
   archivo.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return "https://lh3.googleusercontent.com/d/" + archivo.getId();
