@@ -1231,16 +1231,27 @@ function modalVenta() {
     pintarModo();
   };
 
-  m.querySelector("[data-escanear-venta]").addEventListener("click", () => window.Escaner && Escaner.abrir(codigo => {
+  // Cámara o lector de código de barras: elige la camiseta y, si tiene un solo talle con stock, ya queda lista
+  const alEscanear = codigo => {
     const p = datos.productos.find(x => String(x.codigo || "").trim() === codigo);
-    if (!p) { toast("Ese código no está cargado en ninguna camiseta.", true); return; }
+    if (!p) { toast(`El código ${codigo} no está cargado en ninguna camiseta.`, true); return; }
     if (esEncargo()) { chkEncargo.checked = false; chkEncargo.dispatchEvent(new Event("change")); }
+    const conStock = tallesDe(p).filter(t => Number((p.talles || {})[t]) > 0);
+    const yaEsta = [...cont.querySelectorAll(".item")].find(d => d.querySelector('[data-f="producto"]').value === p.id);
+    if (yaEsta && conStock.length === 1) {   // escanear de nuevo la misma camiseta suma una unidad
+      const c = yaEsta.querySelector('[data-f="cant"]'); c.value = entero(c.value) + 1; c.dispatchEvent(new Event("input", { bubbles: true }));
+      toast(`${nombreProducto(p)} · ${c.value} unidades`); return;
+    }
     let fila = [...cont.querySelectorAll(".item")].find(d => !d.querySelector('[data-f="producto"]').value);
     if (!fila) { agregarItem(); fila = cont.lastElementChild; }
     const sel = fila.querySelector('[data-f="producto"]'); sel.value = p.id; sel.dispatchEvent(new Event("change"));
+    if (!conStock.length) { toast(`${nombreProducto(p)} no tiene stock en ningún talle.`, true); return; }
+    if (conStock.length === 1) { toast(`${nombreProducto(p)} · talle ${conStock[0]} agregada`); return; }
     toast(nombreProducto(p) + " · elegí el talle");
     fila.querySelector('[data-f="talle"]').focus();
-  }));
+  };
+  window.alEscanearVenta = alEscanear;
+  m.querySelector("[data-escanear-venta]").addEventListener("click", () => window.Escaner && Escaner.abrir(alEscanear));
   const leerItems = () => [...cont.querySelectorAll(".item")].map(d => {
     const base = { cant: entero(d.querySelector('[data-f="cant"]').value), precio: numero(d.querySelector('[data-f="precio"]').value), pers: d.querySelector('[data-f="pers"]').value.trim() };
     if (esEncargo()) {
@@ -1576,6 +1587,26 @@ document.addEventListener("change", async e => {
   arcaAccion("guardar", { cert: texto });
 });
 document.addEventListener("input", e => { if (["mmPrincipal", "mmAcento", "mmNombre"].includes(e.target.id)) vistaPreviaMarca(); });
+// Lector de código de barras (USB o Bluetooth): escribe muy rápido y termina con Enter.
+// Con el cursor fuera de un campo, el código abre la venta (si no está abierta) y agrega la camiseta.
+(() => {
+  let buf = "", ultima = 0;
+  document.addEventListener("keydown", ev => {
+    const t = ev.target, editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    if (editable || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    const ahora = Date.now(); if (ahora - ultima > 80) buf = ""; ultima = ahora;
+    if (ev.key === "Enter") {
+      const codigo = buf; buf = "";
+      if (!/^\d{6,}$/.test(codigo)) return;
+      ev.preventDefault();
+      if (!document.getElementById("formVenta")) {
+        if (document.querySelector("#capaModal .modal")) return;   // hay otra ventana abierta: no la pisamos
+        modalVenta();
+      }
+      if (window.alEscanearVenta) window.alEscanearVenta(codigo);
+    } else if (/^\d$/.test(ev.key)) buf += ev.key;
+  });
+})();
 document.addEventListener("input", e => { if (e.target.id === "tnTienda") tnBorrador.tienda = e.target.value; if (e.target.id === "tnToken") tnBorrador.token = e.target.value; });
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-accion]"); if (!a) return;

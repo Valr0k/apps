@@ -1075,14 +1075,38 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   });
 
   // Buscar un equipo por IMEI con la cámara
-  $('btn-escanear-imei').addEventListener('click', () => window.Escaner && Escaner.abrir(c => {
-    const x = c.replace(/[\s-]/g, '').toUpperCase();
-    const eq = stock.find(e => String(e.imeis || '').split(/[\s,;]+/).includes(x));
+  // Escanear un IMEI (cámara o lector): muestra el equipo y deja lista la venta de esa unidad (un toque en "Vendí este")
+  function buscarPorImei(c) {
+    const x = String(c).replace(/[\s-]/g, '').toUpperCase();
+    // si ya está abierta la venta de un equipo con ese IMEI, solo se elige
+    const abierta = [...document.querySelectorAll('.equipo .editor select')].find(sel => [...sel.options].some(o => o.value === x));
+    if (abierta) { abierta.value = x; abierta.closest('form').querySelector('button:not([data-escanear])').focus(); return; }
+    const eq = stock.find(e => String(e.imeis || '').split(/[\s,;]+/).map(v => v.toUpperCase()).includes(x));
     if (!eq) { avisar('No hay ningún equipo con el IMEI ' + x); return; }
     filtro = 'Todos'; $('buscar').value = x; pintarStock();
     const d = document.querySelector('.equipo[data-id="' + CSS.escape(String(eq.id)) + '"]');
-    if (d) { d.closest('details').open = true; d.classList.add('resaltado'); d.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-  }, { texto: 'Apuntá al código de barras del IMEI' }));
+    if (!d) return;
+    d.closest('details').open = true; d.classList.add('resaltado'); d.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const vender = d.querySelector('[data-acc="vendido"]');
+    if (vender && Number(eq.cantidad) > 0) {
+      vender.click();
+      setTimeout(() => { const sel = d.querySelector('.editor select'); if (sel) { sel.value = x; d.querySelector('.editor button:not([data-escanear])').focus(); avisar('IMEI ' + x + ' listo: tocá "Vendí este" para registrar la venta'); } }, 50);
+    }
+  }
+  $('btn-escanear-imei').addEventListener('click', () => window.Escaner && Escaner.abrir(buscarPorImei, { texto: 'Apuntá al código de barras del IMEI' }));
+  // Lector de código de barras (USB o Bluetooth): escribe muy rápido y termina con Enter
+  (() => {
+    let buf = '', ultima = 0;
+    document.addEventListener('keydown', ev => {
+      const t = ev.target, editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA)$/.test(t.tagName));
+      if (editable || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const ahora = Date.now(); if (ahora - ultima > 80) buf = ''; ultima = ahora;
+      if (ev.key === 'Enter') {
+        const c = buf; buf = '';
+        if (c.length >= 8 && /\d/.test(c)) { ev.preventDefault(); if ($('vista-stock').classList.contains('oculto')) document.querySelector('[data-vista="stock"]').click(); setTimeout(() => buscarPorImei(c), stock.length ? 0 : 1500); }
+      } else if (/^[0-9A-Za-z]$/.test(ev.key)) buf += ev.key;
+    });
+  })();
 
   // Importar stock desde Excel / CSV
   $('btn-tiendanube').addEventListener('click', () => {
