@@ -2,8 +2,8 @@
  * Siempre intenta primero la red (así se ve la última versión) y, si no hay, usa lo guardado.
  * No toca los pedidos al servidor (POST a Apps Script): esos los maneja la página con su cola.
  */
-const CACHE = "tecnologia-v1";
-const BASE = ["./", "admin.html", "index.html", "config.js", "../escaner.js", "../importar.js", "../tiendanube.js"];
+const CACHE = "tecnologia-v2";
+const BASE = ["./", "admin.html", "index.html", "config.js", "../escaner.js", "../importar.js", "../tiendanube.js", "../drive-cliente.js"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting()));
@@ -15,7 +15,7 @@ self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.hostname.endsWith("script.google.com") || url.hostname.endsWith("googleusercontent.com")) return;
+  if (url.hostname.endsWith("script.google.com") || url.hostname.endsWith("googleusercontent.com") || url.hostname.endsWith("googleapis.com") || url.hostname === "accounts.google.com") return;
   e.respondWith(
     fetch(req).then(res => {
       if (res && (res.ok || res.type === "opaque")) { const copia = res.clone(); caches.open(CACHE).then(c => c.put(req, copia)); }

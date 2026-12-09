@@ -14,7 +14,7 @@
  */
 // ID de cliente OAuth (tipo "Aplicación web") del proyecto de Google Cloud de Tu App de Negocio.
 // Mientras esté vacío, las apps siguen guardando las fotos como antes.
-const GOOGLE_CLIENT_ID_APPS = '';
+const GOOGLE_CLIENT_ID_APPS = '269060336155-67mtamfqo6t2ck4bqa269okll0uluq0k.apps.googleusercontent.com';
 
 (function () {
   const ALCANCE = 'https://www.googleapis.com/auth/drive.file';
