@@ -315,6 +315,11 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
       </form>
 
       <div class="cfg-bloque">
+        <h3>Tiendanube</h3>
+        <div id="panel-tn"><p class="info-plan">Cargando…</p></div>
+      </div>
+
+      <div class="cfg-bloque">
         <h3>Clave de acceso</h3>
         <form id="form-clave" class="cfg-grilla">
           <label class="campo">Clave nueva<input type="password" id="clave-nueva" autocomplete="new-password" minlength="6"></label>
@@ -442,6 +447,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     if (v === 'stock') cargarStock();
     if (v === 'cuentas') cargarCuentas();
     if (v === 'config' && !configCargada) { configCargada = true; llenarConfig(configTienda); }
+    if (v === 'config') pintarTN();
   }));
 
   $('btn-compartir').addEventListener('click', async () => {
@@ -1123,7 +1129,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   })();
 
   // Importar stock desde Excel / CSV
-  $('btn-tiendanube').addEventListener('click', () => {
+  function armarProductosTN() {
     const grupos = {};
     stock.filter(eq => eq.disponible === 'SI' && Number(eq.cantidad) > 0).forEach(eq => {
       const k = claveProducto(eq);
@@ -1142,8 +1148,12 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
           else if (eq.color) props.push(['Color', eq.color]);
           return { props: props, precio: eq.precio_venta, costo: eq.precio_proveedor, stock: eq.cantidad, sku: eq.id };
         })
-      };
+      , clave: claveProducto(e) };
     });
+    return prods;
+  }
+  $('btn-tiendanube').addEventListener('click', () => {
+    const prods = armarProductosTN();
     if (!prods.length) { avisar('No hay equipos con stock para exportar'); return; }
     Tiendanube.descargar(prods, 'equipos');
     avisar('Listo: ' + prods.length + ' productos. En Tiendanube andá a Productos › Importar y subí el archivo.');
@@ -1202,6 +1212,68 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
       if (cambios.motivo === 'Venta') ofrecerACuenta(eq, cambios.venderImei);
       await cargarStock();
     } catch (err) { avisar('Error: ' + err.message); pintarStock(); }
+  }
+
+  /* ---------- Tiendanube: conectar y sincronizar stock y precios ---------- */
+  let estadoTN = null;
+  async function pintarTN(forzar) {
+    const caja = $('panel-tn');
+    if (!estadoTN || forzar) {
+      try { estadoTN = (await llamarScript({ accion: 'tiendanubeEstado', clave: clave })).tiendanube; }
+      catch (e) { caja.innerHTML = '<p class="info-plan">' + escaparHtml(e.message) + '</p>'; return; }
+    }
+    const t = estadoTN;
+    if (!t.conectada) {
+      caja.innerHTML = '<p class="info-plan">Subí tu stock a tu tienda de Tiendanube con un toque: crea los productos (agrupados por modelo, con capacidad y color o batería) y mantiene precio y stock al día.<br>' +
+        'En Tiendanube: <b>Configuración › Aplicaciones › Crear aplicación propia</b> con permiso de <b>Productos</b>. Copiá el ID de la tienda y el token y pegalos acá. El token queda guardado en el servidor, no en este equipo.</p>' +
+        '<form id="form-tn" class="cfg-grilla" autocomplete="off">' +
+        '<label class="campo">ID de la tienda<input name="tienda" inputmode="numeric" required></label>' +
+        '<label class="campo">Token<input name="token" type="password" required autocomplete="off"></label>' +
+        '<label class="campo">Cotización (pesos por dólar)<input name="cotizacion" type="number" min="0" step="0.01" placeholder="Vacío = mismos precios"></label>' +
+        '<div class="campo ancho"><button class="btn">Conectar</button></div></form>';
+      $('form-tn').addEventListener('submit', async ev => {
+        ev.preventDefault(); const f = ev.target, b = f.querySelector('button'); b.disabled = true;
+        try { estadoTN = (await llamarScript({ accion: 'tiendanubeConectar', clave: clave, datos: { tienda: f.tienda.value, token: f.token.value, cotizacion: f.cotizacion.value || 0 } })).tiendanube; avisar('Tienda conectada'); pintarTN(); }
+        catch (e) { avisar(e.message); b.disabled = false; }
+      });
+      return;
+    }
+    caja.innerHTML = '<p class="info-plan">Conectada a <b>' + escaparHtml(t.nombre || ('tienda ' + t.tienda)) + '</b>' + (t.url ? ' · <a href="' + escaparHtml(t.url) + '" target="_blank" rel="noopener">ver tienda</a>' : '') +
+      '<br>' + (t.ultima ? 'Última sincronización: ' + new Date(t.ultima).toLocaleString('es-AR') + (t.resumen ? ' · ' + escaparHtml(t.resumen) : '') : 'Todavía no sincronizaste.') + '</p>' +
+      '<form id="form-tn-cot" class="cfg-grilla"><label class="campo">Cotización (pesos por dólar)<input name="cotizacion" type="number" min="0" step="0.01" placeholder="Vacío = mismos precios" value="' + (t.cotizacion || '') + '"></label>' +
+      '<div class="campo"><button class="btn-sec">Guardar cotización</button></div></form>' +
+      '<div class="acciones" style="margin-top:8px"><button class="btn" id="btn-tn-sync">Sincronizar ahora</button><button class="btn-sec" id="btn-tn-quitar">Desconectar</button></div>' +
+      '<p class="info-plan" id="tn-progreso"></p>';
+    $('form-tn-cot').addEventListener('submit', async ev => {
+      ev.preventDefault();
+      try { estadoTN = (await llamarScript({ accion: 'tiendanubeConectar', clave: clave, datos: { tienda: t.tienda, cotizacion: ev.target.cotizacion.value || 0 } })).tiendanube; avisar('Cotización guardada: se aplica en la próxima sincronización'); pintarTN(); }
+      catch (e) { avisar(e.message); }
+    });
+    $('btn-tn-quitar').addEventListener('click', async () => {
+      try { estadoTN = (await llamarScript({ accion: 'tiendanubeQuitar', clave: clave })).tiendanube; avisar('Tiendanube desconectada'); pintarTN(); } catch (e) { avisar(e.message); }
+    });
+    $('btn-tn-sync').addEventListener('click', sincronizarTN);
+  }
+  async function sincronizarTN() {
+    const b = $('btn-tn-sync'), prog = $('tn-progreso');
+    if (!navigator.onLine) { avisar('Sin conexión: Tiendanube necesita internet'); return; }
+    b.disabled = true;
+    try {
+      if (!stock.length) { prog.textContent = 'Leyendo el stock…'; const r = await llamarScript({ accion: 'stock', clave: clave }); stock = r.items || []; imagenes = r.imagenes || {}; }
+      const prods = armarProductosTN(), todas = prods.map(p => p.clave), TANDA = 25;
+      let hechas = 0, creadas = 0, errores = [], ultimo = null;
+      for (let i = 0; i < Math.max(prods.length, 1); i += TANDA) {
+        const tanda = prods.slice(i, i + TANDA), final = i + TANDA >= prods.length;
+        prog.textContent = 'Sincronizando ' + Math.min(i + TANDA, prods.length) + ' de ' + prods.length + ' productos… (no cierres esta pantalla)';
+        ultimo = await llamarScript({ accion: 'tiendanubeSincronizar', clave: clave, productos: tanda, todas: final ? todas : null });
+        hechas += ultimo.hechas; creadas += ultimo.creadas; errores = errores.concat(ultimo.errores || []);
+        if (errores.some(e => /rechazó el token/.test(e))) break;
+      }
+      estadoTN = ultimo.tiendanube;
+      pintarTN();
+      avisar('Tiendanube al día: ' + hechas + ' productos' + (creadas ? ' (' + creadas + ' nuevos)' : '') + (errores.length ? ' · ' + errores.length + ' con error' : ''));
+      if (errores.length) setTimeout(() => { const p = $('tn-progreso'); if (p) p.textContent = 'Errores: ' + errores.slice(0, 5).join(' · '); }, 50);
+    } catch (e) { prog.textContent = 'No se pudo sincronizar: ' + e.message; b.disabled = false; }
   }
 
   // Después de vender: si fue a cuenta, un toque lleva a Cuentas con el formulario ya completo

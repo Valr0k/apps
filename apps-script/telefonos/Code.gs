@@ -264,6 +264,14 @@ function doPost(e) {
       case 'cuentas': return responderJson({ ok: true, movimientos: leerCuentas() });
       case 'cuentaMovimiento': return responderJson(agregarMovimientoCuenta(pedido.datos || {}));
       case 'cuentaBorrar': return responderJson(borrarMovimientoCuenta(String(pedido.id || '')));
+      case 'tiendanubeEstado': return responderJson({ ok: true, tiendanube: tnEstado(n.slug) });
+      case 'tiendanubeConectar':
+        if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se puede conectar una tienda.' });
+        return responderJson({ ok: true, tiendanube: tnConectar(n.slug, pedido.datos || {}) });
+      case 'tiendanubeQuitar': tnGuardarConf(n.slug, null); return responderJson({ ok: true, tiendanube: tnEstado(n.slug) });
+      case 'tiendanubeSincronizar':
+        if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se puede sincronizar.' });
+        return responderJson(Object.assign({ ok: true }, tnSincronizar(n.slug, pedido.productos || [], pedido.todas || null)));
       default: return responderJson({ ok: false, error: 'Acción desconocida' });
     }
   } catch (err) {
@@ -1931,4 +1939,175 @@ function editarEquipo(id, cambios) {
 // Para poder testear la lógica fuera de Google (Node). En Apps Script se ignora.
 if (typeof module !== 'undefined') {
   module.exports = { leerMargen, calcularPrecioVenta, tiendaPublica, slugDe, negocioActivo, limpiarEstado, margenPara, gradoDe, modeloNormalizado, parsearListado, lineasParaPrompt, categoriaPorReglas, claveDetalle, esCalidadAMenos, leerJsonIA, numerosEnTexto, calcularPrecioVenta, claveEquipo, verificarYComparar, armarPromptIA, normalizar };
+}
+
+
+/* =================== TIENDANUBE (etapa 2) ===================
+ * El negocio pega el ID de su tienda y un token de una aplicación propia con permiso de Productos.
+ * El token queda en las Propiedades del script (nunca vuelve a la página).
+ * La página arma los productos igual que el archivo "Para Tiendanube" (agrupados por modelo, variantes por
+ * capacidad y color o batería) y los manda de a tandas; acá se crean o actualizan precio y stock.
+ * Si la tienda está en pesos, se usa la cotización que carga el negocio.
+ */
+const TN_API = 'https://api.tiendanube.com/v1/';
+const TN_AGENTE = 'Tu App de Negocio (tuappdenegocios.ar@gmail.com)';
+const HOJA_TN = 'Tiendanube';
+const COLUMNAS_TN = ['clave', 'tnId', 'variantes', 'sincronizado'];
+
+function tnConf(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('TN_TEC_' + slug) || 'null'); } catch (e) { return null; } }
+function tnGuardarConf(slug, c) {
+  const p = PropertiesService.getScriptProperties(), k = 'TN_TEC_' + slug;
+  if (c) p.setProperty(k, JSON.stringify(c)); else p.deleteProperty(k);
+}
+function tnEstado(slug) {
+  const c = tnConf(slug);
+  return c ? { conectada: true, tienda: c.tienda, nombre: c.nombre || '', url: c.url || '', cotizacion: c.cotizacion || 0, ultima: c.ultima || 0, resumen: c.resumen || '' } : { conectada: false };
+}
+function tnPedir(conf, metodo, ruta, cuerpo) {
+  const op = { method: metodo, muteHttpExceptions: true, contentType: 'application/json',
+    headers: { 'Authentication': 'bearer ' + conf.token, 'User-Agent': TN_AGENTE } };
+  if (cuerpo) op.payload = JSON.stringify(cuerpo);
+  for (let intento = 0; intento < 3; intento++) {
+    const r = UrlFetchApp.fetch(TN_API + conf.tienda + ruta, op), cod = r.getResponseCode();
+    if (cod === 429) { Utilities.sleep(2000 * (intento + 1)); continue; }
+    let json = null; try { json = JSON.parse(r.getContentText() || 'null'); } catch (e) { /* sin cuerpo */ }
+    if (cod === 401 || cod === 403) throw new Error('Tiendanube rechazó el token. Revisá que esté bien copiado y que la aplicación tenga permiso de Productos.');
+    if (cod >= 400) throw new Error('Tiendanube respondió ' + cod + ': ' + ((json && (json.description || json.message)) || 'error'));
+    Utilities.sleep(350);
+    return json;
+  }
+  throw new Error('Tiendanube está recibiendo demasiados pedidos. Probá de nuevo en un minuto.');
+}
+function tnConectar(slug, d) {
+  const tienda = String(d.tienda || '').replace(/\D/g, ''), token = String(d.token || '').trim();
+  const cotizacion = Math.round(Number(d.cotizacion) * 100) / 100;
+  if (!(cotizacion >= 0) || cotizacion > 1e7) throw new Error('La cotización no es válida');
+  const previa = tnConf(slug);
+  // cambiar solo la cotización: no hace falta volver a pegar el token
+  if (!token && previa && (!tienda || tienda === previa.tienda)) { previa.cotizacion = cotizacion; tnGuardarConf(slug, previa); return tnEstado(slug); }
+  if (!tienda || tienda.length > 12) throw new Error('Escribí el ID de tu tienda (solo números)');
+  if (!/^[\w-]{20,200}$/.test(token)) throw new Error('El token no parece válido. Copialo completo desde Tiendanube.');
+  const conf = { tienda: tienda, token: token, cotizacion: cotizacion };
+  const info = tnPedir(conf, 'get', '/store');
+  conf.nombre = info && info.name ? (info.name.es || Object.values(info.name)[0] || '') : '';
+  conf.url = info && info.original_domain ? 'https://' + info.original_domain : '';
+  tnGuardarConf(slug, conf);
+  return tnEstado(slug);
+}
+function tnHoja() {
+  const ss = libro();
+  let hoja = ss.getSheetByName(HOJA_TN);
+  if (!hoja) {
+    hoja = ss.insertSheet(HOJA_TN);
+    hoja.getRange(1, 1, 1, COLUMNAS_TN.length).setValues([COLUMNAS_TN]).setFontWeight('bold');
+    hoja.setFrozenRows(1);
+  }
+  return hoja;
+}
+function tnLeerVinculos() {
+  const hoja = tnHoja(), v = {};
+  if (hoja.getLastRow() < 2) return v;
+  hoja.getRange(2, 1, hoja.getLastRow() - 1, COLUMNAS_TN.length).getDisplayValues().forEach(f => {
+    let mapa = {}; try { mapa = JSON.parse(f[2] || '{}'); } catch (e) {}
+    if (f[0]) v[f[0]] = { tnId: f[1], variantes: mapa, sincronizado: Number(f[3]) || 0 };
+  });
+  return v;
+}
+function tnGuardarVinculos(v) {
+  const hoja = tnHoja();
+  if (hoja.getLastRow() > 1) hoja.getRange(2, 1, hoja.getLastRow() - 1, COLUMNAS_TN.length).clearContent();
+  const filas = Object.keys(v).map(k => [k, v[k].tnId, JSON.stringify(v[k].variantes || {}), String(v[k].sincronizado || '')]);
+  if (filas.length) hoja.getRange(2, 1, filas.length, COLUMNAS_TN.length).setNumberFormat('@').setValues(filas.map(f => filaSinFormulas(f.map(String))));
+}
+function tnClaveVariante(valores) { return valores.map(v => String(v).trim().toLowerCase()).join('|'); }
+
+/** Ordena y limpia lo que manda la página (nunca se confía en cantidades o precios raros). */
+function tnLimpiarProducto(p, cotizacion) {
+  const clave = String(p.clave || '').slice(0, 120);
+  if (!clave) return null;
+  const nombres = [];
+  const vars = (Array.isArray(p.variantes) ? p.variantes : []).slice(0, 100).map(v => {
+    const props = (Array.isArray(v.props) ? v.props : []).slice(0, 3).map(x => [limpiarTexto(x[0]).slice(0, 30), limpiarTexto(x[1]).slice(0, 60)]).filter(x => x[0] && x[1]);
+    props.forEach(x => { if (nombres.indexOf(x[0]) === -1) nombres.push(x[0]); });
+    let precio = Math.max(0, Number(v.precio) || 0); if (cotizacion > 0) precio = Math.ceil(precio * cotizacion);
+    return { props: props, precio: Math.round(precio * 100) / 100, stock: Math.max(0, Math.min(100000, Math.floor(Number(v.stock) || 0))), sku: limpiarTexto(v.sku).slice(0, 40) };
+  });
+  // todas las variantes con las mismas propiedades; las repetidas suman stock
+  const unicas = {};
+  vars.forEach(v => {
+    const valores = nombres.slice(0, 3).map(n => { const par = v.props.find(x => x[0] === n); return par ? par[1] : 'Único'; });
+    const k = tnClaveVariante(valores);
+    if (unicas[k]) unicas[k].stock += v.stock; else unicas[k] = { clave: k, valores: valores, precio: v.precio, stock: v.stock, sku: v.sku };
+  });
+  return { clave: clave, nombre: limpiarTexto(p.nombre).slice(0, 120) || 'Producto', descripcion: limpiarTexto(p.descripcion).slice(0, 500), marca: limpiarTexto(p.marca).slice(0, 60),
+    atributos: nombres.slice(0, 3).map(n => ({ es: n })), variantes: Object.values(unicas) };
+}
+
+/** productos: una tanda (máx. 40). todas: lista de claves con stock (solo en la última tanda) para dejar en 0 lo que ya no tenés. */
+function tnSincronizar(slug, productos, todas) {
+  const conf = tnConf(slug);
+  if (!conf) throw new Error('Primero conectá tu Tiendanube');
+  const inicio = Date.now(), vinculos = tnLeerVinculos();
+  let hechas = 0, creadas = 0, sinStock = 0; const errores = [];
+  const lista = productos.slice(0, 40).map(p => tnLimpiarProducto(p, Number(conf.cotizacion) || 0)).filter(Boolean);
+  for (let i = 0; i < lista.length; i++) {
+    if (Date.now() - inicio > 4.5 * 60 * 1000) break;   // Apps Script corta a los 6 minutos
+    const a = lista[i], v = vinculos[a.clave];
+    try {
+      if (!a.variantes.length) { hechas++; continue; }
+      if (!v || !v.tnId) {
+        const creado = tnPedir(conf, 'post', '/products', { name: { es: a.nombre }, description: { es: a.descripcion }, brand: a.marca || undefined,
+          attributes: a.atributos.length ? a.atributos : undefined,
+          variants: a.variantes.map(x => ({ values: a.atributos.length ? x.valores.map(val => ({ es: val })) : undefined, price: String(x.precio), stock: x.stock, stock_management: true, sku: x.sku || undefined })) });
+        const mapa = {};
+        (creado.variants || []).forEach(tv => { mapa[tnClaveVariante((tv.values || []).map(val => val.es || Object.values(val)[0]))] = String(tv.id); });
+        vinculos[a.clave] = { tnId: String(creado.id), variantes: mapa, sincronizado: Date.now() };
+        creadas++;
+      } else {
+        let actual;
+        try { actual = tnPedir(conf, 'get', '/products/' + v.tnId); }
+        catch (e) { if (/ 404/.test(e.message)) { delete vinculos[a.clave]; i--; continue; } throw e; }   // la borraron en Tiendanube: se vuelve a crear
+        const existentes = {};
+        (actual.variants || []).forEach(tv => { existentes[tnClaveVariante((tv.values || []).map(val => val.es || Object.values(val)[0]))] = tv; });
+        const mapa = {};
+        a.variantes.forEach(x => {
+          const tv = existentes[x.clave];
+          if (tv) {
+            if (Number(tv.price) !== x.precio || Number(tv.stock) !== x.stock)
+              tnPedir(conf, 'put', '/products/' + v.tnId + '/variants/' + tv.id, { price: String(x.precio), stock: x.stock, stock_management: true });
+            mapa[x.clave] = String(tv.id); delete existentes[x.clave];
+          } else {
+            const nv = tnPedir(conf, 'post', '/products/' + v.tnId + '/variants', { values: x.valores.map(val => ({ es: val })), price: String(x.precio), stock: x.stock, stock_management: true });
+            mapa[x.clave] = String(nv.id);
+          }
+        });
+        Object.keys(existentes).forEach(k => { const tv = existentes[k]; if (Number(tv.stock) !== 0) tnPedir(conf, 'put', '/products/' + v.tnId + '/variants/' + tv.id, { stock: 0 }); });
+        vinculos[a.clave] = { tnId: v.tnId, variantes: mapa, sincronizado: Date.now() };
+      }
+      hechas++;
+    } catch (e) {
+      errores.push(a.nombre + ': ' + e.message);
+      if (/rechazó el token/.test(e.message)) break;
+      hechas++;
+    }
+  }
+  // última tanda: los productos que ya no tenés en stock quedan en 0 en Tiendanube (no se borran: guarda sus ventas)
+  if (Array.isArray(todas)) {
+    const conStock = {}; todas.forEach(k => { conStock[String(k)] = true; });
+    Object.keys(vinculos).forEach(k => {
+      if (conStock[k] || Date.now() - inicio > 5 * 60 * 1000) return;
+      const v = vinculos[k];
+      try {
+        const actual = tnPedir(conf, 'get', '/products/' + v.tnId);
+        (actual.variants || []).forEach(tv => { if (Number(tv.stock) !== 0) tnPedir(conf, 'put', '/products/' + v.tnId + '/variants/' + tv.id, { stock: 0 }); });
+        sinStock++;
+      } catch (e) { if (/ 404/.test(e.message)) delete vinculos[k]; else errores.push(e.message); }
+    });
+  }
+  const candado = LockService.getScriptLock(); candado.waitLock(25000);
+  try { tnGuardarVinculos(vinculos); } finally { candado.releaseLock(); }
+  conf.ultima = Date.now();
+  conf.resumen = hechas + ' productos sincronizados' + (creadas ? ' (' + creadas + ' nuevos)' : '') + (sinStock ? ' · ' + sinStock + ' sin stock' : '') + (errores.length ? ' · ' + errores.length + ' con error' : '');
+  tnGuardarConf(slug, conf);
+  return { hechas: hechas, total: lista.length, creadas: creadas, sinStock: sinStock, errores: errores.slice(0, 10), tiendanube: tnEstado(slug) };
 }
