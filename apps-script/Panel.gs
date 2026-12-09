@@ -85,7 +85,7 @@ function doPost(e) {
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
     switch (p.accion) {
-      case 'resumen':       return json({ ok: true, datos: resumen() });
+      case 'resumen':       return json({ ok: true, datos: Object.assign({}, resumen(), { drive: espacioDrive() }) });
       case 'clientes':      return json({ ok: true, datos: leerClientes() });
       case 'eventos':       return json({ ok: true, datos: eventosDe(texto(p.id, 40)) });
       case 'cambiarEstado': return json({ ok: true, datos: cambiarEstado(texto(p.id, 40), p.estado) });
@@ -310,12 +310,12 @@ function solicitudConsumidor(p) {
       '<p>Al confirmar se cancela tu suscripción y no se te va a volver a cobrar.' + (tipo === 'ARREPENTIMIENTO' ? ' Si ya pagaste, te devolvemos el importe completo por el mismo medio de pago.' : '') + '</p>'
     : '<p>Recibimos tu solicitud de <b>' + esc(nombre) + '</b>. Tu código de gestión es <b style="font-family:monospace;font-size:18px">' + codigo + '</b>.</p>' +
       '<p>No encontramos una cuenta activa con este mail. Si te registraste con otro, respondé este correo indicándolo y lo resolvemos.</p>';
-  MailApp.sendEmail({ to: email, subject: 'Tu solicitud de ' + nombre + ' · código ' + codigo, name: props.getProperty('REMITENTE') || 'Tu App de Negocio',
+  mandarMail({ to: email, subject: 'Tu solicitud de ' + nombre + ' · código ' + codigo, name: props.getProperty('REMITENTE') || 'Tu App de Negocio',
     replyTo: props.getProperty('RESPONDER_A') || undefined,
     body: cuerpo.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, ''),
     htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + cuerpo + '</div>' });
   const admin = props.getProperty('RESPONDER_A') || props.getProperty('CUENTA_ENVIO');
-  if (admin) MailApp.sendEmail({ to: admin, subject: '⚠️ ' + TIPOS_SOLICITUD[tipo] + ' · ' + codigo,
+  if (admin) mandarMail({ to: admin, subject: '⚠️ ' + TIPOS_SOLICITUD[tipo] + ' · ' + codigo,
     body: 'Mail: ' + email + '\nApp: ' + (app || 'no indicada') + '\nCuentas: ' + (apps || 'ninguna con ese mail') + '\nMotivo: ' + (texto(p.motivo || '', 300) || '-') +
       '\n\nAcordate de cancelar la suscripción en la plataforma de cobro' + (tipo === 'ARREPENTIMIENTO' ? ' y de devolver lo cobrado' : '') + '. Cuando esté hecho, marcala como resuelta en el panel.' });
   return { ok: true, codigo: codigo, confirmar: !!token };
@@ -397,10 +397,11 @@ function configPublica() {
   const p = PropertiesService.getScriptProperties(), precios = leerPrecios();
   let envia = '';
   try { envia = Session.getEffectiveUser().getEmail(); } catch (e) {}
+  if (desdeAlias()) envia = desdeAlias();
   if (!envia) envia = p.getProperty('CUENTA_ENVIO') || '';
   return {
     apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre, diasPrueba: APPS[k].diasPrueba, conectada: !!p.getProperty('URL_APP_' + k), precio: precios[k] })),
-    cuotaMails: MailApp.getRemainingDailyQuota(), remitente: p.getProperty('REMITENTE') || '',
+    cuotaMails: MailApp.getRemainingDailyQuota(), enviarDesde: desdeAlias(), drive: espacioDrive(), remitente: p.getProperty('REMITENTE') || '',
     responderA: p.getProperty('RESPONDER_A') || '', envia: envia, mediosPago: MEDIOS_PAGO, moneda: leerMoneda(),
     planes: leerPlanes(), periodos: PERIODOS,
     webhook: p.getProperty('WEBHOOK_TOKEN') ? ScriptApp.getService().getUrl() + '?webhook=' + p.getProperty('WEBHOOK_TOKEN') : '',
@@ -916,7 +917,7 @@ function enviarMail(c, paso) {
   const textoPlano = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<br>/g, '\n').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, '')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'") +
     '\nPara no recibir más mails: ' + baja;
-  MailApp.sendEmail({
+  mandarMail({
     to: c.email, subject: textos[0], body: textoPlano, name: p.getProperty('REMITENTE') || 'Soporte',
     replyTo: p.getProperty('RESPONDER_A') || undefined,
     htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + textos[1] +
@@ -1015,3 +1016,45 @@ function sumarMeses(f, n) {
   return d.toISOString().slice(0, 10);
 }
 function fechaLinda(f) { return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }
+
+
+/* ═════════════════ MAILS DESDE suscripciones@ Y ESPACIO EN DRIVE ═════════════════
+ * Los mails salen desde la dirección de ENVIAR_DESDE (por defecto suscripciones@tuappdenegocio.com.ar)
+ * si está agregada en Gmail como "Enviar como"; si no, salen como antes desde la cuenta de Google.
+ * Ejecutá autorizar() una vez en el editor para dar los permisos de Gmail y Drive.
+ */
+function autorizar() {
+  Logger.log('Alias de Gmail: ' + GmailApp.getAliases().join(', '));
+  Logger.log('Drive usado: ' + DriveApp.getStorageUsed() + ' de ' + DriveApp.getStorageLimit());
+}
+function desdeAlias() {
+  const cache = CacheService.getScriptCache(), g = cache.get('alias_envio');
+  if (g !== null) return g;
+  const quiero = (PropertiesService.getScriptProperties().getProperty('ENVIAR_DESDE') || 'suscripciones@tuappdenegocio.com.ar').toLowerCase();
+  let alias = '';
+  try { alias = GmailApp.getAliases().map(a => a.toLowerCase()).indexOf(quiero) >= 0 ? quiero : ''; } catch (e) { return ''; }   // sin permiso todavía: no guardar
+  cache.put('alias_envio', alias, alias ? 21600 : 600);
+  return alias;
+}
+function mandarMail(op) {
+  const desde = desdeAlias();
+  if (desde) {
+    try {
+      GmailApp.sendEmail(op.to, op.subject, op.body || '', { from: desde, name: op.name || 'Tu App de Negocio', replyTo: op.replyTo || undefined, htmlBody: op.htmlBody || undefined });
+      return;
+    } catch (e) { /* si Gmail falla, sale como antes */ }
+  }
+  MailApp.sendEmail(op);
+}
+/** Espacio usado en el Drive de la cuenta (fotos y logos de los negocios). Aviso desde el 80 %. */
+function espacioDrive() {
+  const cache = CacheService.getScriptCache(), g = cache.get('espacio_drive');
+  if (g) return JSON.parse(g);
+  let r = null;
+  try {
+    const usado = DriveApp.getStorageUsed(), total = DriveApp.getStorageLimit();
+    r = { usado: usado, total: total, porcentaje: total > 0 ? Math.round(usado * 1000 / total) / 10 : 0 };
+  } catch (e) { return { error: 'Falta autorizar el permiso de Drive (ejecutá autorizar en el editor)' }; }
+  cache.put('espacio_drive', JSON.stringify(r), 3600);
+  return r;
+}

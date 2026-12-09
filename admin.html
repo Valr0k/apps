@@ -176,6 +176,18 @@ function mostrar(v) {
 }
 
 /* ── Resumen ── */
+function textoGB(b) { return (b / 1073741824).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' GB'; }
+function avisoDrive(d) {
+  if (!d || d.error || !(d.porcentaje >= 80)) return '';
+  return `<div class="card" style="border-left:4px solid #c62828"><b>⚠️ Drive al ${d.porcentaje}%</b>: usás ${textoGB(d.usado)} de ${textoGB(d.total)}. Las fotos y logos de los negocios se guardan ahí; liberá espacio o ampliá el plan antes de que se llene.</div>`;
+}
+function lineaDrive(d) {
+  if (!d) return '';
+  if (d.error) return `<p class="mut" style="font-size:13px">Espacio en Drive: ${esc(d.error)}</p>`;
+  const color = d.porcentaje >= 80 ? '#c62828' : '#2e7d32';
+  return `<p style="margin-top:0">Espacio en Drive: <b style="color:${color}">${d.porcentaje}%</b> (${textoGB(d.usado)} de ${textoGB(d.total)})</p>
+    <div style="height:8px;background:#e6e9ee;border-radius:4px;overflow:hidden"><div style="height:100%;width:${Math.min(100, d.porcentaje)}%;background:${color}"></div></div>`;
+}
 async function cargarResumen() {
   const el = $('v-resumen'); el.innerHTML = '<p class="vacio">Cargando…</p>';
   try {
@@ -196,7 +208,7 @@ async function cargarResumen() {
     const meses = Object.keys(r.ingresosPorMes || {}).sort();
     const totMes = m => Object.values(r.ingresosPorMes[m]).reduce((t, v) => t + v, 0);
     const maxMes = Math.max(1, ...meses.map(totMes));
-    el.innerHTML = `<h2>Resumen</h2>
+    el.innerHTML = `<h2>Resumen</h2>${avisoDrive(r.drive)}
       ${sinPrecios ? '<div class="card" style="border-color:var(--amar)">Cargá el precio mensual de cada app en <b>Configuración</b> para ver el ingreso mensual estimado.</div>' : ''}
       <div class="grid">
         <div class="card kpi"><small>Cobrado este mes</small><span class="n">${pesos(ingMes)}</span><small>${dif === null ? 'Mes anterior: ' + pesos(ingAnt) : `<span class="${dif >= 0 ? 'sube' : 'baja'}">${dif >= 0 ? '▲' : '▼'} ${Math.abs(dif)}%</span> vs. mes anterior (${pesos(ingAnt)})`}</small></div>
@@ -479,11 +491,13 @@ async function cargarConfig() {
         : '<p class="mut" style="margin:0">Ejecutá <b>instalar</b> una vez en el script del panel para generar la URL.</p>'}</div>
       <div class="card"><h3>Mails a clientes</h3>
         <p style="margin-top:0">Salen desde: <b>${esc(c.envia || 'la cuenta de Google dueña de la planilla')}</b> · quedan ${Number(c.cuotaMails)} hoy</p>
+        ${c.enviarDesde ? '' : '<p class="mut" style="font-size:13px">Para que salgan desde suscripciones@tuappdenegocio.com.ar, esa dirección tiene que estar en Gmail › Configuración › Cuentas › "Enviar como".</p>'}
         <form id="fMail" class="form2">
           <label>Nombre que ven tus clientes<input name="remitente" value="${esc(c.remitente)}" maxlength="60" required></label>
           <label>Las respuestas llegan a<input name="responderA" type="email" value="${esc(c.responderA)}" placeholder="opcional: otro mail"></label>
           <button class="btn">Guardar</button></form>
         <p class="mut" style="font-size:13px;margin-bottom:0">Para que salgan desde otro Gmail, la planilla del panel tiene que ser de esa cuenta (ver la guía).</p></div>
+      <div class="card"><h3>Almacenamiento</h3>${lineaDrive(c.drive) || '<p class="mut" style="margin:0">Sin datos.</p>'}</div>
       <div class="card"><h3>Cambiar clave</h3><form id="fClave" class="acciones" style="flex-direction:column;align-items:stretch;max-width:380px">
         <input name="actual" type="password" autocomplete="current-password" placeholder="Clave actual" required>
         <input name="nueva" type="password" autocomplete="new-password" placeholder="Clave nueva (12+ con letras y números)" minlength="12" required>
