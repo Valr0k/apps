@@ -541,7 +541,12 @@ async function cargarConfig() {
       const v = await blueDeHoy(); if (!v) { toast('No pude leer el dólar blue. Probá en un rato.'); return; }
       const el = $('fPrecios').elements;
       el.cotizacionBase.value = v; el.moneda.value = 'ARS';
-      c.apps.forEach(a => Object.keys(PERIODOS).forEach(per => { const usd = ((REF_USD[a.id] || {})[per]) || 0; if (usd) el[a.id + '.' + per + '.precio'].value = enPesosRedondo(usd * v); }));
+      // primero el mensual; trimestral y anual salen del mensual redondeado con la misma proporción del plan original
+      // (así el anual sigue siendo "2 meses gratis" y no se agranda el descuento por el redondeo)
+      c.apps.forEach(a => { const ref = REF_USD[a.id]; if (!ref || !ref.mensual) return;
+        const mensual = enPesosRedondo(ref.mensual * v);
+        Object.keys(PERIODOS).forEach(per => { const usd = ref[per] || 0; if (!usd) return;
+          el[a.id + '.' + per + '.precio'].value = per === 'mensual' ? mensual : enPesosRedondo(mensual * usd / ref.mensual); }); });
       toast('Precios calculados con el blue a $ ' + v.toLocaleString('es-AR') + '. Revisalos y tocá Guardar planes.');
     });
     $('fPrecios').addEventListener('submit', async e => {
