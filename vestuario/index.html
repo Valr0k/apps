@@ -275,6 +275,10 @@ let conexion = null;          // { url, clave } de este dispositivo
 let ultimaSync = 0;
 let ultimoRemoto = "";
 let cola = [], enviando = false, timerCola = null, refrescando = null;
+// Cambios hechos sin internet: quedan guardados en este equipo y se suben solos cuando vuelve la conexión
+const CLAVE_PENDIENTES = "vestuario-pendientes-v1" + SUFIJO;
+let pendientes = (() => { try { return JSON.parse(localStorage.getItem(CLAVE_PENDIENTES) || "[]"); } catch (e) { return []; } })();
+function guardarPendientes() { try { pendientes.length ? localStorage.setItem(CLAVE_PENDIENTES, JSON.stringify(pendientes)) : localStorage.removeItem(CLAVE_PENDIENTES); } catch (e) {} }
 
 function guardarLocal() { try { localStorage.setItem(CLAVE_LOCAL, JSON.stringify(datos)); } catch (e) {} }
 function cargarLocal() {
@@ -326,10 +330,11 @@ function refrescar() {
       const d = await llamar({ accion: "leer" });
       if (d.arca) arcaConf = d.arca;
       if (d.datos && Array.isArray(d.datos.facturas)) facturas = d.datos.facturas;
-      if (!enviando && !cola.length) aplicarRemotos(d.datos);
+      if (!enviando && !cola.length && !pendientes.length) aplicarRemotos(d.datos);
       if (d.marca && JSON.stringify(d.marca) !== JSON.stringify(marca)) { aplicarMarca(d.marca, true); if (vistaActual !== "marca") render(); }
       ultimaSync = Date.now(); setModo("sheets");
-    } catch (e) { setModo(e.code === "clave" ? "sheets-clave" : e.code === "suspendido" ? "sheets-suspendido" : "sheets-error"); }
+      if (pendientes.length) vaciarCola();
+    } catch (e) { setModo(e.code === "clave" ? "sheets-clave" : e.code === "suspendido" ? "sheets-suspendido" : (e.code === "red" || !navigator.onLine) ? "sin-red" : "sheets-error"); }
     finally { refrescando = null; }
   })();
   return refrescando;
@@ -342,20 +347,31 @@ function encolar(op) {
   });
 }
 async function vaciarCola() {
-  if (enviando || !cola.length) return;
+  if (enviando || (!cola.length && !pendientes.length) || !conexion) return;
   enviando = true; pintarEstadoDatos();
   const lote = cola.splice(0);
+  const previos = pendientes.slice();   // primero lo que quedó sin subir (guardar/borrar por id: reenviarlo no duplica)
   try {
-    const d = await llamar({ accion: "escribir", ops: lote.map(x => x.op) });
+    if (!navigator.onLine) throw { code: "red" };
+    const d = await llamar({ accion: "escribir", ops: previos.concat(lote.map(x => x.op)) });
+    pendientes = pendientes.slice(previos.length); guardarPendientes();
     lote.forEach(x => x.resolver());
+    if (previos.length) toast(`✓ Conexión recuperada: ${previos.length} ${previos.length === 1 ? "cambio subido" : "cambios subidos"}.`);
     ultimaSync = Date.now();
     enviando = false;
-    if (!cola.length) aplicarRemotos(d.datos);
+    if (!cola.length && !pendientes.length) aplicarRemotos(d.datos);
     setModo("sheets");
   } catch (e) {
     enviando = false;
-    lote.forEach(x => x.rechazar(e));
-    setModo(e.code === "clave" ? "sheets-clave" : e.code === "suspendido" ? "sheets-suspendido" : "sheets-error");
+    if (e && (e.code === "red" || e.code === "respuesta")) {
+      // sin internet: el cambio ya está en pantalla y en este equipo; se sube después
+      pendientes = pendientes.concat(lote.map(x => x.op)); guardarPendientes();
+      lote.forEach(x => x.resolver());
+      setModo("sin-red");
+    } else {
+      lote.forEach(x => x.rechazar(e));
+      setModo(e.code === "clave" ? "sheets-clave" : e.code === "suspendido" ? "sheets-suspendido" : "sheets-error");
+    }
   } finally {
     enviando = false; pintarEstadoDatos();
     if (cola.length) vaciarCola();
@@ -389,6 +405,7 @@ function pintarEstadoDatos() {
     conectando: ["", "Conectando con la planilla…"],
     sheets: ["ok", "Datos sincronizados"],
     "sheets-error": ["aviso", "Sin conexión con la planilla"],
+    "sin-red": ["aviso", `Sin conexión · ${pendientes.length} ${pendientes.length === 1 ? "cambio" : "cambios"} por subir`],
     "sheets-clave": ["aviso", "Clave incorrecta"],
     "sheets-suspendido": ["aviso", "Cuenta suspendida"],
     local: ["aviso", "Solo en este navegador"],
@@ -443,6 +460,10 @@ function iniciarDatos() {
   setInterval(() => { if (conexion && document.visibilityState === "visible") refrescar(); }, 30000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refrescar(); });
   window.addEventListener("beforeunload", e => { if (cola.length || enviando) { e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("online", () => { if (pendientes.length) vaciarCola(); else refrescar(); });
+  window.addEventListener("offline", () => { if (conexion) setModo("sin-red"); });
+  setInterval(() => { if (pendientes.length && navigator.onLine) vaciarCola(); }, 20000);
+  if (pendientes.length) setTimeout(vaciarCola, 2000);
 }
 async function conectar() {
   const url = NEGOCIO && URL_SERVIDOR ? URL_SERVIDOR : document.getElementById("cxUrl").value.trim();
@@ -744,6 +765,7 @@ function render() {
 function avisoModo() {
   if (vistaActual === "conexion" || vistaActual === "marca") return "";
   if (modo === "local" || modo === "sin-configurar") return NEGOCIO ? `<div class="aviso">${ICONO_AVISO}<div>Todavía no ingresaste. <a href="#conexion">Entrá con tu clave</a> para ver y guardar tus datos.</div></div>` : `<div class="aviso">${ICONO_AVISO}<div>Estás usando la app sin conectar: los datos quedan solo en este navegador. <a href="#conexion">Ingresá a tu cuenta</a> para usarla desde la PC y el celular.</div></div>`;
+  if (modo === "sin-red") return `<div class="aviso">${ICONO_AVISO}<div>📴 Sin conexión: podés seguir cargando. ${pendientes.length ? `Hay ${pendientes.length} ${pendientes.length === 1 ? "cambio" : "cambios"} guardados en este equipo que` : "Lo que cargues"} se suben solos cuando vuelva internet. La factura electrónica, el catálogo y Tiendanube necesitan conexión.</div></div>`;
   if (modo === "sheets-error") return `<div class="aviso">${ICONO_AVISO}<div>No pude conectarme con tu planilla. Lo que ves puede estar desactualizado y los cambios nuevos no se guardan hasta que vuelva la conexión.</div></div>`;
   if (modo === "sheets-clave") return `<div class="aviso">${ICONO_AVISO}<div>La clave no es correcta. <a href="#conexion">Volvé a ingresar</a>.</div></div>`;
   return "";
@@ -1659,5 +1681,6 @@ cargarMarcaPublica();
 <script src="../importar.js"></script>
 <script src="../tiendanube.js"></script>
 <script src="../arca-cliente.js"></script>
+<script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>
