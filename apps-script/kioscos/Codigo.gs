@@ -461,6 +461,7 @@ function accionAdmin(pedido, sesion) {
     case 'estadoArchivo': return estadoArchivo();
     case 'archivarAhora': return archivarVentasViejas();
     case 'importarProductos': return importarProductos(pedido.filas, pedido.modo);
+    case 'catalogoBase': return catalogoBase();
     case 'movimientosFiado': return movimientosFiado(pedido.cliente);
     case 'arcaConfig': return arcaConfPublica(leerArca());
     case 'arcaGuardar': return guardarArca(pedido.datos || {});
@@ -2389,4 +2390,40 @@ function valorDesdeHoja(valor, tipoDato, zona) {
 
 function redondear(n) {
   return Math.round(n * 100) / 100;
+}
+
+/* ═════════════════ CATÁLOGO BASE DE PRODUCTOS (Precios Claros – SEPA) ═════════════════
+ * Productos de kiosco con su código de barras, sacados de la base pública SEPA (datos.gob.ar,
+ * licencia CC BY 4.0). Viven en una planilla del sistema: una fila por producto, columna A
+ * "ean|nombre|marca|presentacion|rubro|precio_mediana". Se puede editar a mano (sumar o sacar productos).
+ * La propiedad CATALOGO_BASE_ID permite apuntar a otra planilla.
+ */
+const CATALOGO_BASE_ID = '1bkutXM5jOiyyvVVquBh6RQj9StJ_tS1KPsZf5lPMIUI';
+function catalogoBase() {
+  const cache = CacheService.getScriptCache();
+  const partes = cache.get('catbase_n');
+  if (partes) {
+    const trozos = cache.getAll(Array.from({ length: Number(partes) }, function (_, i) { return 'catbase_' + i; }));
+    const texto = Array.from({ length: Number(partes) }, function (_, i) { return trozos['catbase_' + i] || ''; }).join('');
+    if (texto) return JSON.parse(texto);
+  }
+  const id = PropertiesService.getScriptProperties().getProperty('CATALOGO_BASE_ID') || CATALOGO_BASE_ID;
+  const hoja = SpreadsheetApp.openById(id).getSheets()[0];
+  const filas = hoja.getRange(1, 1, hoja.getLastRow(), 1).getDisplayValues();
+  const vistos = {}, lista = [];
+  filas.forEach(function (f, i) {
+    const c = String(f[0] || '').split('|');
+    if (i === 0 && /ean/i.test(c[0])) return;
+    const codigo = String(c[0] || '').trim();
+    if (!/^\d{8,14}$/.test(codigo) || vistos[codigo] || !c[1]) return;
+    vistos[codigo] = true;
+    lista.push([codigo, String(c[1]).trim().slice(0, 80), String(c[2] || '').trim().slice(0, 40), String(c[3] || '').trim().slice(0, 20), String(c[4] || 'Varios').trim().slice(0, 20), Math.max(0, Math.round(Number(c[5]) || 0))]);
+  });
+  // en el caché de a trozos de 90 KB (máximo 100 KB por clave), por 6 horas
+  const texto = JSON.stringify(lista), trozos = {}, T = 90000;
+  let n = 0;
+  for (let i = 0; i < texto.length; i += T) trozos['catbase_' + (n++)] = texto.slice(i, i + T);
+  trozos.catbase_n = String(n);
+  try { cache.putAll(trozos, 21600); } catch (e) { /* sin caché, igual responde */ }
+  return lista;
 }

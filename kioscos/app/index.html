@@ -668,7 +668,7 @@ window.addEventListener("load", function() {
   <section class="vista" id="vista-stock">
     <div class="grilla-2">
       <div class="tarjeta">
-        <div class="titulo-fiados"><h2 id="tituloProducto">Agregar producto</h2><button type="button" class="boton secundario chico" id="botonImportarProductos">⬆ Importar Excel</button></div>
+        <div class="titulo-fiados"><h2 id="tituloProducto">Agregar producto</h2><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="boton secundario chico" id="botonSugeridos">🛒 Productos sugeridos</button><button type="button" class="boton secundario chico" id="botonImportarProductos">⬆ Importar Excel</button></span></div>
         <p class="nota" style="margin:-6px 0 12px">Escribí el nombre: si ya está en el stock lo trae para editarlo; si no, lo crea. Los productos también se agregan solos al venderse por primera vez.</p>
         <form id="formProducto" autocomplete="off">
           <input type="hidden" name="id">
@@ -2517,6 +2517,69 @@ function importarProductos() {
   });
 }
 
+/* ── Productos sugeridos: catálogo base con códigos de barras (Precios Claros – SEPA, datos.gob.ar, CC BY 4.0) ── */
+let catalogoBaseCache = null;
+async function cargarCatalogoBase() {
+  if (catalogoBaseCache) return catalogoBaseCache;
+  try { const g = JSON.parse(localStorage.getItem("kiosco_catbase") || "null"); if (g && Date.now() - g.t < 7 * 864e5 && g.p.length) return (catalogoBaseCache = g.p); } catch (e) {}
+  const r = await llamarApi("catalogoBase");
+  catalogoBaseCache = Array.isArray(r) ? r : (r && r.productos) || [];
+  try { localStorage.setItem("kiosco_catbase", JSON.stringify({ t: Date.now(), p: catalogoBaseCache })); } catch (e) {}
+  return catalogoBaseCache;
+}
+// [codigo, nombre, marca, presentacion, rubro, precio] → nombre para el stock
+function nombreSugerido(x) {
+  let n = x[1];
+  const tiene = t => normalizarNombre(n).includes(normalizarNombre(t));
+  if (x[2] && !tiene(x[2])) n += " " + x[2];
+  if (x[3] && !tiene(x[3].replace(/ /g, "")) && !tiene(x[3])) n += " " + x[3];
+  return n.replace(/\s+/g, " ").trim().slice(0, 80);
+}
+const RUBRO_A_CATEGORIA = { "Golosinas": "GOLOSINAS", "Galletitas": "GALLETITAS", "Snacks": "SNACKS", "Bebidas": "BEBIDAS", "Lácteos": "LACTEOS", "Almacén": "ALMACEN", "Varios": "VARIOS" };
+function buscarEnCatalogoBase(codigo) {
+  if (!catalogoBaseCache) return null;
+  const c = String(codigo).replace(/^0+(?=\d{8}$)/, "");
+  return catalogoBaseCache.find(x => x[0] === c || x[0] === codigo) || null;
+}
+async function abrirSugeridos() {
+  const fondo = document.createElement("div");
+  fondo.style.cssText = "position:fixed;inset:0;background:rgba(15,10,40,.55);z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px";
+  fondo.innerHTML = `<div role="dialog" aria-modal="true" style="background:var(--tarjeta,#fff);color:inherit;border-radius:16px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:20px">
+    <h3 style="margin-top:0">🛒 Productos sugeridos</h3><p class="nota">Cargando la lista…</p></div>`;
+  document.body.appendChild(fondo);
+  const caja = fondo.firstElementChild, cerrar = () => fondo.remove();
+  fondo.addEventListener("click", e => { if (e.target === fondo) cerrar(); });
+  let lista;
+  try { lista = await cargarCatalogoBase(); } catch (e) { caja.innerHTML = `<p>${escapar(e.message)}</p><button class="boton" type="button">Cerrar</button>`; caja.querySelector("button").onclick = cerrar; return; }
+  const existentes = new Set(datos.productos.map(p => String(p.codigo || "").trim()).filter(Boolean));
+  const nombres = new Set(datos.productos.map(p => normalizarNombre(p.nombre)));
+  const nuevos = lista.filter(x => !existentes.has(x[0]) && !nombres.has(normalizarNombre(nombreSugerido(x))));
+  const rubros = {}; nuevos.forEach(x => { rubros[x[4]] = (rubros[x[4]] || 0) + 1; });
+  caja.innerHTML = `<h3 style="margin-top:0">🛒 Productos sugeridos</h3>
+    <p class="nota">Una lista de ${lista.length.toLocaleString("es-AR")} productos de kiosco con su código de barras. Elegí los rubros: se agregan a tu stock con stock 0 y después ajustás precios y cantidades. Los que ya tenés no se tocan.</p>
+    <div id="sugRubros" style="display:grid;gap:6px;margin:10px 0">${Object.keys(rubros).sort().map(k => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" value="${escapar(k)}" checked> ${escapar(k)} <span class="nota">(${rubros[k]})</span></label>`).join("") || '<p class="nota">Ya tenés todos los productos sugeridos.</p>'}</div>
+    <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="sugPrecio"> <span>Cargar un precio de referencia (el precio típico de supermercado, para que después lo ajustes). Si no lo marcás, quedan en $0.</span></label>
+    <p class="nota" style="font-size:12px">Fuente: Precios Claros – Base SEPA (datos.gob.ar), licencia CC BY 4.0.</p>
+    <div class="acciones"><button class="boton" type="button" id="sugCargar">Agregar a mi stock</button><button class="boton secundario" type="button" id="sugCerrar">Cerrar</button></div>`;
+  caja.querySelector("#sugCerrar").onclick = cerrar;
+  caja.querySelector("#sugCargar").onclick = async ev => {
+    const elegidos = new Set([...caja.querySelectorAll("#sugRubros input:checked")].map(i => i.value));
+    const conPrecio = caja.querySelector("#sugPrecio").checked;
+    const filas = nuevos.filter(x => elegidos.has(x[4])).map(x => ({ nombre: nombreSugerido(x), codigo: x[0], categoria: RUBRO_A_CATEGORIA[x[4]] || "VARIOS", precio: conPrecio && x[5] > 0 ? x[5] : "" }));
+    if (!filas.length) { mostrarAviso("Elegí al menos un rubro.", true); return; }
+    ev.target.disabled = true; ev.target.textContent = `Agregando ${filas.length} productos…`;
+    try {
+      let creados = 0;
+      for (let i = 0; i < filas.length; i += 1000) creados += (await llamarApi("importarProductos", { filas: filas.slice(i, i + 1000), modo: "sumar" })).creados || 0;
+      const recibido = await llamarApi("listarTodo");
+      datos.productos = recibido.productos || datos.productos;
+      dibujarListaProductosVenta(); dibujarStock();
+      mostrarAviso(`✓ Se agregaron ${creados} productos a tu stock.`);
+      cerrar();
+    } catch (e) { mostrarAviso(e.message, true); ev.target.disabled = false; ev.target.textContent = "Agregar a mi stock"; }
+  };
+}
+
 function detectarCategoria(nombre) {
   const texto = " " + normalizarNombre(nombre);
   const textoJunto = " " + normalizarNombre(nombre).replace(/ /g, "");
@@ -2563,9 +2626,33 @@ function alCambiarProductoAdmin() {
 function codigoDesconocido(codigo) {
   if (productoDelStock(codigo)) return false;
   const form = document.getElementById("formItemVenta");
-  mostrarAviso(`El código ${codigo} no está en tu stock. Cargalo en Stock o escribí el nombre del producto.`, true);
+  const base = esAdmin() ? buscarEnCatalogoBase(codigo) : null;
+  if (base) proponerDelCatalogo(base);
+  else {
+    mostrarAviso(`El código ${codigo} no está en tu stock. Cargalo en Stock o escribí el nombre del producto.`, true);
+    // la primera vez se baja el catálogo base y, si el código está, se propone cargarlo
+    if (esAdmin() && !catalogoBaseCache && navigator.onLine) cargarCatalogoBase().then(() => { const b = buscarEnCatalogoBase(codigo); if (b) proponerDelCatalogo(b); }).catch(() => {});
+  }
   form.elements.producto.value = ""; alCambiarProductoAdmin(); form.elements.producto.focus();
   return true;
+}
+
+// Código que no está en el stock pero sí en el catálogo base: un toque y queda cargado en Stock
+function proponerDelCatalogo(x) {
+  const div = document.createElement("div");
+  div.className = "aviso";
+  div.innerHTML = `El código ${escapar(x[0])} es <b>${escapar(nombreSugerido(x))}</b> y no está en tu stock. <button type="button" class="boton chico">Cargarlo en Stock</button>`;
+  div.querySelector("button").onclick = () => {
+    div.remove();
+    const f = document.getElementById("formProducto");
+    if (typeof mostrarVista === "function") mostrarVista("stock"); else { const b = document.querySelector('[data-vista="stock"]'); if (b) b.click(); }
+    f.reset(); f.elements.id.value = "";
+    f.elements.nombre.value = nombreSugerido(x); f.elements.codigo.value = x[0];
+    f.elements.categoria.value = RUBRO_A_CATEGORIA[x[4]] || "VARIOS";
+    f.elements.precio.focus();
+    mostrarAviso("Poné el precio (y el stock si querés) y tocá Guardar producto.");
+  };
+  const caja = document.getElementById("avisos"); if (caja) { caja.appendChild(div); setTimeout(() => div.remove(), 15000); }
 }
 
 function agregarItemAdmin(evento) {
@@ -2575,11 +2662,7 @@ function agregarItemAdmin(evento) {
   const cantidad = redondear(num(form.elements.cantidad.value));
   const delStock = productoDelStock(nombre);
   // un código de barras que no está en el stock no se vende como producto nuevo llamado "7790…"
-  if (!delStock && /^\d{6,}$/.test(nombre)) {
-    mostrarAviso(`El código ${nombre} no está en tu stock. Cargalo en Stock o escribí el nombre del producto.`, true);
-    form.elements.producto.value = ""; form.elements.producto.focus(); alCambiarProductoAdmin();
-    return;
-  }
+  if (!delStock && /^\d{6,}$/.test(nombre)) { codigoDesconocido(nombre); return; }
   const precio = redondear(num(form.elements.precio.value)) || (delStock ? redondear(num(delStock.precio)) : 0);
   if (!nombre || cantidad <= 0 || precio <= 0) {
     mostrarAviso("Completá producto, cantidad y precio", true);
@@ -4024,6 +4107,7 @@ function iniciar() {
   });
   document.querySelectorAll("[data-escanear]").forEach(b => b.addEventListener("click", () => escanearPara(b.dataset.escanear)));
   document.getElementById("botonImportarProductos").addEventListener("click", importarProductos);
+  document.getElementById("botonSugeridos").addEventListener("click", abrirSugeridos);
   document.getElementById("formArca").addEventListener("submit", guardarArcaForm);
   document.getElementById("botonCsrArca").addEventListener("click", generarCsrArca);
   document.getElementById("archivoCrtArca").addEventListener("change", subirCrtArca);
