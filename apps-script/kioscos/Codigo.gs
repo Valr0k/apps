@@ -579,6 +579,12 @@ function datosVenta() {
  * - La fecha y hora las pone el servidor.
  * - Si llega dos veces el mismo ticket (reintento), no se duplica.
  */
+/** Hora real de una operación cargada sin conexión (hasta 3 días atrás); si no viene o no es creíble, ahora. */
+function momentoReal(ms) {
+  const n = Number(ms), ahora = Date.now();
+  return n && n > ahora - 3 * 24 * 3600 * 1000 && n < ahora + 5 * 60 * 1000 ? new Date(n) : new Date();
+}
+
 function registrarVenta(datos, sesion) {
   datos = datos || {};
   if (!datos.ticket) throw new Error('Falta el número de ticket');
@@ -627,7 +633,7 @@ function registrarVenta(datos, sesion) {
       catalogo[normalizar(x.registro.nombre)] = x.registro;
     });
     const palabras = leerTodos('palabras');
-    const ahora = new Date();
+    const ahora = momentoReal(datos.momento);
     const zona = zonaHoraria();
     const fecha = Utilities.formatDate(ahora, zona, 'yyyy-MM-dd');
     const hora = Utilities.formatDate(ahora, zona, 'HH:mm');
@@ -932,7 +938,7 @@ function cobrarFiado(datos, sesion) {
   if (['Efectivo', 'Mercado Pago'].indexOf(datos.medio) === -1) throw new Error('Medio de pago inválido');
   return conCandado(function () {
     if (datos.id && leerTodos('fiados').some(function (m) { return m.id === datos.id; })) return { id: datos.id, yaRegistrado: true };
-    const ahora = new Date(), zona = zonaHoraria();
+    const ahora = momentoReal(datos.momento), zona = zonaHoraria();
     const fecha = Utilities.formatDate(ahora, zona, 'yyyy-MM-dd'), hora = Utilities.formatDate(ahora, zona, 'HH:mm');
     const ticket = 'CF-' + Utilities.getUuid().slice(0, 8);
     const mov = crearRegistro('fiados', { id: datos.id, fecha: fecha, hora: hora, cliente: cliente, tipo: 'Pago', monto: monto, medio: datos.medio,

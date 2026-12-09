@@ -1152,7 +1152,7 @@ if (MODO_MULTI) {
   }
 }
 
-const CLAVES_POR_KIOSCO = [ "kiosco_equipo", "kiosco_sesion", "kiosco_marca" ];
+const CLAVES_POR_KIOSCO = [ "kiosco_equipo", "kiosco_sesion", "kiosco_marca", "kiosco_cola", "kiosco_cache" ];
 
 let sesion = leerLocal("kiosco_sesion");
 
@@ -1178,7 +1178,104 @@ function esAdmin() {
   return sesion && sesion.rol === "admin";
 }
 
+/* ── Modo sin conexión ──
+ * Lecturas: si no hay internet, se usa la última respuesta guardada.
+ * Ventas y cobros de fiado: si no hay internet, quedan en una cola en este equipo y se suben solos al volver
+ * (el servidor no los duplica: cada venta tiene su ticket y cada cobro su id).
+ */
+const LECTURAS_OFFLINE = [ "listarTodo", "ventasDelMes", "datosVenta", "misVentas", "saldosFiado", "leerConfiguracion", "datosPublicos", "resumenCaja", "ventasPorDia", "sucursales", "arcaConfig" ];
+const ESCRITURAS_OFFLINE = [ "registrarVenta", "cobrarFiado" ];
+let subiendoCola = false;
+
+function esErrorDeRed(e) {
+  return !navigator.onLine || e instanceof TypeError || /Failed to fetch|NetworkError|Load failed|conexi/i.test(String(e && e.message));
+}
+function colaOffline() { return leerLocal("kiosco_cola") || []; }
+function guardarCola(c) { guardarLocal("kiosco_cola", c.length ? c : null); pintarEstadoRed(); }
+function cacheLectura(clave, valor) {
+  const c = leerLocal("kiosco_cache") || {};
+  if (valor === undefined) return c[clave];
+  c[clave] = valor;
+  try { guardarLocal("kiosco_cache", c); } catch (e) { guardarLocal("kiosco_cache", { [clave]: valor }); }
+}
+
+async function enviarApi(cuerpo) {
+  if (MODO_APPS_SCRIPT) {
+    const texto = await new Promise((ok, falla) => google.script.run.withSuccessHandler(ok).withFailureHandler(falla).apiPagina(cuerpo));
+    return JSON.parse(texto);
+  }
+  if (!URL_API) throw new Error("Falta pegar la URL de Apps Script en URL_API (index.html)");
+  if (!navigator.onLine) throw new TypeError("Sin conexión");
+  const respuesta = await fetch(URL_API, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: cuerpo });
+  return await respuesta.json();
+}
+
+function encolar(accion, parametros) {
+  const p = JSON.parse(JSON.stringify(parametros || {}));
+  if (p.datos) p.datos.momento = Date.now();   // para que la venta quede con la hora real, no la de la subida
+  const c = colaOffline();
+  c.push({ accion, parametros: p, sesion: sesion && sesion.sesion, creado: Date.now() });
+  guardarCola(c);
+}
+
+async function subirCola() {
+  if (subiendoCola || !navigator.onLine) return;
+  let c = colaOffline();
+  if (!c.length) return;
+  subiendoCola = true; pintarEstadoRed();
+  let subidas = 0;
+  try {
+    while (c.length) {
+      const op = c[0];
+      const base = { accion: op.accion, kiosco: MODO_MULTI ? kioscoActual : undefined, equipo: leerLocal("kiosco_equipo"), ...op.parametros };
+      let json;
+      try {
+        json = await enviarApi(JSON.stringify({ ...base, sesion: op.sesion || (sesion && sesion.sesion) }));
+        // si la sesión con la que se cargó venció, se sube con la sesión actual
+        if (json.codigo === "SESION" && sesion && sesion.sesion && sesion.sesion !== op.sesion) json = await enviarApi(JSON.stringify({ ...base, sesion: sesion.sesion }));
+      } catch (e) {
+        if (esErrorDeRed(e)) break;   // sigue sin conexión: se reintenta más tarde
+        throw e;
+      }
+      if (json.codigo === "SESION" || json.codigo === "EQUIPO" || json.codigo === "KIOSCO" || json.codigo === "SUSPENDIDO") break;   // hay que volver a ingresar: la cola espera
+      c = colaOffline(); c.shift(); guardarCola(c);
+      if (json.ok) subidas++;
+      else mostrarAvisoLargo(`⚠️ Una operación cargada sin conexión no se pudo guardar (${escapar(op.accion === "registrarVenta" ? "venta " + (op.parametros.datos && op.parametros.datos.ticket || "") : "cobro de fiado")}): ${escapar(json.error || "error")}. Cargala de nuevo.`);
+    }
+  } finally {
+    subiendoCola = false; pintarEstadoRed();
+  }
+  if (subidas) {
+    mostrarAviso(`✓ Conexión recuperada: ${subidas} ${subidas === 1 ? "operación subida" : "operaciones subidas"}`);
+    try { if (esAdmin()) cargarTodo(); else cargarMisVentas(); } catch (e) {}
+  }
+}
+
+function pintarEstadoRed() {
+  let el = document.getElementById("estadoRed");
+  if (!el) {
+    el = document.createElement("div"); el.id = "estadoRed"; el.setAttribute("role", "status");
+    el.style.cssText = "position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:9999;padding:8px 14px;border-radius:999px;font-weight:600;font-size:14px;box-shadow:0 2px 10px #0003;display:none;cursor:pointer";
+    el.addEventListener("click", subirCola);
+    document.body.appendChild(el);
+  }
+  const n = colaOffline().length, sinRed = !navigator.onLine;
+  if (!n && !sinRed) { el.style.display = "none"; return; }
+  el.style.display = "block";
+  el.style.background = sinRed ? "#3a2a00" : "#0b3d2e"; el.style.color = "#fff";
+  el.textContent = sinRed ? `📴 Sin conexión${n ? ` · ${n} por subir` : " · podés seguir vendiendo"}` : subiendoCola ? `⏫ Subiendo ${n}…` : `⏫ ${n} por subir · tocá para reintentar`;
+}
+window.addEventListener("online", () => { pintarEstadoRed(); subirCola(); });
+window.addEventListener("offline", pintarEstadoRed);
+setInterval(subirCola, 20000);
+setTimeout(() => { pintarEstadoRed(); subirCola(); }, 3000);
+
 async function llamarApi(accion, parametros = {}) {
+  // con operaciones esperando, las nuevas van a la cola detrás de ellas (así se respeta el orden)
+  if (ESCRITURAS_OFFLINE.includes(accion) && colaOffline().length) {
+    encolar(accion, parametros); subirCola();
+    return { offline: true, ticket: parametros.datos && parametros.datos.ticket };
+  }
   const cuerpo = JSON.stringify({
     accion: accion,
     kiosco: MODO_MULTI ? kioscoActual : undefined,
@@ -1186,20 +1283,16 @@ async function llamarApi(accion, parametros = {}) {
     sesion: sesion && sesion.sesion,
     ...parametros
   });
+  const claveCache = accion + JSON.stringify(parametros);
   let json;
-  if (MODO_APPS_SCRIPT) {
-    const texto = await new Promise((ok, falla) => google.script.run.withSuccessHandler(ok).withFailureHandler(falla).apiPagina(cuerpo));
-    json = JSON.parse(texto);
-  } else {
-    if (!URL_API) throw new Error("Falta pegar la URL de Apps Script en URL_API (index.html)");
-    const respuesta = await fetch(URL_API, {
-      method: "POST",
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8"
-      },
-      body: cuerpo
-    });
-    json = await respuesta.json();
+  try {
+    json = await enviarApi(cuerpo);
+  } catch (e) {
+    if (!esErrorDeRed(e)) throw e;
+    pintarEstadoRed();
+    if (ESCRITURAS_OFFLINE.includes(accion)) { encolar(accion, parametros); return { offline: true, ticket: parametros.datos && parametros.datos.ticket }; }
+    if (LECTURAS_OFFLINE.includes(accion)) { const c = cacheLectura(claveCache); if (c !== undefined) return c; }
+    throw new Error("Sin conexión a internet. " + (LECTURAS_OFFLINE.includes(accion) ? "Todavía no hay datos guardados en este equipo." : "Esto necesita conexión: probá de nuevo cuando vuelva."));
   }
   if (json.codigo === "SUSPENDIDO") {
     mostrarSuspendido(json.error, json.negocio);
@@ -1219,6 +1312,7 @@ async function llamarApi(accion, parametros = {}) {
     throw new Error(json.error);
   }
   if (!json.ok) throw new Error(json.error || "Error desconocido");
+  if (LECTURAS_OFFLINE.includes(accion)) cacheLectura(claveCache, json.datos);
   return json.datos;
 }
 
@@ -2372,7 +2466,7 @@ async function cobrarFiado(evento) {
   boton.disabled = true;
   try {
     const r = await llamarApi("cobrarFiado", { datos: { id: "cf-" + generarId(), cliente: f.elements.cliente.value.trim(), monto: num(f.elements.monto.value), medio: f.elements.medio.value } });
-    mostrarAviso(`Pago registrado ✓ ${r.saldo > 0 ? "Le queda debiendo " + pesos(r.saldo) : "Quedó al día"}`);
+    mostrarAviso(r && r.offline ? "Pago guardado en este equipo ✓ Se sube solo cuando vuelva la conexión." : `Pago registrado ✓ ${r.saldo > 0 ? "Le queda debiendo " + pesos(r.saldo) : "Quedó al día"}`);
     f.reset(); cargarFiados();
     if (!esAdmin()) cargarMisVentas();
   } catch (e) { mostrarAviso(e.message, true); }
@@ -2540,7 +2634,7 @@ async function registrarVentaAdmin() {
   boton.disabled = true;
   boton.textContent = "Registrando…";
   try {
-    await llamarApi("registrarVenta", {
+    const resVenta = await llamarApi("registrarVenta", {
       datos: {
         ticket: ventaAdmin.ticket,
         medio: medioVentaActual(),
@@ -2563,6 +2657,12 @@ async function registrarVentaAdmin() {
     ventaAdmin = nuevaVentaAdmin();
     guardarVentaAdmin();
     document.getElementById("errorVentaAdmin").classList.add("oculto");
+    if (resVenta && resVenta.offline) {
+      mostrarAviso((fueFiado ? "Venta fiada anotada" : "Venta guardada") + " en este equipo ✓ Se sube sola cuando vuelva la conexión.");
+      if (esAdmin()) dibujarTodo(); else dibujarListaProductosVenta();
+      pintarEstadoRed();
+      return;
+    }
     mostrarAviso(fueFiado ? "Venta fiada anotada ✓" : "Venta registrada ✓");
     if (fueFiado) cargarFiados();
     if (arcaInfo.activa && arcaInfo.automatica) emitirFactura(ticketHecho, "99", ""); else mostrarFacturaUltima(ticketHecho, totalHecho);
@@ -3990,5 +4090,6 @@ iniciar();</script>
 <script src="../../escaner.js"></script>
 <script src="../../importar.js"></script>
 <script src="../../arca-cliente.js"></script>
+<script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>
