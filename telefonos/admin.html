@@ -1195,11 +1195,37 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
       if (re.offline) {   // sin internet: se refleja ya en pantalla y se sube después
         Object.assign(eq, cambios); pintarStock();
         avisar('📴 Sin conexión: guardado en este equipo, se sube solo cuando vuelva internet');
+        if (cambios.motivo === 'Venta') ofrecerACuenta(eq, cambios.venderImei);
         return;
       }
       avisar('Guardado');
+      if (cambios.motivo === 'Venta') ofrecerACuenta(eq, cambios.venderImei);
       await cargarStock();
     } catch (err) { avisar('Error: ' + err.message); pintarStock(); }
+  }
+
+  // Después de vender: si fue a cuenta, un toque lleva a Cuentas con el formulario ya completo
+  function ofrecerACuenta(eq, imei) {
+    const viejo = document.getElementById('oferta-cuenta'); if (viejo) viejo.remove();
+    const barra = document.createElement('div');
+    barra.id = 'oferta-cuenta';
+    barra.style.cssText = 'position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:var(--panel,#1b1b1b);border:1px solid #555;border-radius:12px;padding:8px 10px;display:flex;gap:8px;align-items:center;z-index:60;box-shadow:0 4px 18px #0006;font-size:14px';
+    barra.innerHTML = '<span>¿La venta fue a cuenta?</span><button class="btn" type="button">Anotar a cuenta</button><button class="btn-sec" type="button" aria-label="Cerrar">✕</button>';
+    document.body.appendChild(barra);
+    const cerrar = () => barra.remove();
+    const t = setTimeout(cerrar, 10000);
+    barra.querySelectorAll('button')[1].addEventListener('click', () => { clearTimeout(t); cerrar(); });
+    barra.querySelector('.btn').addEventListener('click', () => {
+      clearTimeout(t); cerrar();
+      const boton = document.querySelector('[data-vista="cuentas"]'); if (boton) boton.click();
+      const f = $('form-cuenta');
+      f.tipo.value = 'venta';
+      f.monto.value = Number(eq.precio_venta) > 0 ? eq.precio_venta : '';
+      f.detalle.value = [eq.modelo, textoCapacidad(eq.capacidad_gb), eq.color, imei ? 'IMEI ' + imei : ''].filter(Boolean).join(' ').slice(0, 200);
+      f.medio.value = '';
+      f.cliente.focus();
+      avisar('Escribí el cliente y tocá Guardar');
+    });
   }
 }
 </script>
