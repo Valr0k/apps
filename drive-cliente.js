@@ -116,6 +116,59 @@ const GOOGLE_CLIENT_ID_APPS = '269060336155-67mtamfqo6t2ck4bqa269okll0uluq0k.app
     });
   }
 
+  /* ── Modo servidor: el permiso queda guardado para siempre (se autoriza una sola vez) ──
+   * La app registra cómo llamar a su servidor; el servidor guarda el permiso permanente del cliente
+   * y sube las fotos a su Drive. Si el servidor todavía no tiene las credenciales, se usa el modo navegador. */
+  let servidor = null, estadoServidor = null;
+  function usarServidor(fn) { servidor = fn; estadoServidor = null; }
+  async function estadoDelServidor(forzar) {
+    if (!estadoServidor || forzar) { const r = await servidor('driveEstado', {}); estadoServidor = (r && r.drive) || { disponible: false }; }
+    return estadoServidor;
+  }
+  function pedirCodigo() {
+    return cargarGis().then(() => new Promise((ok, mal) => {
+      const c = google.accounts.oauth2.initCodeClient({
+        client_id: idCliente(), scope: ALCANCE, ux_mode: 'popup',
+        callback: r => { if (r.error || !r.code) mal(new Error(r.error === 'access_denied' ? 'No se dio permiso para usar tu Google Drive.' : 'No se pudo conectar con Google Drive.')); else ok(r.code); },
+        error_callback: () => mal(new Error('Se cerró la ventana de Google antes de dar permiso.'))
+      });
+      c.requestCode();
+    }));
+  }
+  function cartelConectar() {
+    return new Promise((ok, mal) => {
+      const fondo = document.createElement('div');
+      fondo.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:3000;display:flex;align-items:center;justify-content:center;padding:16px';
+      fondo.innerHTML = '<div style="background:#fff;color:#111;border-radius:14px;max-width:380px;padding:18px;font:15px system-ui">' +
+        '<b>Conectá tu Google Drive (una sola vez)</b><p style="margin:8px 0 14px;color:#444">Las fotos se guardan en una carpeta de tu Drive. Google te pide permiso una única vez; la app solo puede ver los archivos que ella crea.</p>' +
+        '<div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" data-no style="padding:8px 12px">Cancelar</button><button type="button" data-si style="padding:8px 12px;font-weight:700;background:#1a73e8;color:#fff;border:0;border-radius:8px">Conectar y subir</button></div></div>';
+      document.body.appendChild(fondo);
+      fondo.querySelector('[data-no]').onclick = () => { fondo.remove(); mal(new Error('Subida cancelada.')); };
+      fondo.querySelector('[data-si]').onclick = async () => {
+        fondo.remove();
+        try { const codigo = await pedirCodigo(); const r = await servidor('driveConectar', { codigo: codigo }); estadoServidor = r.drive; ok(); } catch (e) { mal(e); }
+      };
+    });
+  }
+  async function subirPorServidor(dato, nombre) {
+    const s = String(dato instanceof Blob ? '' : dato || '');
+    const tipo = (s.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+    const prefijo = /^logo/.test(nombre || '') ? 'logo' : 'foto';
+    for (let intento = 0; intento < 2; intento++) {
+      const e = await estadoDelServidor();
+      if (!e.conectado) await cartelConectar();
+      try { return (await servidor('driveSubir', { archivo: { tipo: tipo, base64: s }, prefijo: prefijo })).url; }
+      catch (err) { if (/DRIVE_SIN_CONECTAR/.test(err.message || '') && intento === 0) { estadoServidor = { disponible: true, conectado: false }; continue; } throw err; }
+    }
+  }
+  async function subirElegido(dato, nombre) {
+    if (servidor && !(dato instanceof Blob)) {
+      let e = null; try { e = await estadoDelServidor(); } catch (x) { /* servidor viejo: modo navegador */ }
+      if (e && e.disponible) return subirPorServidor(dato, nombre);
+    }
+    return subirConToque(dato, nombre);
+  }
+
   function botonConectar(caja) {
     if (!caja || !idCliente()) return;
     const pintar = () => {
@@ -134,7 +187,8 @@ const GOOGLE_CLIENT_ID_APPS = '269060336155-67mtamfqo6t2ck4bqa269okll0uluq0k.app
     disponible: () => !!idCliente(),
     conectado: () => !!estado().conectado,
     conectar: () => obtenerToken(true),
-    subir: subirConToque,
+    subir: subirElegido,
+    usarServidor: usarServidor,
     botonConectar: botonConectar
   };
 })();

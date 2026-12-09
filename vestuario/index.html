@@ -461,6 +461,7 @@ function iniciarDatos() {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refrescar(); });
   window.addEventListener("beforeunload", e => { if (cola.length || enviando) { e.preventDefault(); e.returnValue = ""; } });
   window.addEventListener("online", () => { if (pendientes.length) vaciarCola(); else refrescar(); });
+  if (window.DriveCliente) DriveCliente.usarServidor(async (accion, extra) => llamar(Object.assign({ accion }, extra)));
   window.addEventListener("offline", () => { if (conexion) setModo("sin-red"); });
   setInterval(() => { if (pendientes.length && navigator.onLine) vaciarCola(); }, 20000);
   if (pendientes.length) setTimeout(vaciarCola, 2000);

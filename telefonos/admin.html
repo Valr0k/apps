@@ -362,6 +362,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     p.textContent = (navigator.onLine ? '⏫ Subiendo' : '📴 Sin conexión') + (n ? ' · ' + n + (n === 1 ? ' cambio por subir' : ' cambios por subir') : '');
   };
   window.claveActualTec = () => clave;
+  if (window.DriveCliente) DriveCliente.usarServidor(async (accion, extra) => { const r = await llamarScript(Object.assign({ accion: accion, clave: clave }, extra)); if (r && r.ok === false) throw new Error(r.error || 'Error'); return r; });
   window.alSubirColaTec = function (n) { avisar('✓ Conexión recuperada: ' + n + (n === 1 ? ' cambio subido' : ' cambios subidos')); if (clave) cargarStock(); };
   setTimeout(() => { pintarRedTec(); subirColaTec(); }, 1500);
 

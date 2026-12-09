@@ -97,6 +97,10 @@ function doPost(e) {
     if (pedido.accion === "tiendanubeQuitar") { tnGuardarConf(slug, null); return responder({ ok: true, tiendanube: tnEstado(slug) }); }
     if (pedido.accion === "tiendanubeSincronizar") return responder(Object.assign({ ok: true }, tnSincronizar(slug, Number(pedido.desde) || 0)));
     if (pedido.accion === "subirImagen") return responder({ ok: true, url: subirLogo(slug, pedido.archivo || {}, "Vestuario - fotos", "foto") });
+    if (pedido.accion === "driveEstado") return responder({ ok: true, drive: drvEstado(slug) });
+    if (pedido.accion === "driveConectar") return responder({ ok: true, drive: drvConectar(slug, pedido.codigo) });
+    if (pedido.accion === "driveQuitar") { drvGuardar(slug, null); return responder({ ok: true, drive: drvEstado(slug) }); }
+    if (pedido.accion === "driveSubir") return responder({ ok: true, url: drvSubir(slug, pedido.archivo || {}, pedido.prefijo === "logo" ? "logo" : "foto") });
     if (pedido.accion === "escribir") {
       const candado = LockService.getScriptLock();
       candado.waitLock(25000); // si escriben la PC y el celular a la vez, van de a uno
@@ -617,4 +621,85 @@ function verificarPuente(p) {
   if (cache.get("hub_" + firma)) throw new Error("Pedido repetido");
   cache.put("hub_" + firma, "1", 600);
   return op;
+}
+
+/* ═════════════════ FOTOS EN EL GOOGLE DRIVE DEL CLIENTE ═════════════════
+ * El cliente autoriza UNA vez (ventana de Google, permiso drive.file: solo los archivos que crea la app).
+ * Acá se guarda su permiso permanente (refresh token) en las Propiedades del script, nunca en la página,
+ * y cada foto se sube desde el servidor a la carpeta "Tu App de Negocio – fotos" de SU Drive.
+ * Requiere en Propiedades del script: GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET (cliente OAuth web).
+ */
+const DRV_CARPETA = 'Tu App de Negocio – fotos';
+function drvConf(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('DRV_' + slug) || 'null'); } catch (e) { return null; } }
+function drvGuardar(slug, c) { const p = PropertiesService.getScriptProperties(); if (c) p.setProperty('DRV_' + slug, JSON.stringify(c)); else p.deleteProperty('DRV_' + slug); }
+function drvCredenciales() {
+  const p = PropertiesService.getScriptProperties();
+  return { id: p.getProperty('GOOGLE_CLIENT_ID') || '', secreto: p.getProperty('GOOGLE_CLIENT_SECRET') || '' };
+}
+function drvEstado(slug) {
+  const k = drvCredenciales(), c = drvConf(slug);
+  return { disponible: !!(k.id && k.secreto), conectado: !!(c && c.rt), cuenta: c && c.cuenta || '' };
+}
+function drvConectar(slug, codigo) {
+  const k = drvCredenciales();
+  if (!k.id || !k.secreto) throw new Error('Falta configurar el acceso a Google Drive del sistema.');
+  if (!/^[\w\/.\-]{10,600}$/.test(String(codigo || ''))) throw new Error('Código de Google inválido.');
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', muteHttpExceptions: true, payload: {
+    code: String(codigo), client_id: k.id, client_secret: k.secreto, redirect_uri: 'postmessage', grant_type: 'authorization_code' } });
+  const j = JSON.parse(r.getContentText() || '{}');
+  if (r.getResponseCode() !== 200 || !j.access_token) throw new Error('Google no aceptó el permiso (' + (j.error_description || j.error || r.getResponseCode()) + ').');
+  if (String(j.scope || '').indexOf('drive.file') < 0) throw new Error('Hace falta marcar el permiso de Google Drive en la ventana de Google.');
+  const previo = drvConf(slug) || {};
+  const rt = j.refresh_token || previo.rt;
+  if (!rt) throw new Error('Google no dio el permiso permanente. Quitá el acceso de "Tu App de Negocio" en myaccount.google.com/permissions y volvé a conectar.');
+  let cuenta = '';
+  try { cuenta = JSON.parse(UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { Authorization: 'Bearer ' + j.access_token }, muteHttpExceptions: true }).getContentText()).user.emailAddress || ''; } catch (e) {}
+  drvGuardar(slug, { rt: rt, carpeta: previo.carpeta || '', cuenta: cuenta });
+  CacheService.getScriptCache().put('drvtok_' + slug, j.access_token, Math.max(60, (Number(j.expires_in) || 3600) - 300));
+  return drvEstado(slug);
+}
+function drvToken(slug) {
+  const cache = CacheService.getScriptCache(), g = cache.get('drvtok_' + slug);
+  if (g) return g;
+  const c = drvConf(slug), k = drvCredenciales();
+  if (!c || !c.rt) throw new Error('DRIVE_SIN_CONECTAR');
+  const r = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', muteHttpExceptions: true, payload: {
+    refresh_token: c.rt, client_id: k.id, client_secret: k.secreto, grant_type: 'refresh_token' } });
+  const j = JSON.parse(r.getContentText() || '{}');
+  if (!j.access_token) {
+    if (j.error === 'invalid_grant') { drvGuardar(slug, null); throw new Error('DRIVE_SIN_CONECTAR'); }   // quitó el permiso
+    throw new Error('Google Drive no respondió. Probá de nuevo.');
+  }
+  cache.put('drvtok_' + slug, j.access_token, Math.max(60, (Number(j.expires_in) || 3600) - 300));
+  return j.access_token;
+}
+function drvPedir(slug, metodo, url, opciones) {
+  const r = UrlFetchApp.fetch(url, Object.assign({ method: metodo, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + drvToken(slug) } }, opciones || {}));
+  const j = JSON.parse(r.getContentText() || '{}');
+  if (r.getResponseCode() >= 400) throw new Error('Google Drive: ' + ((j.error && j.error.message) || r.getResponseCode()));
+  return j;
+}
+function drvCarpeta(slug) {
+  const c = drvConf(slug);
+  if (c.carpeta) {
+    try { const f = drvPedir(slug, 'get', 'https://www.googleapis.com/drive/v3/files/' + c.carpeta + '?fields=id,trashed'); if (!f.trashed) return c.carpeta; } catch (e) { /* se crea otra */ }
+  }
+  const nueva = drvPedir(slug, 'post', 'https://www.googleapis.com/drive/v3/files?fields=id', { contentType: 'application/json', payload: JSON.stringify({ name: DRV_CARPETA, mimeType: 'application/vnd.google-apps.folder' }) });
+  c.carpeta = nueva.id; drvGuardar(slug, c);
+  return nueva.id;
+}
+/** archivo: { tipo, base64 } → URL pública https://lh3.googleusercontent.com/d/<id> en el Drive del cliente */
+function drvSubir(slug, archivo, prefijo) {
+  const tipos = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+  if (!tipos[archivo.tipo]) throw new Error('La imagen tiene que ser JPG, PNG o WEBP');
+  const datos = String(archivo.base64 || '').replace(/^data:[^,]+,/, '');
+  if (!datos || datos.length > 1500000) throw new Error('La imagen es muy pesada (máximo 1 MB)');
+  const bytes = Utilities.base64Decode(datos);
+  const meta = { name: (prefijo || 'foto') + '-' + Date.now() + '.' + tipos[archivo.tipo], parents: [drvCarpeta(slug)] };
+  const limite = 'tadn' + Utilities.getUuid().replace(/-/g, '');
+  const cuerpo = Utilities.newBlob('--' + limite + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + limite + '\r\nContent-Type: ' + archivo.tipo + '\r\n\r\n').getBytes()
+    .concat(bytes).concat(Utilities.newBlob('\r\n--' + limite + '--').getBytes());
+  const f = drvPedir(slug, 'post', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { contentType: 'multipart/related; boundary=' + limite, payload: cuerpo });
+  drvPedir(slug, 'post', 'https://www.googleapis.com/drive/v3/files/' + f.id + '/permissions', { contentType: 'application/json', payload: JSON.stringify({ role: 'reader', type: 'anyone' }) });
+  return 'https://lh3.googleusercontent.com/d/' + f.id;
 }
