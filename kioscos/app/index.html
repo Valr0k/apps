@@ -2559,12 +2559,27 @@ function alCambiarProductoAdmin() {
   }
 }
 
+/** Si el código no es de ningún producto del stock, avisa, limpia el campo y devuelve true. */
+function codigoDesconocido(codigo) {
+  if (productoDelStock(codigo)) return false;
+  const form = document.getElementById("formItemVenta");
+  mostrarAviso(`El código ${codigo} no está en tu stock. Cargalo en Stock o escribí el nombre del producto.`, true);
+  form.elements.producto.value = ""; alCambiarProductoAdmin(); form.elements.producto.focus();
+  return true;
+}
+
 function agregarItemAdmin(evento) {
   evento.preventDefault();
   const form = evento.target;
   const nombre = form.elements.producto.value.trim().replace(/\s+/g, " ");
   const cantidad = redondear(num(form.elements.cantidad.value));
   const delStock = productoDelStock(nombre);
+  // un código de barras que no está en el stock no se vende como producto nuevo llamado "7790…"
+  if (!delStock && /^\d{6,}$/.test(nombre)) {
+    mostrarAviso(`El código ${nombre} no está en tu stock. Cargalo en Stock o escribí el nombre del producto.`, true);
+    form.elements.producto.value = ""; form.elements.producto.focus(); alCambiarProductoAdmin();
+    return;
+  }
   const precio = redondear(num(form.elements.precio.value)) || (delStock ? redondear(num(delStock.precio)) : 0);
   if (!nombre || cantidad <= 0 || precio <= 0) {
     mostrarAviso("Completá producto, cantidad y precio", true);
@@ -2572,7 +2587,11 @@ function agregarItemAdmin(evento) {
   }
   const existente = productoDelStock(nombre);
   const select = document.getElementById("categoriaNuevoAdmin");
-  const categoria = existente ? existente.categoria : select ? select.value : detectarCategoria(nombre);ventaAdmin.items.push({
+  const categoria = existente ? existente.categoria : select ? select.value : detectarCategoria(nombre);
+  // si el mismo producto ya está en la venta al mismo precio, se suma la cantidad (escanear dos veces = 2 unidades)
+  const repetido = existente && ventaAdmin.items.find(i => i.producto === existente.nombre && redondear(num(i.precio)) === precio);
+  if (repetido) repetido.cantidad = redondear(num(repetido.cantidad) + cantidad);
+  else ventaAdmin.items.push({
     producto: existente ? existente.nombre : nombre,
     cantidad: cantidad,
     precio: precio,
@@ -3949,6 +3968,31 @@ function iniciar() {
   });
   const formItemVenta = document.getElementById("formItemVenta");
   formItemVenta.addEventListener("submit", agregarItemAdmin);
+  // Enter con un código que no existe: avisar en vez de pedir el precio de un "producto nuevo"
+  formItemVenta.elements.producto.addEventListener("keydown", ev => {
+    const v = formItemVenta.elements.producto.value.trim();
+    if (ev.key === "Enter" && /^\d{6,}$/.test(v) && codigoDesconocido(v)) ev.preventDefault();
+  });
+  // Lector de código de barras (USB o Bluetooth): escribe muy rápido y termina con Enter.
+  // Si se usa con el cursor fuera de un campo, el código se lleva solo a "Producto" y se agrega a la venta.
+  let lectorBuffer = "", lectorUltima = 0;
+  document.addEventListener("keydown", ev => {
+    const t = ev.target, editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    if (editable || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (formItemVenta.offsetParent === null) return;   // solo en la pantalla de venta
+    const ahora = Date.now();
+    if (ahora - lectorUltima > 80) lectorBuffer = "";
+    lectorUltima = ahora;
+    if (ev.key === "Enter") {
+      if (/^\d{6,}$/.test(lectorBuffer)) {
+        ev.preventDefault();
+        formItemVenta.elements.producto.value = lectorBuffer; formItemVenta.elements.cantidad.value = 1;
+        alCambiarProductoAdmin();
+        if (!codigoDesconocido(lectorBuffer)) formItemVenta.requestSubmit();
+      }
+      lectorBuffer = "";
+    } else if (/^\d$/.test(ev.key)) lectorBuffer += ev.key;
+  });
   formItemVenta.elements.producto.addEventListener("input", alCambiarProductoAdmin);
   document.getElementById("itemsVentaAdmin").addEventListener("click", e => {
     const b = e.target.closest("[data-quitar-admin]");
