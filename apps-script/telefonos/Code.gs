@@ -481,6 +481,14 @@ function recalcularPrecios() {
 
 /** Logo: se guarda en tu Drive (carpeta de logos) y se comparte solo para ver. */
 function subirLogo(archivo) {
+  if (archivo.url !== undefined) {   // logo en el Google Drive del cliente
+    const url = String(archivo.url);
+    if (!/^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]{10,200}$/.test(url)) throw new Error('La dirección del logo no es válida');
+    const anteriorId = leerConfig().LOGO_ID;
+    if (anteriorId) { try { DriveApp.getFileById(anteriorId).setTrashed(true); } catch (e) {} }
+    escribirConfig({ LOGO_ID: '', LOGO_URL: url });
+    return { ok: true, url: url };
+  }
   const tipos = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
   if (!tipos[archivo.tipo]) throw new Error('El logo tiene que ser PNG, JPG o WEBP');
   const datos = String(archivo.base64 || '').replace(/^data:[^,]+,/, '');
@@ -774,6 +782,22 @@ function validarClaveFoto(clave) {
 
 function subirImagenProducto(clave, archivo) {
   clave = validarClaveFoto(clave);
+  // foto ya subida al Google Drive del cliente: solo se guarda el link
+  if (archivo.url !== undefined) {
+    const url = String(archivo.url);
+    if (!/^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]{10,200}$/.test(url)) throw new Error('La dirección de la foto no es válida');
+    const candado = LockService.getScriptLock(); candado.waitLock(20000);
+    try {
+      const hoja = hojaImagenes();
+      const filas = hoja.getLastRow() < 2 ? [] : hoja.getRange(2, 1, hoja.getLastRow() - 1, 3).getValues();
+      const i = filas.findIndex(f => String(f[0]) === clave);
+      if (i >= 0) {
+        try { if (filas[i][2]) DriveApp.getFileById(String(filas[i][2])).setTrashed(true); } catch (e) { /* ya no existe */ }
+        hoja.getRange(i + 2, 2, 1, 2).setValues([[url, '']]);
+      } else hoja.getRange(hoja.getLastRow() + 1, 1, 1, 3).setNumberFormat('@').setValues([[sinFormula(clave), url, '']]);
+    } finally { candado.releaseLock(); }
+    return { ok: true, imagenes: leerImagenes() };
+  }
   const tipos = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
   if (!tipos[archivo.tipo]) throw new Error('La foto tiene que ser JPG, PNG o WEBP');
   const datos = String(archivo.base64 || '').replace(/^data:[^,]+,/, '');

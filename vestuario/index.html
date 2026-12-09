@@ -748,7 +748,12 @@ async function subirLogoUI(archivo) {
   if (archivo.size > 1024 * 1024) { toast("La imagen pesa más de 1 MB.", true); return; }
   const base64 = await new Promise((ok, mal) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = mal; l.readAsDataURL(archivo); });
   toast("Subiendo logo…");
-  try { const r = await llamar({ accion: "subirLogo", archivo: { tipo: archivo.type, base64 } }); await guardarMarcaUI(r.logo); }
+  try {
+    const r = window.DriveCliente && DriveCliente.disponible()
+      ? { logo: await DriveCliente.subir(base64, "logo-" + Date.now()) }
+      : await llamar({ accion: "subirLogo", archivo: { tipo: archivo.type, base64 } });
+    await guardarMarcaUI(r.logo);
+  }
   catch (e) { toast(e.message || "No se pudo subir el logo.", true); }
 }
 
@@ -1058,7 +1063,9 @@ function modalProducto(p) {
     try {
       aviso.textContent = "Subiendo foto…";
       const base64 = await achicarImagen(archivo, 900);
-      const r = await llamar({ accion: "subirImagen", archivo: { tipo: "image/jpeg", base64 } });
+      const r = window.DriveCliente && DriveCliente.disponible()
+        ? { url: await DriveCliente.subir(base64, "camiseta-" + Date.now() + ".jpg") }   // en el Drive del cliente
+        : await llamar({ accion: "subirImagen", archivo: { tipo: "image/jpeg", base64 } });
       m.querySelector("#pImagen").value = r.url; const v = m.querySelector("#pFotoVista"); v.src = r.url; v.style.display = "";
       m.querySelector("#pFotoQuitar").style.display = ""; aviso.textContent = "Foto lista. Guardá la camiseta para que quede.";
     } catch (e) { aviso.textContent = "No se pudo subir la foto: " + (e.message || e); }
@@ -1681,6 +1688,7 @@ cargarMarcaPublica();
 <script src="../importar.js"></script>
 <script src="../tiendanube.js"></script>
 <script src="../arca-cliente.js"></script>
+<script src="../drive-cliente.js"></script>
 <script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>

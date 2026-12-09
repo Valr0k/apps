@@ -713,7 +713,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     avisar('Subiendo logo…');
     try {
       const datos = await prepararLogo(archivo);
-      const r = await llamarScript({ accion: 'subirLogo', clave: clave, archivo: datos });
+      const r = await llamarScript({ accion: 'subirLogo', clave: clave, archivo: window.DriveCliente && DriveCliente.disponible() ? { url: await DriveCliente.subir(datos.base64, 'logo-' + Date.now()) } : datos });
       configTienda.LOGO_URL = r.url;
       mostrarLogo(r.url);
       aplicarMarcaAlPanel(configTienda);
@@ -944,7 +944,10 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     try {
       avisar('Subiendo foto…');
       const base64 = await achicarImagen(archivo, 900);
-      imagenes = (await llamarScript({ accion: 'subirImagenProducto', clave: clave, claveFoto: inp.dataset.foto, archivo: { tipo: 'image/jpeg', base64: base64 } })).imagenes || {};
+      const destino = window.DriveCliente && DriveCliente.disponible()
+        ? { url: await DriveCliente.subir(base64, 'foto-' + Date.now() + '.jpg') }   // en el Drive del cliente
+        : { tipo: 'image/jpeg', base64: base64 };
+      imagenes = (await llamarScript({ accion: 'subirImagenProducto', clave: clave, claveFoto: inp.dataset.foto, archivo: destino })).imagenes || {};
       pintarStock(); avisar('Foto guardada: ya se ve en el catálogo');
     } catch (e) { avisar('No se pudo subir la foto: ' + e.message); }
   });
@@ -1304,6 +1307,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
 <script src="../escaner.js"></script>
 <script src="../importar.js"></script>
 <script src="../tiendanube.js"></script>
+<script src="../drive-cliente.js"></script>
 <script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>

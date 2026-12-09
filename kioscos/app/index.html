@@ -3845,7 +3845,9 @@ async function subirLogoArchivo(archivo) {
   const base64 = await new Promise((ok, falla) => { const lector = new FileReader(); lector.onload = () => ok(lector.result); lector.onerror = falla; lector.readAsDataURL(archivo); });
   mostrarAviso("Subiendo logo…");
   try {
-    const r = await llamarApi("subirLogo", { datos: { tipo: archivo.type, base64: base64 } });
+    const r = window.DriveCliente && DriveCliente.disponible()
+      ? { logo: await DriveCliente.subir(base64, "logo-" + Date.now()) }   // en el Drive del cliente
+      : await llamarApi("subirLogo", { datos: { tipo: archivo.type, base64: base64 } });
     const f = document.getElementById("formNegocio");
     f.elements.logo.value = r.logo;
     mostrarVistaLogo(r.logo);
@@ -4217,6 +4219,7 @@ function iniciar() {
 iniciar();</script>
 <script src="../../escaner.js"></script>
 <script src="../../importar.js"></script>
+<script src="../../drive-cliente.js"></script>
 <script src="../../arca-cliente.js"></script>
 <script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
