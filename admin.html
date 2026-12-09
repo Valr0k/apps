@@ -176,6 +176,25 @@ function mostrar(v) {
 }
 
 /* ── Resumen ── */
+/* Dólar blue (dolarapi.com) y precios de referencia en dólares de cada plan */
+const REF_USD = { kioscos: { mensual: 25, trimestral: 65, anual: 250 }, camisetas: { mensual: 20, trimestral: 50, anual: 200 }, telefonos: { mensual: 30, trimestral: 75, anual: 300 } };
+let blueCache = null;
+function blueDeHoy() {
+  if (blueCache) return blueCache;
+  blueCache = fetch('https://dolarapi.com/v1/dolares/blue').then(r => r.json()).then(d => { const v = Number(d && d.venta); return v > 100 && v < 1e6 ? v : 0; }).catch(() => { blueCache = null; return 0; });
+  return blueCache;
+}
+function enPesosRedondo(n) { const paso = n <= 100000 ? 5000 : 10000; return Math.ceil(n / paso) * paso; }
+async function avisoBlue() {
+  try {
+    const cf = (await api('config')).datos, base = Number(cf.cotizacionBase) || 0; if (!base || cf.moneda !== 'ARS') return;
+    const hoyV = await blueDeHoy(); if (!hoyV) return;
+    const dif = (hoyV - base) / base * 100;
+    if (Math.abs(dif) < 15) return;
+    const caja = $('avisoBlue'); if (!caja) return;
+    caja.innerHTML = `<div class="card" style="border-left:4px solid #e08a00"><b>💵 El dólar blue se movió ${dif > 0 ? '+' : ''}${dif.toFixed(1)}%</b>: tus precios usan $ ${base.toLocaleString('es-AR')} y hoy está a $ ${hoyV.toLocaleString('es-AR')}. Si querés actualizarlos: Configuración › Planes › "Usar el blue de hoy", y después cambiá los planes en Rebill.</div>`;
+  } catch (e) {}
+}
 function textoGB(b) { return (b / 1073741824).toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' GB'; }
 function avisoDrive(d) {
   if (!d || d.error || !(d.porcentaje >= 80)) return '';
@@ -208,7 +227,7 @@ async function cargarResumen() {
     const meses = Object.keys(r.ingresosPorMes || {}).sort();
     const totMes = m => Object.values(r.ingresosPorMes[m]).reduce((t, v) => t + v, 0);
     const maxMes = Math.max(1, ...meses.map(totMes));
-    el.innerHTML = `<h2>Resumen</h2>${avisoDrive(r.drive)}
+    el.innerHTML = `<h2>Resumen</h2><div id="avisoBlue"></div>${avisoDrive(r.drive)}
       ${sinPrecios ? '<div class="card" style="border-color:var(--amar)">Cargá el precio mensual de cada app en <b>Configuración</b> para ver el ingreso mensual estimado.</div>' : ''}
       <div class="grid">
         <div class="card kpi"><small>Cobrado este mes</small><span class="n">${pesos(ingMes)}</span><small>${dif === null ? 'Mes anterior: ' + pesos(ingAnt) : `<span class="${dif >= 0 ? 'sube' : 'baja'}">${dif >= 0 ? '▲' : '▼'} ${Math.abs(dif)}%</span> vs. mes anterior (${pesos(ingAnt)})`}</small></div>
@@ -240,6 +259,7 @@ async function cargarResumen() {
           <p class="mut" style="font-size:13px;margin-bottom:0">Cancelá la suscripción en la plataforma de cobro y después marcala acá.</p></div>` : ''}
         <div class="card"><h3>Vencen en los próximos 7 días</h3>${r.porVencer.length ? r.porVencer.map(v => `<div class="ev"><span class="chip ${esc(v.estado)}">${esc(v.estado)}</span> <b>${esc(v.negocio)}</b> · ${esc(NOMBRES[v.app])} · ${esc(fecha(v.vence))}</div>`).join('') : '<p class="vacio">Nada por vencer.</p>'}</div>
       </div>`;
+    avisoBlue();
   } catch (err) { el.innerHTML = `<p class="vacio">${esc(err.message)}</p>`; }
 }
 const fecha = f => {
@@ -481,6 +501,14 @@ async function cargarConfig() {
             <label>${esc(PERIODOS[per].nombre)} (total)<input name="${esc(a.id)}.${per}.precio" type="number" min="0" step="0.01" inputmode="decimal" value="${Number(pl.precio) || ''}" placeholder="${per === 'mensual' ? 'por mes' : 'total de ' + PERIODOS[per].meses + ' meses'}"></label>
             <label>Link de pago<input name="${esc(a.id)}.${per}.link" type="url" value="${esc(pl.link || '')}" placeholder="https://…"></label>
             <label>ID del plan (opcional)<input name="${esc(a.id)}.${per}.planId" value="${esc(pl.planId || '')}" placeholder="el de la plataforma"></label></div>`; }).join('')}</fieldset>`).join('')}
+        <div class="card" style="background:#f7f9fc;margin:0 0 12px">
+          <b>Precios en pesos según el dólar blue</b>
+          <p class="mut" style="font-size:13px;margin:4px 0 8px">Precio de referencia en dólares por app × cotización, redondeado hacia arriba (hasta $100.000 al múltiplo de 5.000; más, al de 10.000). Revisá y tocá <b>Guardar planes</b>: las páginas de venta se actualizan solas en unos minutos. Los planes de Rebill se cambian a mano.</p>
+          <div class="form2"><label>Cotización usada (blue venta)<input name="cotizacionBase" type="number" min="0" step="0.01" value="${c.cotizacionBase || ''}" placeholder="ej. 1670"></label>
+          <label>Blue hoy<input id="blueHoy" readonly placeholder="consultando…"></label></div>
+          <p class="acciones" style="margin:8px 0 0"><button class="btn sec" type="button" id="btnBlue">Usar el blue de hoy y calcular en pesos</button></p>
+          ${c.cotizacionFecha ? `<p class="mut" style="font-size:12px;margin:6px 0 0">Cotización guardada el ${esc(c.cotizacionFecha)}.</p>` : ''}
+        </div>
         <div class="form2"><label>Moneda<select name="moneda"><option value="USD"${c.moneda !== 'ARS' ? ' selected' : ''}>Dólares (US$)</option><option value="ARS"${c.moneda === 'ARS' ? ' selected' : ''}>Pesos ($)</option></select></label>
         <button class="btn">Guardar planes</button></div></form>
         <p class="mut" style="font-size:13px;margin-bottom:0">Los links salen en los mails de fin de prueba. Un pago se asigna solo por el mail del cliente y el ID del plan (o, si no hay ID, por el monto).</p></div>
@@ -508,12 +536,20 @@ async function cargarConfig() {
       try { await api('cambiarClave', { actual: f.actual.value, nueva: f.nueva.value }); toast('Clave cambiada'); $('avisoClave').hidden = true; e.target.reset(); }
       catch (err) { toast(err.message); }
     });
+    blueDeHoy().then(v => { const i = $('blueHoy'); if (i) i.value = v ? '$ ' + v.toLocaleString('es-AR') : 'sin datos'; });
+    $('btnBlue').addEventListener('click', async () => {
+      const v = await blueDeHoy(); if (!v) { toast('No pude leer el dólar blue. Probá en un rato.'); return; }
+      const el = $('fPrecios').elements;
+      el.cotizacionBase.value = v; el.moneda.value = 'ARS';
+      c.apps.forEach(a => Object.keys(PERIODOS).forEach(per => { const usd = ((REF_USD[a.id] || {})[per]) || 0; if (usd) el[a.id + '.' + per + '.precio'].value = enPesosRedondo(usd * v); }));
+      toast('Precios calculados con el blue a $ ' + v.toLocaleString('es-AR') + '. Revisalos y tocá Guardar planes.');
+    });
     $('fPrecios').addEventListener('submit', async e => {
       e.preventDefault(); const el = e.target.elements, planes = {};
       c.apps.forEach(a => { planes[a.id] = {}; Object.keys(PERIODOS).forEach(per => { const v = n => el[a.id + '.' + per + '.' + n].value.trim();
         planes[a.id][per] = { precio: Number(v('precio')) || 0, link: v('link'), planId: v('planId') }; }); });
-      const moneda = el.moneda.value;
-      try { await api('guardarConfig', { datos: { planes, moneda } }); MONEDA = moneda; toast('Planes guardados'); c.apps.forEach(a => { PRECIOS[a.id] = planes[a.id].mensual.precio; PLANES[a.id] = planes[a.id]; }); } catch (err) { toast(err.message); }
+      const moneda = el.moneda.value, cotizacionBase = Number(el.cotizacionBase.value) || 0;
+      try { await api('guardarConfig', { datos: { planes, moneda, cotizacionBase } }); MONEDA = moneda; toast('Planes guardados'); c.apps.forEach(a => { PRECIOS[a.id] = planes[a.id].mensual.precio; PLANES[a.id] = planes[a.id]; }); } catch (err) { toast(err.message); }
     });
     $('fMail').addEventListener('submit', async e => {
       e.preventDefault(); const f = e.target.elements;

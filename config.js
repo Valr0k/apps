@@ -17,9 +17,10 @@ const GOOGLE_ADS_REGISTRO = 'AW-18614698212/Cym4CPanycUdEOSBl6xF';   // conversi
 
 // 4) Precios que se muestran en el sitio (en dólares). Tienen que coincidir con los del panel.
 const PRECIOS_PUBLICOS = {
-  kioscos:   { mensual: 25, trimestral: 65, anual: 250 },
-  camisetas: { mensual: 20, trimestral: 50, anual: 200 },
-  telefonos: { mensual: 30, trimestral: 75, anual: 300 }
+  kioscos:   { mensual: 45000, trimestral: 110000, anual: 420000 },
+  camisetas: { mensual: 35000, trimestral: 85000, anual: 340000 },
+  telefonos: { mensual: 55000, trimestral: 130000, anual: 510000 }
 };
-// Dólar de referencia para mostrar el precio aproximado en pesos si dolarapi.com no responde
+// Respaldo si el panel no responde: precios en pesos (dólar blue $1.670 del 9/12/2026). Los vigentes salen de Configuración › Planes del panel.
+const MONEDA_PUBLICA = 'ARS';
 const DOLAR_REFERENCIA = 1475;

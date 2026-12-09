@@ -82,6 +82,7 @@ function doPost(e) {
     if (p.accion === 'solicitud') return json(solicitudConsumidor(p));
     if (p.accion === 'sucursal') return json(altaSucursal(p));
     if (p.accion === 'ingresar') return json(ingresar(p.clave));
+    if (p.accion === 'preciosPublicos') return json({ ok: true, datos: preciosPublicos() });
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
     switch (p.accion) {
@@ -405,7 +406,8 @@ function configPublica() {
     responderA: p.getProperty('RESPONDER_A') || '', envia: envia, mediosPago: MEDIOS_PAGO, moneda: leerMoneda(),
     planes: leerPlanes(), periodos: PERIODOS,
     webhook: p.getProperty('WEBHOOK_TOKEN') ? ScriptApp.getService().getUrl() + '?webhook=' + p.getProperty('WEBHOOK_TOKEN') : '',
-    mercadoPagoConectado: !!p.getProperty('MP_ACCESS_TOKEN')
+    mercadoPagoConectado: !!p.getProperty('MP_ACCESS_TOKEN'),
+    cotizacionBase: Number(p.getProperty('COTIZACION_BASE')) || 0, cotizacionFecha: p.getProperty('COTIZACION_FECHA') || ''
   };
 }
 
@@ -440,6 +442,7 @@ function leerPlanes() {
 
 function guardarConfig(d) {
   const p = PropertiesService.getScriptProperties();
+  CacheService.getScriptCache().remove('precios_publicos');
   if (d.precios) {
     const precios = {};
     Object.keys(APPS).forEach(k => {
@@ -463,6 +466,12 @@ function guardarConfig(d) {
       });
     });
     p.setProperty('PLANES', JSON.stringify(planes));
+  }
+  if (d.cotizacionBase !== undefined) {
+    const c = Math.round(Number(d.cotizacionBase) * 100) / 100;
+    if (!(c >= 0 && c <= 1e7)) throw new Error('Cotización inválida');
+    if (c) p.setProperty('COTIZACION_BASE', String(c)); else p.deleteProperty('COTIZACION_BASE');
+    p.setProperty('COTIZACION_FECHA', hoy());
   }
   if (d.moneda !== undefined) {
     if (['USD', 'ARS'].indexOf(d.moneda) < 0) throw new Error('Moneda inválida');
@@ -1056,5 +1065,22 @@ function espacioDrive() {
     r = { usado: usado, total: total, porcentaje: total > 0 ? Math.round(usado * 1000 / total) / 10 : 0 };
   } catch (e) { return { error: 'Falta autorizar el permiso de Drive (ejecutá autorizar en el editor)' }; }
   cache.put('espacio_drive', JSON.stringify(r), 3600);
+  return r;
+}
+
+
+/* ═════════════════ PRECIOS PÚBLICOS (los usan las páginas de venta) ═════════════════
+ * Sin clave: solo precios y moneda (los links de pago ya son públicos en las páginas).
+ * Lo que se guarda en Configuración › Planes es lo que ven las páginas (caché de 10 minutos).
+ */
+function preciosPublicos() {
+  const cache = CacheService.getScriptCache(), g = cache.get('precios_publicos');
+  if (g) return JSON.parse(g);
+  const planes = leerPlanes(), r = { moneda: leerMoneda(), apps: {} };
+  Object.keys(APPS).forEach(k => {
+    r.apps[k] = {};
+    Object.keys(PERIODOS).forEach(per => { r.apps[k][per] = planes[k][per].precio || 0; });
+  });
+  cache.put('precios_publicos', JSON.stringify(r), 600);
   return r;
 }
