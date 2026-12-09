@@ -5,9 +5,58 @@ const URL_SCRIPT = 'https://script.google.com/macros/s/AKfycbx02fh7JbjZCafnV3n1w
 const NEGOCIO = (new URLSearchParams(location.search).get('n') || '').toLowerCase().replace(/[^a-z0-9-]/g, '');
 let MONEDA = 'US$';
 
+/* Modo sin conexión: el stock y las cuentas se leen de lo guardado en el equipo, y las ventas,
+ * cambios de stock y movimientos de cuentas hechos sin internet se suben solos cuando vuelve. */
+const TEC_LECTURAS = ['stock', 'cuentas', 'ingresar'], TEC_ESCRITURAS = ['editar', 'cuentaMovimiento'];
+const claveTec = n => 'tec_' + n + '_' + (typeof NEGOCIO !== 'undefined' ? NEGOCIO : '');
+function leerTec(n, def) { try { const v = JSON.parse(localStorage.getItem(claveTec(n)) || 'null'); return v === null ? def : v; } catch (e) { return def; } }
+function guardarTec(n, v) { try { v === null ? localStorage.removeItem(claveTec(n)) : localStorage.setItem(claveTec(n), JSON.stringify(v)); } catch (e) {} }
+function colaTec() { return leerTec('cola', []); }
+let subiendoTec = false;
+const sinClave = c => { const x = Object.assign({}, c); delete x.clave; return x; };
+async function subirColaTec() {
+  let c = colaTec();
+  const claveAhora = typeof claveActualTec === 'function' ? claveActualTec() : '';
+  if (subiendoTec || !c.length || !navigator.onLine || !claveAhora) return 0;
+  subiendoTec = true; let n = 0;
+  try {
+    while (c.length) {
+      let json;
+      try { json = await fetch(URL_SCRIPT, { method: 'POST', body: JSON.stringify(Object.assign({}, c[0], { clave: claveAhora })) }).then(r => r.json()); }
+      catch (e) { break; }
+      c = colaTec(); c.shift(); guardarTec('cola', c.length ? c : null); n++;
+      if (!json.ok && typeof avisar === 'function') avisar('Un cambio hecho sin conexión no se pudo guardar: ' + (json.error || 'error'));
+    }
+  } finally { subiendoTec = false; if (typeof pintarRedTec === 'function') pintarRedTec(); }
+  if (n && typeof alSubirColaTec === 'function') alSubirColaTec(n);
+  return n;
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => { subirColaTec(); if (typeof pintarRedTec === 'function') pintarRedTec(); });
+  window.addEventListener('offline', () => { if (typeof pintarRedTec === 'function') pintarRedTec(); });
+  setInterval(subirColaTec, 20000);
+}
+
 async function llamarScript(datos) {
-  const respuesta = await fetch(URL_SCRIPT, { method: 'POST', body: JSON.stringify(Object.assign({ negocio: NEGOCIO }, datos)) });
+  const cuerpo = Object.assign({ negocio: NEGOCIO }, datos);
+  if (TEC_ESCRITURAS.includes(datos.accion) && colaTec().length) {   // respetar el orden: va detrás de lo que espera
+    guardarTec('cola', colaTec().concat([sinClave(cuerpo)])); subirColaTec();
+    return { ok: true, offline: true };
+  }
+  let respuesta;
+  try {
+    if (!navigator.onLine) throw new TypeError('sin conexión');
+    respuesta = await fetch(URL_SCRIPT, { method: 'POST', body: JSON.stringify(cuerpo) });
+  } catch (e) {
+    if (TEC_ESCRITURAS.includes(datos.accion)) { guardarTec('cola', colaTec().concat([sinClave(cuerpo)])); if (typeof pintarRedTec === 'function') pintarRedTec(); return { ok: true, offline: true }; }
+    // abrir el panel sin internet: solo con la misma clave que ya ingresó en este equipo
+    const claveGuardada = (() => { try { return localStorage.getItem('catalogo_clave_' + NEGOCIO) || ''; } catch (e) { return ''; } })();
+    if (datos.accion === 'ingresar' && (!claveGuardada || datos.clave !== claveGuardada)) throw new Error('Sin conexión a internet. Probá de nuevo cuando vuelva.');
+    if (TEC_LECTURAS.includes(datos.accion)) { const g = leerTec('lectura_' + datos.accion, null); if (g) return Object.assign({ offline: true }, g); }
+    throw new Error('Sin conexión a internet. Probá de nuevo cuando vuelva.');
+  }
   const json = await respuesta.json();
+  if (json.ok && TEC_LECTURAS.includes(datos.accion)) guardarTec('lectura_' + datos.accion, json);
   if (!json.ok) {
     const error = new Error(json.error || 'Error desconocido');
     error.suspendido = !!json.suspendido;

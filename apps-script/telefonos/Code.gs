@@ -835,10 +835,14 @@ function agregarMovimientoCuenta(d) {
   const monto = Math.round(Number(d.monto) * 100) / 100;
   if (!(monto > 0) || monto > 1e9) throw new Error('El monto tiene que ser mayor a 0');
   const fecha = /^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || '')) ? String(d.fecha) : Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd');
-  const fila = [Utilities.getUuid().slice(0, 8), fecha, cliente, tipo, limpiarTexto(d.detalle).slice(0, 200), monto, limpiarTexto(d.medio).slice(0, 40), Date.now()];
+  // id del equipo: si un movimiento hecho sin conexión se reenvía, no se anota dos veces
+  const id = /^[\w-]{6,40}$/.test(String(d.id || '')) ? String(d.id) : Utilities.getUuid().slice(0, 8);
+  const fila = [id, fecha, cliente, tipo, limpiarTexto(d.detalle).slice(0, 200), monto, limpiarTexto(d.medio).slice(0, 40), Date.now()];
   const candado = LockService.getScriptLock(); candado.waitLock(20000);
   try {
     const hoja = hojaCuentas();
+    const ids = hoja.getLastRow() < 2 ? [] : hoja.getRange(2, 1, hoja.getLastRow() - 1, 1).getValues().map(f => String(f[0]));
+    if (ids.indexOf(id) >= 0) return { ok: true, movimientos: leerCuentas() };
     hoja.getRange(hoja.getLastRow() + 1, 1, 1, fila.length).setNumberFormat('@').setValues([filaSinFormulas(fila.map(String))]);
   } finally { candado.releaseLock(); }
   return { ok: true, movimientos: leerCuentas() };

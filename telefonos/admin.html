@@ -349,6 +349,17 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   const $ = id => document.getElementById(id);
   const chat = $('chat');
 
+  window.pintarRedTec = function () {
+    let p = document.getElementById('estado-red');
+    const n = colaTec().length;
+    if (navigator.onLine && !n) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement('div'); p.id = 'estado-red'; p.style.cssText = 'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:#3a2a00;color:#ffd666;border:1px solid #806000;padding:6px 14px;border-radius:999px;font-size:13px;z-index:50'; document.body.appendChild(p); }
+    p.textContent = (navigator.onLine ? '⏫ Subiendo' : '📴 Sin conexión') + (n ? ' · ' + n + (n === 1 ? ' cambio por subir' : ' cambios por subir') : '');
+  };
+  window.claveActualTec = () => clave;
+  window.alSubirColaTec = function (n) { avisar('✓ Conexión recuperada: ' + n + (n === 1 ? ' cambio subido' : ' cambios subidos')); if (clave) cargarStock(); };
+  setTimeout(() => { pintarRedTec(); subirColaTec(); }, 1500);
+
   function avisar(texto) {
     const t = document.createElement('div');
     t.className = 'toast';
@@ -486,11 +497,14 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   $('form-cuenta').addEventListener('submit', async ev => {
     ev.preventDefault();
     const f = ev.target, boton = $('btn-cuenta');
-    const datos = { cliente: f.cliente.value.trim(), tipo: f.tipo.value, monto: Number(f.monto.value), detalle: f.detalle.value.trim(), medio: f.medio.value, fecha: f.fecha.value };
+    const datos = { id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), cliente: f.cliente.value.trim(), tipo: f.tipo.value, monto: Number(f.monto.value), detalle: f.detalle.value.trim(), medio: f.medio.value, fecha: f.fecha.value };
     if (!datos.cliente || !(datos.monto > 0)) { avisar('Completá el cliente y un monto mayor a 0'); return; }
     boton.disabled = true;
     try {
-      movimientosCC = (await llamarScript({ accion: 'cuentaMovimiento', clave: clave, datos: datos })).movimientos || [];
+      const rc = await llamarScript({ accion: 'cuentaMovimiento', clave: clave, datos: datos });
+      if (rc.offline) movimientosCC = movimientosCC.concat([Object.assign({}, datos, { pendiente: true })]);
+      else movimientosCC = rc.movimientos || [];
+      if (rc.offline) avisar('📴 Sin conexión: quedó guardado en este equipo y se sube solo cuando vuelva internet');
       clienteAbiertoCC = datos.cliente.toLowerCase(); f.monto.value = ''; f.detalle.value = ''; pintarCuentas();
       avisar(datos.tipo === 'venta' ? 'Venta anotada en la cuenta de ' + datos.cliente : 'Pago registrado');
     } catch (e) { avisar('No se pudo guardar: ' + e.message); }
@@ -1177,7 +1191,12 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
 
   async function editar(eq, cambios) {
     try {
-      await llamarScript({ accion: 'editar', clave: clave, id: eq.id, cambios: cambios });
+      const re = await llamarScript({ accion: 'editar', clave: clave, id: eq.id, cambios: cambios });
+      if (re.offline) {   // sin internet: se refleja ya en pantalla y se sube después
+        Object.assign(eq, cambios); pintarStock();
+        avisar('📴 Sin conexión: guardado en este equipo, se sube solo cuando vuelva internet');
+        return;
+      }
       avisar('Guardado');
       await cargarStock();
     } catch (err) { avisar('Error: ' + err.message); pintarStock(); }
@@ -1187,5 +1206,6 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
 <script src="../escaner.js"></script>
 <script src="../importar.js"></script>
 <script src="../tiendanube.js"></script>
+<script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
 </html>
