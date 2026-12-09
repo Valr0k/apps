@@ -491,7 +491,7 @@ async function cargarConfig() {
         : '<p class="mut" style="margin:0">Ejecutá <b>instalar</b> una vez en el script del panel para generar la URL.</p>'}</div>
       <div class="card"><h3>Mails a clientes</h3>
         <p style="margin-top:0">Salen desde: <b>${esc(c.envia || 'la cuenta de Google dueña de la planilla')}</b> · quedan ${Number(c.cuotaMails)} hoy</p>
-        ${c.enviarDesde ? '' : '<p class="mut" style="font-size:13px">Para que salgan desde suscripciones@tuappdenegocio.com.ar, esa dirección tiene que estar en Gmail › Configuración › Cuentas › "Enviar como".</p>'}
+        ${c.enviarDesde ? '' : '<p class="mut" style="font-size:13px">Para que salgan desde hola@tuappdenegocio.com.ar, esa dirección tiene que estar en Gmail › Configuración › Cuentas › "Enviar como".</p>'}
         <form id="fMail" class="form2">
           <label>Nombre que ven tus clientes<input name="remitente" value="${esc(c.remitente)}" maxlength="60" required></label>
           <label>Las respuestas llegan a<input name="responderA" type="email" value="${esc(c.responderA)}" placeholder="opcional: otro mail"></label>

@@ -1018,8 +1018,8 @@ function sumarMeses(f, n) {
 function fechaLinda(f) { return f.slice(8, 10) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4); }
 
 
-/* ═════════════════ MAILS DESDE suscripciones@ Y ESPACIO EN DRIVE ═════════════════
- * Los mails salen desde la dirección de ENVIAR_DESDE (por defecto suscripciones@tuappdenegocio.com.ar)
+/* ═════════════════ MAILS DESDE hola@ Y ESPACIO EN DRIVE ═════════════════
+ * Los mails salen desde la dirección de ENVIAR_DESDE (por defecto hola@tuappdenegocio.com.ar)
  * si está agregada en Gmail como "Enviar como"; si no, salen como antes desde la cuenta de Google.
  * Ejecutá autorizar() una vez en el editor para dar los permisos de Gmail y Drive.
  */
@@ -1030,7 +1030,7 @@ function autorizar() {
 function desdeAlias() {
   const cache = CacheService.getScriptCache(), g = cache.get('alias_envio');
   if (g !== null) return g;
-  const quiero = (PropertiesService.getScriptProperties().getProperty('ENVIAR_DESDE') || 'suscripciones@tuappdenegocio.com.ar').toLowerCase();
+  const quiero = (PropertiesService.getScriptProperties().getProperty('ENVIAR_DESDE') || 'hola@tuappdenegocio.com.ar').toLowerCase();
   let alias = '';
   try { alias = GmailApp.getAliases().map(a => a.toLowerCase()).indexOf(quiero) >= 0 ? quiero : ''; } catch (e) { return ''; }   // sin permiso todavía: no guardar
   cache.put('alias_envio', alias, alias ? 21600 : 600);
