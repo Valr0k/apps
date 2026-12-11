@@ -1152,7 +1152,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
           else if (eq.color) props.push(['Color', eq.color]);
           return { props: props, precio: eq.precio_venta, costo: eq.precio_proveedor, stock: eq.cantidad, sku: eq.id };
         })
-      , clave: claveProducto(e) };
+      , clave: claveProducto(e), imagen: (imagenes && imagenes[claveFoto(e)]) || '' };
     });
     return prods;
   }

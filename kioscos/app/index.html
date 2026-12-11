@@ -4220,6 +4220,7 @@ iniciar();</script>
 <script src="../../escaner.js"></script>
 <script src="../../importar.js"></script>
 <script src="../../drive-cliente.js"></script>
+<script>if (window.DriveCliente) DriveCliente.usarServidor((accion, extra) => llamarApi(accion, extra));</script>
 <script src="../../arca-cliente.js"></script>
 <script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>

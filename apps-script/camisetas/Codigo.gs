@@ -48,7 +48,7 @@ const ESQUEMA = {
     ["descripcion", "texto", "Descripción"], ["monto", "numero", "Monto"], ["creado", "numero", "Creado"]] },
   // Vínculo de cada camiseta con su producto en Tiendanube (lo escribe solo el servidor)
   tiendanube: { hoja: "Tiendanube", campos: [
-    ["id", "texto", "ID camiseta"], ["tnId", "texto", "ID en Tiendanube"], ["variantes", "json", "Variantes (no editar)"], ["sincronizado", "numero", "Sincronizado"]] },
+    ["id", "texto", "ID camiseta"], ["tnId", "texto", "ID en Tiendanube"], ["variantes", "json", "Variantes (no editar)"], ["sincronizado", "numero", "Sincronizado"], ["foto", "json", "Foto (no editar)"]] },
 };
 
 let LIBRO = null;   // planilla del negocio que se está atendiendo
@@ -252,6 +252,17 @@ function tnArmar(p, marca) {
   };
 }
 
+/** Foto del producto en Tiendanube: la sube si cambió (o si nunca se subió) y saca la anterior. */
+function tnFoto(conf, tnId, url, previo) {
+  previo = previo || {};
+  if (!url || !/^https:\/\//.test(url) || url === previo.url) return previo.url ? previo : null;
+  try {
+    const img = tnPedir(conf, "post", "/products/" + tnId + "/images", { src: url, position: 1 });
+    if (previo.id) { try { tnPedir(conf, "delete", "/products/" + tnId + "/images/" + previo.id); } catch (e) { /* ya no estaba */ } }
+    return { url: url, id: String(img.id) };
+  } catch (e) { return previo.url ? previo : null; }   // si Tiendanube no puede bajar la foto, se reintenta la próxima vez
+}
+
 function tnSincronizar(slug, desde) {
   const conf = tnConf(slug);
   if (!conf) throw new Error("Primero conectá tu Tiendanube");
@@ -273,7 +284,7 @@ function tnSincronizar(slug, desde) {
           variants: a.variantes.map(x => ({ values: x.valores.map(val => ({ es: val })), price: String(x.precio), stock: x.stock, stock_management: true, sku: x.sku || undefined })) });
         const mapa = {};
         (creado.variants || []).forEach(tv => { mapa[tnVarianteClave((tv.values || []).map(val => val.es || Object.values(val)[0]))] = String(tv.id); });
-        nuevos.push({ col: "tiendanube", tipo: "guardar", obj: { id: p.id, tnId: String(creado.id), variantes: mapa, sincronizado: Date.now() } });
+        nuevos.push({ col: "tiendanube", tipo: "guardar", obj: { id: p.id, tnId: String(creado.id), variantes: mapa, sincronizado: Date.now(), foto: tnFoto(conf, String(creado.id), p.imagen, null) || "" } });
         creadas++;
       } else {
         let actual;
@@ -296,7 +307,7 @@ function tnSincronizar(slug, desde) {
         });
         // las variantes que ya no manejás quedan sin stock (no se borran: Tiendanube guarda sus ventas)
         Object.keys(existentes).forEach(k => { const tv = existentes[k]; if (Number(tv.stock) !== 0) tnPedir(conf, "put", "/products/" + v.tnId + "/variants/" + tv.id, { stock: 0 }); });
-        nuevos.push({ col: "tiendanube", tipo: "guardar", obj: { id: p.id, tnId: v.tnId, variantes: mapa, sincronizado: Date.now() } });
+        nuevos.push({ col: "tiendanube", tipo: "guardar", obj: { id: p.id, tnId: v.tnId, variantes: mapa, sincronizado: Date.now(), foto: tnFoto(conf, v.tnId, p.imagen, v.foto && typeof v.foto === "object" ? v.foto : null) || "" } });
       }
       hechas++;
     } catch (e) {

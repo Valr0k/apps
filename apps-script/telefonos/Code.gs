@@ -773,7 +773,7 @@ function leerImagenes() {
   if (!hoja || hoja.getLastRow() < 2) return {};
   const mapa = {};
   hoja.getRange(2, 1, hoja.getLastRow() - 1, 2).getValues().forEach(f => {
-    if (f[0] && /^https:\/\/drive\.google\.com\/thumbnail\?id=[\w-]+&sz=w\d+$/.test(f[1])) mapa[String(f[0])] = String(f[1]);
+    if (f[0] && (/^https:\/\/drive\.google\.com\/thumbnail\?id=[\w-]+&sz=w\d+$/.test(f[1]) || /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]{10,200}$/.test(f[1]))) mapa[String(f[0])] = String(f[1]);
   });
   return mapa;
 }
@@ -1980,7 +1980,7 @@ if (typeof module !== 'undefined') {
 const TN_API = 'https://api.tiendanube.com/v1/';
 const TN_AGENTE = 'Tu App de Negocio (tuappdenegocios.ar@gmail.com)';
 const HOJA_TN = 'Tiendanube';
-const COLUMNAS_TN = ['clave', 'tnId', 'variantes', 'sincronizado'];
+const COLUMNAS_TN = ['clave', 'tnId', 'variantes', 'sincronizado', 'foto'];
 
 function tnConf(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('TN_TEC_' + slug) || 'null'); } catch (e) { return null; } }
 function tnGuardarConf(slug, c) {
@@ -2037,14 +2037,15 @@ function tnLeerVinculos() {
   if (hoja.getLastRow() < 2) return v;
   hoja.getRange(2, 1, hoja.getLastRow() - 1, COLUMNAS_TN.length).getDisplayValues().forEach(f => {
     let mapa = {}; try { mapa = JSON.parse(f[2] || '{}'); } catch (e) {}
-    if (f[0]) v[f[0]] = { tnId: f[1], variantes: mapa, sincronizado: Number(f[3]) || 0 };
+    let foto = null; try { foto = f[4] ? JSON.parse(f[4]) : null; } catch (e) {}
+    if (f[0]) v[f[0]] = { tnId: f[1], variantes: mapa, sincronizado: Number(f[3]) || 0, foto: foto };
   });
   return v;
 }
 function tnGuardarVinculos(v) {
   const hoja = tnHoja();
   if (hoja.getLastRow() > 1) hoja.getRange(2, 1, hoja.getLastRow() - 1, COLUMNAS_TN.length).clearContent();
-  const filas = Object.keys(v).map(k => [k, v[k].tnId, JSON.stringify(v[k].variantes || {}), String(v[k].sincronizado || '')]);
+  const filas = Object.keys(v).map(k => [k, v[k].tnId, JSON.stringify(v[k].variantes || {}), String(v[k].sincronizado || ''), v[k].foto ? JSON.stringify(v[k].foto) : '']);
   if (filas.length) hoja.getRange(2, 1, filas.length, COLUMNAS_TN.length).setNumberFormat('@').setValues(filas.map(f => filaSinFormulas(f.map(String))));
 }
 function tnClaveVariante(valores) { return valores.map(v => String(v).trim().toLowerCase()).join('|'); }
@@ -2067,8 +2068,20 @@ function tnLimpiarProducto(p, cotizacion) {
     const k = tnClaveVariante(valores);
     if (unicas[k]) unicas[k].stock += v.stock; else unicas[k] = { clave: k, valores: valores, precio: v.precio, stock: v.stock, sku: v.sku };
   });
-  return { clave: clave, nombre: limpiarTexto(p.nombre).slice(0, 120) || 'Producto', descripcion: limpiarTexto(p.descripcion).slice(0, 500), marca: limpiarTexto(p.marca).slice(0, 60),
+  const imagen = /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]{10,200}$/.test(String(p.imagen || '')) || /^https:\/\/drive\.google\.com\//.test(String(p.imagen || '')) ? String(p.imagen) : '';
+  return { clave: clave, imagen: imagen, nombre: limpiarTexto(p.nombre).slice(0, 120) || 'Producto', descripcion: limpiarTexto(p.descripcion).slice(0, 500), marca: limpiarTexto(p.marca).slice(0, 60),
     atributos: nombres.slice(0, 3).map(n => ({ es: n })), variantes: Object.values(unicas) };
+}
+
+/** Foto del producto en Tiendanube: la sube si cambió (o si nunca se subió) y saca la anterior. */
+function tnFoto(conf, tnId, url, previo) {
+  previo = previo || {};
+  if (!url || !/^https:\/\//.test(url) || url === previo.url) return previo.url ? previo : null;
+  try {
+    const img = tnPedir(conf, 'post', '/products/' + tnId + '/images', { src: url, position: 1 });
+    if (previo.id) { try { tnPedir(conf, 'delete', '/products/' + tnId + '/images/' + previo.id); } catch (e) { /* ya no estaba */ } }
+    return { url: url, id: String(img.id) };
+  } catch (e) { return previo.url ? previo : null; }   // si Tiendanube no puede bajar la foto, se reintenta la próxima vez
 }
 
 /** productos: una tanda (máx. 40). todas: lista de claves con stock (solo en la última tanda) para dejar en 0 lo que ya no tenés. */
@@ -2089,7 +2102,7 @@ function tnSincronizar(slug, productos, todas) {
           variants: a.variantes.map(x => ({ values: a.atributos.length ? x.valores.map(val => ({ es: val })) : undefined, price: String(x.precio), stock: x.stock, stock_management: true, sku: x.sku || undefined })) });
         const mapa = {};
         (creado.variants || []).forEach(tv => { mapa[tnClaveVariante((tv.values || []).map(val => val.es || Object.values(val)[0]))] = String(tv.id); });
-        vinculos[a.clave] = { tnId: String(creado.id), variantes: mapa, sincronizado: Date.now() };
+        vinculos[a.clave] = { tnId: String(creado.id), variantes: mapa, sincronizado: Date.now(), foto: tnFoto(conf, String(creado.id), a.imagen, null) };
         creadas++;
       } else {
         let actual;
@@ -2110,7 +2123,7 @@ function tnSincronizar(slug, productos, todas) {
           }
         });
         Object.keys(existentes).forEach(k => { const tv = existentes[k]; if (Number(tv.stock) !== 0) tnPedir(conf, 'put', '/products/' + v.tnId + '/variants/' + tv.id, { stock: 0 }); });
-        vinculos[a.clave] = { tnId: v.tnId, variantes: mapa, sincronizado: Date.now() };
+        vinculos[a.clave] = { tnId: v.tnId, variantes: mapa, sincronizado: Date.now(), foto: tnFoto(conf, v.tnId, a.imagen, v.foto) };
       }
       hechas++;
     } catch (e) {
