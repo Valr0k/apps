@@ -2,7 +2,7 @@
  * Siempre intenta primero la red (así se ve la última versión) y, si no hay, usa lo guardado.
  * No toca los pedidos al servidor (POST a Apps Script): esos los maneja la página con su cola.
  */
-const CACHE = "vestuario-v2";
+const CACHE = "vestuario-v3";
 const BASE = ["./", "index.html", "catalogo.html", "../escaner.js", "../importar.js", "../tiendanube.js", "../arca-cliente.js", "../drive-cliente.js"];
 
 self.addEventListener("install", e => {

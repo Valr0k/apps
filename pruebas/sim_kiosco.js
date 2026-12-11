@@ -71,8 +71,11 @@ function crear(rutaGs, extras) {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(), formatDate, sleep() {},
-      computeHmacSha256Signature: (t, k) => Array.from(crypto.createHmac('sha256', k).update(t).digest()).map(b => (b > 127 ? b - 256 : b)),
-      newBlob: (bytes, tipo, nombre) => ({ bytes, tipo, nombre }), base64Decode: b => Array.from(Buffer.from(b, 'base64'))
+      computeHmacSha256Signature: (t, k) => { const B = v => Array.isArray(v) ? Buffer.from(v.map(x => x & 255)) : Buffer.from(String(v), 'utf8'); return Array.from(crypto.createHmac('sha256', B(k)).update(B(t)).digest()).map(b => (b > 127 ? b - 256 : b)); },
+      newBlob: (bytes, tipo, nombre) => ({ bytes, tipo, nombre, getBytes: () => Array.from(Buffer.from(String(bytes), 'utf8')).map(b => (b > 127 ? b - 256 : b)), getDataAsString: () => Buffer.from(bytes.map ? bytes.map(x => x & 255) : bytes).toString('utf8') }),
+      base64Decode: b => Array.from(Buffer.from(b, 'base64')),
+      base64EncodeWebSafe: s => Buffer.from(String(s), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+      base64DecodeWebSafe: s => Array.from(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64')).map(b => (b > 127 ? b - 256 : b))
     },
     DriveApp: {
       Access: { ANYONE_WITH_LINK: 'A' }, Permission: { VIEW: 'V' },

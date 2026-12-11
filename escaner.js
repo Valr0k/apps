@@ -4,7 +4,7 @@
  * Los lectores USB/Bluetooth no necesitan esto: escriben el código en el campo y dan Enter.
  */
 (function () {
-  const ZXING = 'https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js';
+  const ZXING = '/vendor/zxing-browser-0.1.5.min.js';
   let estilos = false;
   function cargarZxing() {
     if (window.ZXingBrowser) return Promise.resolve();

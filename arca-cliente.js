@@ -4,7 +4,7 @@
  *  - ArcaCliente.imprimir(factura, negocio): abre el comprobante listo para imprimir o guardar en PDF, con el QR de ARCA.
  */
 (function () {
-  const QR_LIB = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+  const QR_LIB = '/vendor/qrcode-generator-1.4.4.js';
   const largo = n => { if (n < 128) return [n]; const b = []; while (n > 0) { b.unshift(n & 255); n = Math.floor(n / 256); } return [128 | b.length].concat(b); };
   const tlv = (t, c) => [t].concat(largo(c.length), c);
   const seq = (...p) => tlv(0x30, [].concat(...p));

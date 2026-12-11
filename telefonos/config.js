@@ -14,6 +14,10 @@ function guardarTec(n, v) { try { v === null ? localStorage.removeItem(claveTec(
 function colaTec() { return leerTec('cola', []); }
 let subiendoTec = false;
 const sinClave = c => { const x = Object.assign({}, c); delete x.clave; return x; };
+// Identificador al azar de este navegador: los bloqueos por clave incorrecta son por equipo
+const EQUIPO_ID = (() => { try { let e = localStorage.getItem('tadn_equipo'); if (!e) { e = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('tadn_equipo', e); } return e; } catch (err) { return ''; } })();
+// En el equipo se guarda el pase de sesión que da el servidor al entrar, nunca la clave
+const LLAVE_SESION_TEC = 'catalogo_sesion_' + NEGOCIO;
 async function subirColaTec() {
   let c = colaTec();
   const claveAhora = typeof claveActualTec === 'function' ? claveActualTec() : '';
@@ -38,7 +42,7 @@ if (typeof window !== 'undefined') {
 }
 
 async function llamarScript(datos) {
-  const cuerpo = Object.assign({ negocio: NEGOCIO }, datos);
+  const cuerpo = Object.assign({ negocio: NEGOCIO, equipo: EQUIPO_ID }, datos);
   if (TEC_ESCRITURAS.includes(datos.accion) && colaTec().length) {   // respetar el orden: va detrás de lo que espera
     guardarTec('cola', colaTec().concat([sinClave(cuerpo)])); subirColaTec();
     return { ok: true, offline: true };
@@ -50,7 +54,7 @@ async function llamarScript(datos) {
   } catch (e) {
     if (TEC_ESCRITURAS.includes(datos.accion)) { guardarTec('cola', colaTec().concat([sinClave(cuerpo)])); if (typeof pintarRedTec === 'function') pintarRedTec(); return { ok: true, offline: true }; }
     // abrir el panel sin internet: solo con la misma clave que ya ingresó en este equipo
-    const claveGuardada = (() => { try { return localStorage.getItem('catalogo_clave_' + NEGOCIO) || ''; } catch (e) { return ''; } })();
+    const claveGuardada = (() => { try { return localStorage.getItem(LLAVE_SESION_TEC) || ''; } catch (e) { return ''; } })();
     if (datos.accion === 'ingresar' && (!claveGuardada || datos.clave !== claveGuardada)) throw new Error('Sin conexión a internet. Probá de nuevo cuando vuelva.');
     if (TEC_LECTURAS.includes(datos.accion)) { const g = leerTec('lectura_' + datos.accion, null); if (g) return Object.assign({ offline: true }, g); }
     throw new Error('Sin conexión a internet. Probá de nuevo cuando vuelva.');
@@ -60,6 +64,8 @@ async function llamarScript(datos) {
   if (!json.ok) {
     const error = new Error(json.error || 'Error desconocido');
     error.suspendido = !!json.suspendido;
+    error.sesionVencida = !!json.sesionVencida;
+    if (error.sesionVencida && datos.accion !== 'ingresar') { try { localStorage.removeItem(LLAVE_SESION_TEC); } catch (e) {} setTimeout(() => location.reload(), 1800); }
     throw error;
   }
   return json;

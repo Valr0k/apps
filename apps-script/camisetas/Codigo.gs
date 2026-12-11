@@ -2,7 +2,7 @@
  * VESTUARIO — Gestión de indumentaria deportiva · versión MULTI-NEGOCIO
  * ---------------------------------------------------------------------------
  * Esta planilla es la TUYA (One Touch) y además el panel de todos los negocios:
- *   - Tu negocio sigue funcionando igual: la página sin ?n= usa esta planilla y la CLAVE de abajo.
+ *   - Tu negocio sigue funcionando igual: la página sin ?n= usa esta planilla y la clave CLAVE_DUENO de las Propiedades del script.
  *   - Cada negocio nuevo (alta automática desde el Panel de suscripciones) tiene su propia planilla,
  *     su propia clave (guardada con hash) y su link: .../index.html?n=codigo-del-negocio
  *
@@ -13,7 +13,6 @@
  *    SECRETO_PUENTE = el mismo valor que tiene el Panel de suscripciones.
  * 4) Implementar → Gestionar implementaciones → ✏️ → Nueva versión (la URL /exec no cambia).
  */
-const CLAVE = "cambia-esta-clave";          // solo se usa si no cargaste CLAVE_DUENO en Propiedades
 const URL_PAGINA = "https://tuappdenegocio.com.ar/vestuario/index.html?n=";   // página en el repo apps (carpeta vestuario)
 const CARPETA_NEGOCIOS = "Vestuario - planillas de negocios";
 const HOJA_NEGOCIOS = "Negocios";
@@ -69,16 +68,31 @@ function doPost(e) {
     if (pedido.accion === "marca") return responder({ ok: true, marca: leerMarca(slug) });
     // Catálogo público: solo lo que tiene stock, sin costos ni notas
     if (pedido.accion === "catalogo") return responder(catalogoPublico(slug));
-    controlarIntentos(slug || "dueno", false);
+    // La página manda un pase de sesión (en el campo "clave") o, al entrar, la clave real
+    const credencial = String(pedido.clave || ""), equipo = String(pedido.equipo || "");
+    const conPase = esPase(credencial);
+    if (!conPase) controlIntentos(slug || "dueno", equipo, false);
     if (!slug) {
-      // Tu negocio (One Touch): esta misma planilla y tu clave
-      const claveDueno = PropertiesService.getScriptProperties().getProperty("CLAVE_DUENO") || CLAVE;
-      if (!igualSeguro(String(pedido.clave || ""), claveDueno)) { controlarIntentos("dueno", true); return responder({ ok: false, error: "clave" }); }
+      // Tu negocio (One Touch): esta misma planilla y tu clave (Propiedades del script → CLAVE_DUENO)
+      const claveDueno = PropertiesService.getScriptProperties().getProperty("CLAVE_DUENO") || "";
+      if (claveDueno.length < 8) return responder({ ok: false, error: "clave", mensaje: "Falta configurar CLAVE_DUENO (8 caracteres o más) en las Propiedades del script." });
+      const guardadoDueno = "dueno" + hashClave(claveDueno, "dueno");
+      if (conPase ? !paseValido(credencial, "", guardadoDueno) : !igualSeguro(credencial, claveDueno)) {
+        if (!conPase) controlIntentos("dueno", equipo, true);
+        return responder({ ok: false, error: "clave" });
+      }
+      if (!conPase) PASE_NUEVO = crearPase("", guardadoDueno);
       LIBRO = SpreadsheetApp.getActiveSpreadsheet();
     } else {
-      const n = buscarNegocio(slug);
-      if (!n || !pedido.clave || !igualSeguro(hashClave(pedido.clave, n.sal), n.clave_hash)) {
-        controlarIntentos(slug, true); return responder({ ok: false, error: "clave" });
+      let n = buscarNegocio(slug);
+      if (!n) { if (!conPase) controlIntentos(slug, equipo, true); return responder({ ok: false, error: "clave" }); }
+      if (conPase) {
+        if (!paseValido(credencial, slug, n.clave_hash)) return responder({ ok: false, error: "clave" });
+      } else {
+        const v = verificarClaveNegocio(n, credencial);
+        if (!v) { controlIntentos(slug, equipo, true); return responder({ ok: false, error: "clave" }); }
+        n = v;
+        PASE_NUEVO = crearPase(slug, n.clave_hash);
       }
       if (!negocioActivo(n)) return responder({ ok: false, error: "suspendido", mensaje: "Tu cuenta está suspendida o vencida." });
       LIBRO = SpreadsheetApp.openById(n.planilla_id);
@@ -109,23 +123,26 @@ function doPost(e) {
     }
     return responder({ ok: false, error: "accion" });
   } catch (err) {
-    return responder({ ok: false, error: String(err.message || err) });
+    return responder({ ok: false, error: mensajeParaUsuario(err) });
   }
 }
 
+let PASE_NUEVO = "";   // se llena cuando alguien entra con su clave: la página lo guarda en lugar de la clave
+
 function responder(objeto) {
+  if (PASE_NUEVO && objeto && objeto.ok) objeto.sesion = PASE_NUEVO;
   return ContentService.createTextOutput(JSON.stringify(objeto)).setMimeType(ContentService.MimeType.JSON);
 }
 
 /* ===================== Factura electrónica (usa Arca.gs) ===================== */
 // La configuración de cada negocio va en las propiedades del script: arca_<código del negocio> (arca_dueno para el tuyo).
 function claveArca(slug) { return "arca_" + (slug || "dueno"); }
-function leerArcaNegocio(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty(claveArca(slug)) || "null"); } catch (e) { return null; } }
+function leerArcaNegocio(slug) { try { return JSON.parse(baulLeer(claveArca(slug)) || "null"); } catch (e) { return null; } }
 function guardarArcaNegocio(slug, d) {
   const anterior = leerArcaNegocio(slug) || {};
   const conf = arcaValidarConf(d, anterior);
   if (d.clave && d.clave !== anterior.clave) conf.cert = d.cert || "";
-  PropertiesService.getScriptProperties().setProperty(claveArca(slug), JSON.stringify(conf));
+  baulGuardar(claveArca(slug), JSON.stringify(conf));
   return arcaConfPublica(conf);
 }
 function facturarVenta(slug, d) {
@@ -193,10 +210,9 @@ function catalogoPublico(slug) {
 const TN_API = "https://api.tiendanube.com/v1/";
 const TN_AGENTE = "Tu App de Negocio (tuappdenegocios.ar@gmail.com)";
 
-function tnConf(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("TN_" + (slug || "dueno")) || "null"); } catch (e) { return null; } }
+function tnConf(slug) { try { return JSON.parse(baulLeer("TN_" + (slug || "dueno")) || "null"); } catch (e) { return null; } }
 function tnGuardarConf(slug, c) {
-  const p = PropertiesService.getScriptProperties(), k = "TN_" + (slug || "dueno");
-  if (c) p.setProperty(k, JSON.stringify(c)); else p.deleteProperty(k);
+  baulGuardar("TN_" + (slug || "dueno"), c ? JSON.stringify(c) : null);
 }
 function tnEstado(slug) {
   const c = tnConf(slug);
@@ -334,7 +350,7 @@ function colorValido(c) { return /^#[0-9a-f]{6}$/i.test(String(c || "")) ? Strin
 
 function leerMarca(slug) {
   let m = {};
-  try { m = JSON.parse(PropertiesService.getScriptProperties().getProperty("marca_" + (slug || "dueno")) || "{}") || {}; } catch (e) { m = {}; }
+  try { m = JSON.parse(baulLeer("marca_" + (slug || "dueno")) || "{}") || {}; } catch (e) { m = {}; }
   const n = slug ? buscarNegocio(slug) : null;
   return { nombre: String(m.nombre || (n && n.nombre) || ""), logo: /^https:\/\//.test(m.logo || "") ? m.logo : "",
     colorPrincipal: colorValido(m.colorPrincipal), colorAcento: colorValido(m.colorAcento),
@@ -350,7 +366,7 @@ function guardarMarca(slug, m) {
   if (whatsapp && (whatsapp.length < 8 || whatsapp.length > 15)) throw new Error("El WhatsApp tiene que tener entre 8 y 15 números (con código de país, ej. 5491112345678)");
   const marca = { nombre: String(m.nombre || "").trim().slice(0, 40), logo: logo.slice(0, 500), colorPrincipal: colorValido(c1), colorAcento: colorValido(c2),
     whatsapp: whatsapp, instagram: String(m.instagram || "").replace(/[^A-Za-z0-9._]/g, "").slice(0, 30), aviso: String(m.aviso || "").replace(/\s+/g, " ").trim().slice(0, 200) };
-  PropertiesService.getScriptProperties().setProperty("marca_" + (slug || "dueno"), JSON.stringify(marca));
+  baulGuardar("marca_" + (slug || "dueno"), JSON.stringify(marca));
   return leerMarca(slug);
 }
 
@@ -427,9 +443,8 @@ function crearNegocio(d) {
     ss.getSheets().forEach(h => { if (!Object.keys(ESQUEMA).some(k => ESQUEMA[k].hoja === h.getName()) && ss.getSheets().length > 1) ss.deleteSheet(h); });
     try { DriveApp.getFileById(ss.getId()).moveTo(carpeta()); } catch (e) { console.warn("No se pudo mover: " + e.message); }
     const clave = Utilities.getUuid().replace(/-/g, "").slice(0, 10);
-    const sal = Utilities.getUuid();
     const hoja = hojaNegocios();
-    hoja.appendRow([slug, nombre, ss.getId(), "ACTIVO", "", hashClave(clave, sal), sal,
+    hoja.appendRow([slug, nombre, ss.getId(), "ACTIVO", "", hashGuardar(clave), "",
       [d.nombre, d.email, d.telefono].filter(String).join(" · ").slice(0, 150), new Date()]);
     if (/^\d{4}-\d{2}-\d{2}$/.test(d.vence || "")) hoja.getRange(hoja.getLastRow(), 5).setNumberFormat("@").setValue(d.vence);
     return { slug: slug, clave: clave };
@@ -447,11 +462,22 @@ function cambiarEstadoNegocio(slug, estado, vence) {
 
 function cambiarClave(n, claveNueva) {
   if (!claveNueva || String(claveNueva).length < 8) throw new Error("La clave nueva tiene que tener al menos 8 caracteres");
-  const sal = Utilities.getUuid();
-  const hoja = hojaNegocios();
-  hoja.getRange(n.fila, 6, 1, 2).setValues([[hashClave(claveNueva, sal), sal]]);
+  const guardado = hashGuardar(String(claveNueva));
+  hojaNegocios().getRange(n.fila, 6, 1, 2).setValues([[guardado, ""]]);
   CacheService.getScriptCache().remove("neg_" + n.slug);
+  PASE_NUEVO = crearPase(n.slug, guardado);   // este equipo sigue adentro; los demás vuelven a pedir la clave
   return { ok: true };
+}
+
+/** Verifica la clave de un negocio. Si estaba guardada en el formato viejo, la pasa al nuevo. Devuelve el negocio o null. */
+function verificarClaveNegocio(n, clave) {
+  if (!clave) return null;
+  if (esHashNuevo(n.clave_hash)) return claveCoincide(clave, n.clave_hash) ? n : null;
+  if (!igualSeguro(hashClave(clave, n.sal), n.clave_hash)) return null;
+  const guardado = hashGuardar(String(clave));
+  hojaNegocios().getRange(n.fila, 6, 1, 2).setValues([[guardado, ""]]);
+  CacheService.getScriptCache().remove("neg_" + n.slug);
+  return Object.assign({}, n, { clave_hash: guardado, sal: "" });
 }
 
 function carpeta() {
@@ -478,13 +504,6 @@ function igualSeguro(a, b) {
   return d === 0;
 }
 
-/** 5 claves mal seguidas → 15 minutos bloqueado (por negocio). */
-function controlarIntentos(clave, fallo) {
-  const cache = CacheService.getScriptCache(), k = "int_" + clave;
-  const n = Number(cache.get(k) || 0);
-  if (!fallo && n >= 5) throw new Error("Demasiados intentos. Probá en 15 minutos.");
-  if (fallo) cache.put(k, String(n + 1), 900);
-}
 
 /* ===================== Datos (igual que antes, sobre LIBRO) ===================== */
 
@@ -641,8 +660,8 @@ function verificarPuente(p) {
  * Requiere en Propiedades del script: GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET (cliente OAuth web).
  */
 const DRV_CARPETA = 'Tu App de Negocio – fotos';
-function drvConf(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('DRV_' + slug) || 'null'); } catch (e) { return null; } }
-function drvGuardar(slug, c) { const p = PropertiesService.getScriptProperties(); if (c) p.setProperty('DRV_' + slug, JSON.stringify(c)); else p.deleteProperty('DRV_' + slug); }
+function drvConf(slug) { try { return JSON.parse(baulLeer('DRV_' + slug) || 'null'); } catch (e) { return null; } }
+function drvGuardar(slug, c) { baulGuardar('DRV_' + slug, c ? JSON.stringify(c) : null); }
 function drvCredenciales() {
   const p = PropertiesService.getScriptProperties();
   return { id: p.getProperty('GOOGLE_CLIENT_ID') || '', secreto: p.getProperty('GOOGLE_CLIENT_SECRET') || '' };
@@ -713,4 +732,120 @@ function drvSubir(slug, archivo, prefijo) {
   const f = drvPedir(slug, 'post', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { contentType: 'multipart/related; boundary=' + limite, payload: cuerpo });
   drvPedir(slug, 'post', 'https://www.googleapis.com/drive/v3/files/' + f.id + '/permissions', { contentType: 'application/json', payload: JSON.stringify({ role: 'reader', type: 'anyone' }) });
   return 'https://lh3.googleusercontent.com/d/' + f.id;
+}
+
+/* ═════════════════ CLAVES Y SESIONES (común a todas las apps) ═════════════════
+ * Claves: se guardan como "v2$sal$hash", con el hash repetido ITER_CLAVE veces (estirado),
+ * así una planilla filtrada no permite descubrirlas rápido. Las del formato viejo se convierten
+ * solas la primera vez que la persona entra.
+ * Sesiones: al entrar con la clave, el servidor devuelve un pase firmado que vence en SESION_DIAS
+ * días. La página guarda solo el pase (nunca la clave). Cambiar la clave invalida los pases viejos.
+ */
+const ITER_CLAVE = 400, SESION_DIAS = 30;
+function aHex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
+function estirarClave_(clave, sal) {
+  const k = Utilities.newBlob(String(clave)).getBytes();
+  let h = Utilities.computeHmacSha256Signature(Utilities.newBlob(String(sal)).getBytes(), k);
+  for (let i = 1; i < ITER_CLAVE; i++) h = Utilities.computeHmacSha256Signature(h, k);
+  return aHex_(h);
+}
+function hashGuardar(clave) { const sal = Utilities.getUuid().replace(/-/g, ''); return 'v2$' + sal + '$' + estirarClave_(clave, sal); }
+function esHashNuevo(guardado) { return /^v2\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(String(guardado || '')); }
+function claveCoincide(clave, guardado) {
+  if (!esHashNuevo(guardado)) return false;
+  const p = String(guardado).split('$');
+  return comparaSegura_(estirarClave_(clave, p[1]), p[2]);
+}
+function comparaSegura_(a, b) {
+  a = String(a); b = String(b);
+  let d = a.length === b.length ? 0 : 1;
+  for (let i = 0; i < a.length && i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function secretoSesion_() {
+  const p = PropertiesService.getScriptProperties();
+  let s = p.getProperty('SESION_SECRETO');
+  if (!s) { s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); p.setProperty('SESION_SECRETO', s); }
+  return s;
+}
+function huellaClave_(guardado) { return String(guardado || '').slice(-12); }
+/** Pase de sesión firmado: { s: negocio, h: huella de la clave, v: vencimiento }. */
+function crearPase(negocio, guardado) {
+  const cuerpo = Utilities.base64EncodeWebSafe(JSON.stringify({ s: String(negocio || ''), h: huellaClave_(guardado), v: Date.now() + SESION_DIAS * 864e5 })).replace(/=+$/, '');
+  return cuerpo + '.' + aHex_(Utilities.computeHmacSha256Signature(cuerpo, secretoSesion_()));
+}
+function esPase(t) { return /^[A-Za-z0-9_-]{20,400}\.[a-f0-9]{64}$/.test(String(t || '')); }
+/** Devuelve true si el pase es válido para ese negocio y esa clave guardada. */
+function paseValido(t, negocio, guardado) {
+  if (!esPase(t)) return false;
+  const partes = String(t).split('.');
+  if (!comparaSegura_(aHex_(Utilities.computeHmacSha256Signature(partes[0], secretoSesion_())), partes[1])) return false;
+  let o;
+  try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString()); } catch (e) { return false; }
+  return !!o && o.s === String(negocio || '') && o.h === huellaClave_(guardado) && Number(o.v) > Date.now();
+}
+/** Intentos de clave: 5 errores desde un mismo equipo → 15 min; 40 en total por negocio → 1 hora.
+ *  Los equipos que ya entraron siguen funcionando con su pase aunque haya un bloqueo. */
+function controlIntentos(negocio, equipo, fallo) {
+  const cache = CacheService.getScriptCache();
+  const kEq = 'ie_' + negocio + '|' + String(equipo || '-').slice(0, 40), kTot = 'it_' + negocio;
+  const nEq = Number(cache.get(kEq) || 0), nTot = Number(cache.get(kTot) || 0);
+  if (!fallo) {
+    if (nEq >= 5) throw new Error('Demasiados intentos con clave incorrecta. Probá de nuevo en 15 minutos.');
+    if (nTot >= 40) throw new Error('Hubo muchos intentos con clave incorrecta en tu cuenta. Probá de nuevo en una hora o escribinos.');
+    return;
+  }
+  cache.put(kEq, String(nEq + 1), 900);
+  cache.put(kTot, String(nTot + 1), 3600);
+}
+/** Mensaje de error para mostrar: los errores internos de Google no se muestran tal cual. */
+function mensajeParaUsuario(err) {
+  const m = String((err && err.message) || err || '');
+  const interno = (err && /^(TypeError|ReferenceError|SyntaxError|RangeError)$/.test(err.name)) ||
+    /Exception|Service|is not defined|is not a function|Cannot read|undefined|null|quota|timed out|tiempo de espera/i.test(m);
+  if (interno) { console.error(err && err.stack || m); return 'Ocurrió un error en el servidor. Probá de nuevo en un momento.'; }
+  return m;
+}
+
+/* ═════════════════ BAÚL: datos de cada negocio (Drive, Tiendanube, ARCA, marca) ═════════════════
+ * Antes iban en las Propiedades del script, que tienen un límite de ~500 KB por proyecto (con cientos
+ * de negocios se llenaban). Ahora van en una hoja oculta de la planilla maestra. Lo que todavía esté en
+ * Propiedades se pasa solo a la hoja la primera vez que se lee.
+ */
+const HOJA_BAUL = 'Baúl (no tocar)';
+function hojaBaul_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let h = ss.getSheetByName(HOJA_BAUL);
+  if (!h) {
+    h = ss.insertSheet(HOJA_BAUL);
+    h.getRange(1, 1, 1, 2).setValues([['clave', 'valor']]);
+    try { h.getRange('A:B').setNumberFormat('@'); h.hideSheet(); } catch (e) {}
+  }
+  return h;
+}
+function filaBaul_(h, k) {
+  const n = h.getLastRow();
+  if (n < 2) return 0;
+  const claves = h.getRange(2, 1, n - 1, 1).getValues();
+  for (let i = 0; i < claves.length; i++) if (String(claves[i][0]) === k) return i + 2;
+  return 0;
+}
+function baulLeer(k) {
+  const cache = CacheService.getScriptCache(), enCache = cache.get('baul_' + k);
+  if (enCache !== null) return enCache === '-' ? null : enCache.slice(1);
+  const h = hojaBaul_(), fila = filaBaul_(h, k);
+  let v = fila ? String(h.getRange(fila, 2).getValues()[0][0]) : null;
+  if (v === null) {
+    const p = PropertiesService.getScriptProperties(), viejo = p.getProperty(k);
+    if (viejo !== null) { baulGuardar(k, viejo); p.deleteProperty(k); v = viejo; }
+  }
+  try { cache.put('baul_' + k, v === null ? '-' : '=' + v, 300); } catch (e) {}
+  return v;
+}
+function baulGuardar(k, v) {
+  const h = hojaBaul_(), fila = filaBaul_(h, k);
+  if (v === null || v === undefined) { if (fila) h.deleteRow(fila); }
+  else if (fila) h.getRange(fila, 2).setValue(String(v));
+  else h.appendRow([k, String(v)]);
+  CacheService.getScriptCache().remove('baul_' + k);
 }

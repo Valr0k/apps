@@ -461,7 +461,7 @@ window.addEventListener("load", function() {
         <label>Tu nombre <input name="responsable" maxlength="40" required></label>
         <label>Email <input name="email" type="email" maxlength="80" required></label>
         <label>Teléfono (opcional) <input name="telefono" maxlength="30" inputmode="tel"></label>
-        <label>Clave de administración (mínimo 4 caracteres) <input name="claveAdmin" type="password" minlength="4" maxlength="60" required autocomplete="new-password"></label>
+        <label>Clave de administración (mínimo 8 caracteres) <input name="claveAdmin" type="password" minlength="8" maxlength="60" required autocomplete="new-password"></label>
         <label>Repetí la clave <input name="claveRepetida" type="password" required autocomplete="new-password"></label>
         <label id="campoCodigoAlta" class="oculto">Código de alta (te lo pasa quien te ofreció el sistema) <input name="codigoAlta"></label>
       </div>
@@ -732,7 +732,7 @@ window.addEventListener("load", function() {
         <h3>Administración</h3>
         <div class="campos">
           <label>Nombre con el que queda registrado <input name="nombreAdmin" maxlength="40"></label>
-          <label>Nueva clave de administración <input name="claveAdminNueva" type="password" autocomplete="new-password" placeholder="Vacío = no se cambia"></label>
+          <label>Nueva clave de administración <input name="claveAdminNueva" type="password" minlength="8" autocomplete="new-password" placeholder="Vacío = no se cambia (mínimo 8)"></label>
           <label>Repetí la nueva clave <input name="claveAdminRepetida" type="password" autocomplete="new-password"></label>
         </div>
         <div class="acciones"><button class="boton" type="submit">Guardar claves</button></div>
@@ -1227,7 +1227,7 @@ async function subirCola() {
   try {
     while (c.length) {
       const op = c[0];
-      const base = { accion: op.accion, kiosco: MODO_MULTI ? kioscoActual : undefined, equipo: leerLocal("kiosco_equipo"), ...op.parametros };
+      const base = { accion: op.accion, kiosco: MODO_MULTI ? kioscoActual : undefined, equipo: leerLocal("kiosco_equipo"), navegador: ID_NAVEGADOR, ...op.parametros };
       let json;
       try {
         json = await enviarApi(JSON.stringify({ ...base, sesion: op.sesion || (sesion && sesion.sesion) }));
@@ -1270,6 +1270,8 @@ window.addEventListener("offline", pintarEstadoRed);
 setInterval(subirCola, 20000);
 setTimeout(() => { pintarEstadoRed(); subirCola(); }, 3000);
 
+// Identificador al azar de este navegador: los bloqueos por clave incorrecta son por equipo
+const ID_NAVEGADOR = (() => { try { let e = localStorage.getItem("tadn_equipo"); if (!e) { e = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem("tadn_equipo", e); } return e; } catch (err) { return ""; } })();
 async function llamarApi(accion, parametros = {}) {
   // con operaciones esperando, las nuevas van a la cola detrás de ellas (así se respeta el orden)
   if (ESCRITURAS_OFFLINE.includes(accion) && colaOffline().length) {
@@ -1280,6 +1282,7 @@ async function llamarApi(accion, parametros = {}) {
     accion: accion,
     kiosco: MODO_MULTI ? kioscoActual : undefined,
     equipo: leerLocal("kiosco_equipo"),
+    navegador: ID_NAVEGADOR,
     sesion: sesion && sesion.sesion,
     ...parametros
   });
@@ -3696,11 +3699,12 @@ function dibujarClaves() {
 
 function dibujarUsuarios() {
   const lista = configAccesos.usuarios || [];
-  document.getElementById("listaUsuarios").innerHTML = lista.length ? lista.map((u, i) => `<div class="fila-usuario">\n      <label>Nombre <input class="u-nombre" value="${escapar(u.nombre)}" maxlength="40" required></label>\n      <label>Ve la versión de\n        <select class="u-rol"><option value="gerente"${u.rol === "gerente" ? " selected" : ""}>Gerente</option>\n        <option value="empleado"${u.rol === "empleado" ? " selected" : ""}>Empleado</option></select></label>\n      <label>Clave <input class="u-clave" value="${escapar(u.clave)}" minlength="4" maxlength="60" required autocomplete="off"></label>\n      <button type="button" class="boton peligro chico" data-quitar-usuario="${i}" title="Quitar">Quitar</button>\n    </div>`).join("") : '<p class="vacio">No hay gerente ni empleados cargados: solo entra administración.</p>';
+  document.getElementById("listaUsuarios").innerHTML = lista.length ? lista.map((u, i) => `<div class="fila-usuario" data-id="${escapar(u.id || "")}">\n      <label>Nombre <input class="u-nombre" value="${escapar(u.nombre)}" maxlength="40" required></label>\n      <label>Ve la versión de\n        <select class="u-rol"><option value="gerente"${u.rol === "gerente" ? " selected" : ""}>Gerente</option>\n        <option value="empleado"${u.rol === "empleado" ? " selected" : ""}>Empleado</option></select></label>\n      <label>Clave <input class="u-clave" type="password" value="${escapar(u.clave || "")}" minlength="4" maxlength="60" ${u.id ? 'placeholder="•••• (vacío = no se cambia)"' : 'required placeholder="Mínimo 4"'} autocomplete="new-password"></label>\n      <button type="button" class="boton peligro chico" data-quitar-usuario="${i}" title="Quitar">Quitar</button>\n    </div>`).join("") : '<p class="vacio">No hay gerente ni empleados cargados: solo entra administración.</p>';
 }
 
 function leerFilasUsuarios() {
   return Array.from(document.querySelectorAll("#listaUsuarios .fila-usuario")).map(fila => ({
+    id: fila.dataset.id || "",
     nombre: fila.querySelector(".u-nombre").value.trim(),
     rol: fila.querySelector(".u-rol").value,
     clave: fila.querySelector(".u-clave").value.trim()

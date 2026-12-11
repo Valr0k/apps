@@ -25,9 +25,11 @@ const APPS = {
   telefonos: { nombre: 'Stock y Catálogo de Tecnología',    diasPrueba: 14, manual: 'https://tuappdenegocio.com.ar/telefonos/manual.html' }
 };
 const ESTADOS = ['PRUEBA', 'ACTIVO', 'SUSPENDIDO', 'BAJA'];
+const SIN_CONFIRMAR = 'SIN CONFIRMAR';   // se registró pero todavía no tocó el link del mail
+const LIMITE_REGISTROS_DIA = 80;
 const HOJAS = {
   Clientes: ['id', 'app', 'negocio', 'nombre', 'email', 'telefono', 'ciudad', 'estado', 'plan', 'alta', 'vence',
-    'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado', 'grupo'],
+    'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado', 'grupo', 'token_alta'],
   Eventos: ['fecha', 'cliente_id', 'tipo', 'detalle'],
   Pagos: ['id', 'fecha', 'cliente_id', 'app', 'negocio', 'monto', 'meses', 'medio', 'nota', 'ref', 'email'],
   // Botón de arrepentimiento y Botón de baja de servicio (Disposición 954/2025)
@@ -81,7 +83,7 @@ function doPost(e) {
     if (p.accion === 'registrar') return json(registrar(p));
     if (p.accion === 'solicitud') return json(solicitudConsumidor(p));
     if (p.accion === 'sucursal') return json(altaSucursal(p));
-    if (p.accion === 'ingresar') return json(ingresar(p.clave));
+    if (p.accion === 'ingresar') return json(ingresar(p.clave, p.equipo));
     if (p.accion === 'preciosPublicos') return json({ ok: true, datos: preciosPublicos() });
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
@@ -105,7 +107,7 @@ function doPost(e) {
       default:              return json({ ok: false, error: 'Acción desconocida' });
     }
   } catch (err) {
-    return json({ ok: false, error: String(err.message || err) });
+    return json({ ok: false, error: mensajeParaUsuario(err) });
   }
 }
 
@@ -123,6 +125,7 @@ function doGet(e) {
       (ok ? '✓ Listo, no vas a recibir más mails nuestros.' : 'El enlace no es válido.') + '</div>');
   }
   if (q.confirmar) return confirmarSolicitud(String(q.confirmar));
+  if (q.alta) return confirmarAlta(String(q.alta));
   if (q.estado) {
     if (!firmaValida(String(q.estado), q.firma)) return json({ ok: false, error: 'Firma inválida' });
     const c = tabla('Clientes').filas.find(f => f.slug === String(q.estado));
@@ -149,32 +152,72 @@ function registrar(p) {
   if (Number(cache.get(minuto) || 0) >= 30) throw new Error('Hay muchos registros en este momento. Probá en un minuto.');
   cache.put(minuto, String(Number(cache.get(minuto) || 0) + 1), 120);
   const porMail = 'reg_' + hash(email + app).slice(0, 20);
-  if (cache.get(porMail)) return { ok: true, repetido: true };
+  if (cache.get(porMail)) return { ok: true, confirmar: true };
   cache.put(porMail, '1', 600);
+  // Tope diario de registros: así nadie puede usar el formulario para mandar mails en serie
+  const props = PropertiesService.getScriptProperties(), hoyTxt = hoy();
+  const [diaReg, cantReg] = String(props.getProperty('REG_DIA') || '|0').split('|');
+  const cant = diaReg === hoyTxt ? Number(cantReg) || 0 : 0;
+  if (cant >= LIMITE_REGISTROS_DIA) throw new Error('Hoy recibimos muchos registros. Escribinos a ' + (props.getProperty('RESPONDER_A') || 'hola@tuappdenegocio.com.ar') + ' y te damos el acceso.');
+  props.setProperty('REG_DIA', hoyTxt + '|' + (cant + 1));
 
   const nuevo = bloqueado(() => {
     const t = tabla('Clientes');
     const previo = t.filas.find(f => f.email === email && f.app === app && f.estado !== 'BAJA');
-    if (previo) return null;   // no se duplica ni se revela si ya existía
+    if (previo) return previo.estado === SIN_CONFIRMAR ? Object.assign({ reenviar: true }, previo) : null;   // no se duplica ni se revela si ya existía
     const c = {
       id: Utilities.getUuid().slice(0, 8), app: app, negocio: negocio, nombre: nombre, email: email,
-      telefono: telefono, ciudad: texto(p.ciudad, 40), estado: 'PRUEBA', plan: 'Prueba gratis',
+      telefono: telefono, ciudad: texto(p.ciudad, 40), estado: SIN_CONFIRMAR, plan: 'Prueba gratis',
       alta: hoy(), vence: sumarDias(hoy(), APPS[app].diasPrueba),
       origen: texto(p.utm_source || p.origen || 'directo', 40), campania: texto(p.utm_campaign, 60), medio: texto(p.utm_medium, 40),
       slug: slugUnico(t, negocio), acceso: 'PENDIENTE', notas: '', paso_mail: 0, ultimo_mail: '', sin_mails: '',
-      token_baja: Utilities.getUuid().replace(/-/g, ''), actualizado: ahora()
+      token_baja: Utilities.getUuid().replace(/-/g, ''), actualizado: ahora(), grupo: '',
+      token_alta: Utilities.getUuid().replace(/-/g, '')
     };
     agregarFila(t, c);
-    evento(c.id, 'alta', 'Registro desde la landing (' + c.origen + ')');
+    evento(c.id, 'alta', 'Registro desde la landing (' + c.origen + '), falta confirmar el mail');
     return c;
   });
-  if (!nuevo) return { ok: true, repetido: true };
+  // Misma respuesta exista o no la cuenta: no se revela quién está registrado
+  if (!nuevo) return { ok: true, confirmar: true };
   limpiarCacheResumen();
-  // Crear la app del cliente tarda (arma su planilla). Se hace en segundo plano para responderle
-  // enseguida a la landing; si no se puede programar, se hace ahora como antes.
-  if (programarAltas(nuevo.id)) return { ok: true };
-  terminarAlta(nuevo);
-  return { ok: true };
+  try { mailConfirmarAlta(nuevo); } catch (err) { evento(nuevo.id, 'mail', 'No se pudo enviar la confirmación: ' + err.message); }
+  return { ok: true, confirmar: true };
+}
+
+/** Mail con el botón para confirmar el registro. La cuenta se crea recién al tocarlo. */
+function mailConfirmarAlta(c) {
+  const props = PropertiesService.getScriptProperties();
+  const enlace = ScriptApp.getService().getUrl() + '?alta=' + c.token_alta;
+  const cuerpo = '<p>Hola ' + esc(c.nombre) + ':</p><p>Para crear tu cuenta de <b>' + esc(APPS[c.app].nombre) + '</b> para ' + esc(c.negocio) + ', confirmá tu mail con este botón:</p>' +
+    '<p><a href="' + enlace + '" style="background:#6d28d9;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Confirmar y crear mi cuenta</a></p>' +
+    '<p>En un par de minutos te llega otro mail con tu acceso y tu clave.</p><p style="color:#667">Si no fuiste vos, ignorá este mail: no se crea nada.</p>';
+  mandarMail({ to: c.email, subject: 'Confirmá tu mail para crear tu cuenta', name: props.getProperty('REMITENTE') || 'Tu App de Negocio',
+    replyTo: props.getProperty('RESPONDER_A') || undefined,
+    body: cuerpo.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, ''),
+    htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + cuerpo + '</div>' });
+}
+
+/** Link del mail de confirmación: arranca la prueba gratis desde hoy y crea la cuenta. */
+function confirmarAlta(token) {
+  const pagina = t => HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px/1.5 system-ui;padding:40px 20px;max-width:520px;margin:auto;text-align:center">' + t + '</div>');
+  if (!/^[a-f0-9]{32}$/.test(token)) return pagina('El enlace no es válido.');
+  const c = bloqueado(() => {
+    const t = tabla('Clientes'), i = t.filas.findIndex(f => f.token_alta === token);
+    if (i < 0) return null;
+    const f = t.filas[i];
+    if (f.estado !== SIN_CONFIRMAR) return Object.assign({ yaEstaba: true }, f);
+    f.estado = 'PRUEBA'; f.alta = hoy(); f.vence = sumarDias(hoy(), APPS[f.app].diasPrueba); f.actualizado = ahora();
+    guardarFila(t, i);
+    evento(f.id, 'alta', 'Mail confirmado');
+    return Object.assign({}, f);
+  });
+  if (!c) return pagina('El enlace no es válido o ya venció. Registrate de nuevo desde la página.');
+  if (c.yaEstaba) return pagina('✓ Tu mail ya estaba confirmado. Revisá tu correo: ahí está tu acceso.');
+  limpiarCacheResumen();
+  // Crear la app del cliente tarda (arma su planilla): se hace en segundo plano; si no se puede programar, ahora.
+  if (!programarAltas(c.id)) terminarAlta(c);
+  return pagina('✓ ¡Listo! Confirmaste tu mail.<br>En un par de minutos te llega otro con tu acceso y tu clave. Revisá también la carpeta de spam.');
 }
 
 /** Crea la cuenta en la app y manda el mail de bienvenida. */
@@ -358,17 +401,24 @@ function resolverSolicitud(codigo) {
 
 /* ═════════════════ ADMINISTRADOR ═════════════════ */
 
-function ingresar(clave) {
+function ingresar(clave, equipo) {
   const cache = CacheService.getScriptCache();
-  const fallos = Number(cache.get('fallos_admin') || 0);
+  // Bloqueo por equipo (5 errores → 15 min) y tope general (30 por hora): un desconocido no te deja afuera de tu sesión abierta
+  const kEq = 'fallos_admin_' + String(equipo || '-').slice(0, 60);
+  const fallos = Number(cache.get(kEq) || 0), total = Number(cache.get('fallos_admin_total') || 0);
   if (fallos >= MAX_FALLOS) throw new Error('Demasiados intentos. Probá de nuevo en 15 minutos.');
+  if (total >= 30) throw new Error('Hubo muchos intentos con clave incorrecta. Probá de nuevo en una hora.');
   const p = PropertiesService.getScriptProperties();
-  if (!clave || hash(String(clave)) !== p.getProperty('ADMIN_HASH')) {
-    cache.put('fallos_admin', String(fallos + 1), BLOQUEO_SEG);
+  const guardado = p.getProperty('ADMIN_HASH') || '';
+  const ok = !!clave && (esHashNuevo(guardado) ? claveCoincide(String(clave), guardado) : hash(String(clave)) === guardado);
+  if (!ok) {
+    cache.put(kEq, String(fallos + 1), BLOQUEO_SEG);
+    cache.put('fallos_admin_total', String(total + 1), 3600);
     Utilities.sleep(400 * (fallos + 1));   // frena a quien prueba claves en serie
     throw new Error('Clave incorrecta' + (MAX_FALLOS - fallos - 1 <= 2 ? ' (quedan ' + (MAX_FALLOS - fallos - 1) + ' intentos)' : ''));
   }
-  cache.remove('fallos_admin');
+  if (!esHashNuevo(guardado)) p.setProperty('ADMIN_HASH', hashGuardar(String(clave)));   // formato viejo → nuevo
+  cache.remove(kEq);
   const token = Utilities.getUuid() + Utilities.getUuid();
   cache.put('ses_' + token, '1', SESION_SEG);
   return { ok: true, token: token, claveInicial: p.getProperty('CLAVE_INICIAL') === 'SI' };
@@ -384,12 +434,12 @@ function sesion(token) {
 
 function cambiarClave(actual, nueva) {
   const p = PropertiesService.getScriptProperties();
-  if (hash(String(actual || '')) !== p.getProperty('ADMIN_HASH')) throw new Error('La clave actual no coincide');
+  const guardado = p.getProperty('ADMIN_HASH') || '';
+  if (!(esHashNuevo(guardado) ? claveCoincide(String(actual || ''), guardado) : hash(String(actual || '')) === guardado)) throw new Error('La clave actual no coincide');
   nueva = String(nueva || '');
   if (nueva.length < 12) throw new Error('La clave nueva tiene que tener al menos 12 caracteres');
   if (!/[a-zA-Z]/.test(nueva) || !/\d/.test(nueva)) throw new Error('Usá letras y números');
-  p.setProperty('SAL', Utilities.getUuid());
-  p.setProperty('ADMIN_HASH', hash(nueva));
+  p.setProperty('ADMIN_HASH', hashGuardar(nueva));
   p.deleteProperty('CLAVE_INICIAL');
   return { ok: true };
 }
@@ -565,6 +615,9 @@ function procesarWebhook(token, proveedor, cuerpo) {
   if (!pg.ref) return { ok: true, ignorado: 'sin referencia' };
   if (tabla('Pagos').filas.some(f => f.ref === pg.ref)) return { ok: true, repetido: true };
   const destino = asignarDestino(pg);
+  // Mercado Pago se consulta directo a su API (dato verificado). Los avisos de otras plataformas (Rebill) traen
+  // los datos en el mismo aviso: no se activan solos, quedan "sin asignar" hasta que los confirmes en el panel.
+  if (!pg.verificado && destino.cliente) { destino.motivo = 'Aviso de ' + (proveedor || 'la plataforma') + ' sin verificar: revisá el cobro en la plataforma y asignalo a ' + destino.cliente.negocio; destino.app = destino.app || destino.cliente.app; destino.cliente = null; }
   if (destino.cliente) {
     registrarPago(destino.cliente.id, { monto: pg.monto, meses: PERIODOS[destino.periodo].meses, medio: pg.medio, ref: pg.ref, nota: 'Pago automático' });
     return { ok: true, cliente: destino.cliente.id };
@@ -608,12 +661,12 @@ function pagoMercadoPago(b) {
     const a = api('/authorized_payments/' + id);
     const sus = a.preapproval_id ? api('/preapproval/' + encodeURIComponent(a.preapproval_id)) : {};
     return { ref: 'mp-' + ((a.payment && a.payment.id) || a.id), estado: (a.payment && a.payment.status) || a.status, monto: Number(a.transaction_amount || 0),
-      moneda: String(a.currency_id || '').toUpperCase(), email: String(sus.payer_email || '').toLowerCase(), planId: String(sus.preapproval_plan_id || ''), medio: 'Mercado Pago' };
+      moneda: String(a.currency_id || '').toUpperCase(), email: String(sus.payer_email || '').toLowerCase(), planId: String(sus.preapproval_plan_id || ''), medio: 'Mercado Pago', verificado: true };
   }
   if (tipo.indexOf('payment') >= 0) {                      // pago suelto (link de pago)
     const x = api('/v1/payments/' + id);
     return { ref: 'mp-' + x.id, estado: x.status, monto: Number(x.transaction_amount || 0), moneda: String(x.currency_id || '').toUpperCase(),
-      email: String((x.payer && x.payer.email) || '').toLowerCase(), planId: String((x.metadata && (x.metadata.preapproval_plan_id || x.metadata.plan_id)) || ''), medio: 'Mercado Pago' };
+      email: String((x.payer && x.payer.email) || '').toLowerCase(), planId: String((x.metadata && (x.metadata.preapproval_plan_id || x.metadata.plan_id)) || ''), medio: 'Mercado Pago', verificado: true };
   }
   return null;
 }
@@ -886,7 +939,7 @@ function procesarSeguimientos() {
   bloqueado(() => {
     const t = tabla('Clientes');
     t.filas.forEach((f, i) => {
-      if (esSucursal(f)) return;   // siguen a su principal
+      if (esSucursal(f) || f.estado === SIN_CONFIRMAR) return;   // las sucursales siguen a su principal; sin confirmar no recibe nada
       if (f.estado === 'PRUEBA' && f.vence < h) { f.estado = 'SUSPENDIDO'; guardarFila(t, i); evento(f.id, 'estado', 'Terminó la prueba → SUSPENDIDO'); aSuspender.push(f); }
       if (f.estado === 'ACTIVO' && f.vence < sumarDias(h, -3)) { f.estado = 'SUSPENDIDO'; guardarFila(t, i); evento(f.id, 'estado', 'Venció la suscripción (3 días de gracia) → SUSPENDIDO'); aSuspender.push(f); }
       if (f.sin_mails === 'SI' || f.plan !== 'Prueba gratis') return;
@@ -1083,4 +1136,77 @@ function preciosPublicos() {
   });
   cache.put('precios_publicos', JSON.stringify(r), 600);
   return r;
+}
+
+/* ═════════════════ CLAVES Y SESIONES (común a todas las apps) ═════════════════
+ * Claves: se guardan como "v2$sal$hash", con el hash repetido ITER_CLAVE veces (estirado),
+ * así una planilla filtrada no permite descubrirlas rápido. Las del formato viejo se convierten
+ * solas la primera vez que la persona entra.
+ * Sesiones: al entrar con la clave, el servidor devuelve un pase firmado que vence en SESION_DIAS
+ * días. La página guarda solo el pase (nunca la clave). Cambiar la clave invalida los pases viejos.
+ */
+const ITER_CLAVE = 400, SESION_DIAS = 30;
+function aHex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
+function estirarClave_(clave, sal) {
+  const k = Utilities.newBlob(String(clave)).getBytes();
+  let h = Utilities.computeHmacSha256Signature(Utilities.newBlob(String(sal)).getBytes(), k);
+  for (let i = 1; i < ITER_CLAVE; i++) h = Utilities.computeHmacSha256Signature(h, k);
+  return aHex_(h);
+}
+function hashGuardar(clave) { const sal = Utilities.getUuid().replace(/-/g, ''); return 'v2$' + sal + '$' + estirarClave_(clave, sal); }
+function esHashNuevo(guardado) { return /^v2\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(String(guardado || '')); }
+function claveCoincide(clave, guardado) {
+  if (!esHashNuevo(guardado)) return false;
+  const p = String(guardado).split('$');
+  return comparaSegura_(estirarClave_(clave, p[1]), p[2]);
+}
+function comparaSegura_(a, b) {
+  a = String(a); b = String(b);
+  let d = a.length === b.length ? 0 : 1;
+  for (let i = 0; i < a.length && i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function secretoSesion_() {
+  const p = PropertiesService.getScriptProperties();
+  let s = p.getProperty('SESION_SECRETO');
+  if (!s) { s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); p.setProperty('SESION_SECRETO', s); }
+  return s;
+}
+function huellaClave_(guardado) { return String(guardado || '').slice(-12); }
+/** Pase de sesión firmado: { s: negocio, h: huella de la clave, v: vencimiento }. */
+function crearPase(negocio, guardado) {
+  const cuerpo = Utilities.base64EncodeWebSafe(JSON.stringify({ s: String(negocio || ''), h: huellaClave_(guardado), v: Date.now() + SESION_DIAS * 864e5 })).replace(/=+$/, '');
+  return cuerpo + '.' + aHex_(Utilities.computeHmacSha256Signature(cuerpo, secretoSesion_()));
+}
+function esPase(t) { return /^[A-Za-z0-9_-]{20,400}\.[a-f0-9]{64}$/.test(String(t || '')); }
+/** Devuelve true si el pase es válido para ese negocio y esa clave guardada. */
+function paseValido(t, negocio, guardado) {
+  if (!esPase(t)) return false;
+  const partes = String(t).split('.');
+  if (!comparaSegura_(aHex_(Utilities.computeHmacSha256Signature(partes[0], secretoSesion_())), partes[1])) return false;
+  let o;
+  try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString()); } catch (e) { return false; }
+  return !!o && o.s === String(negocio || '') && o.h === huellaClave_(guardado) && Number(o.v) > Date.now();
+}
+/** Intentos de clave: 5 errores desde un mismo equipo → 15 min; 40 en total por negocio → 1 hora.
+ *  Los equipos que ya entraron siguen funcionando con su pase aunque haya un bloqueo. */
+function controlIntentos(negocio, equipo, fallo) {
+  const cache = CacheService.getScriptCache();
+  const kEq = 'ie_' + negocio + '|' + String(equipo || '-').slice(0, 40), kTot = 'it_' + negocio;
+  const nEq = Number(cache.get(kEq) || 0), nTot = Number(cache.get(kTot) || 0);
+  if (!fallo) {
+    if (nEq >= 5) throw new Error('Demasiados intentos con clave incorrecta. Probá de nuevo en 15 minutos.');
+    if (nTot >= 40) throw new Error('Hubo muchos intentos con clave incorrecta en tu cuenta. Probá de nuevo en una hora o escribinos.');
+    return;
+  }
+  cache.put(kEq, String(nEq + 1), 900);
+  cache.put(kTot, String(nTot + 1), 3600);
+}
+/** Mensaje de error para mostrar: los errores internos de Google no se muestran tal cual. */
+function mensajeParaUsuario(err) {
+  const m = String((err && err.message) || err || '');
+  const interno = (err && /^(TypeError|ReferenceError|SyntaxError|RangeError)$/.test(err.name)) ||
+    /Exception|Service|is not defined|is not a function|Cannot read|undefined|null|quota|timed out|tiempo de espera/i.test(m);
+  if (interno) { console.error(err && err.stack || m); return 'Ocurrió un error en el servidor. Probá de nuevo en un momento.'; }
+  return m;
 }

@@ -6,7 +6,6 @@
  * Config), que se crea sola cuando lo das de alta desde el panel maestro.
  *
  * Propiedades del script (Configuración del proyecto > Propiedades del script):
- *   CLAVE_MAESTRA  -> tu clave para el panel maestro (superadmin.html)
  *   GEMINI_API_KEY -> clave de Google AI Studio (la IA solo se usa en formatos que el lector no conoce)
  *   GEMINI_MODEL   -> opcional
  */
@@ -99,11 +98,6 @@ function instalar() {
   carpeta(CARPETA_NEGOCIOS);
   carpeta(CARPETA_LOGOS);
   const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('CLAVE_MAESTRA')) {
-    const clave = 'maestra-' + Utilities.getUuid().slice(0, 8);
-    props.setProperty('CLAVE_MAESTRA', clave);
-    Logger.log('Tu clave maestra es: ' + clave + ' (podés cambiarla en Propiedades del script)');
-  }
   Logger.log('Listo. Cargá GEMINI_API_KEY en Propiedades del script y publicá como aplicación web.');
 }
 
@@ -180,14 +174,6 @@ function hashClave(clave, sal) {
   return bytes.map(b => ('0' + (b & 0xff).toString(16)).slice(-2)).join('');
 }
 
-/** Corta intentos repetidos de clave (10 fallas en 10 minutos bloquean ese negocio un rato). */
-function controlarIntentos(llave, fallo) {
-  const cache = CacheService.getScriptCache();
-  const k = 'intentos_' + llave;
-  const n = Number(cache.get(k) || 0);
-  if (n >= 10) throw new Error('Demasiados intentos. Probá de nuevo en unos minutos.');
-  if (fallo) cache.put(k, String(n + 1), 600);
-}
 
 function abrirNegocio(slug) {
   const s = String(slug || '').toLowerCase().trim();
@@ -221,25 +207,21 @@ function doPost(e) {
     const pedido = JSON.parse(e.postData.contents);
     const accion = String(pedido.accion || '');
     if (accion === 'hub') return responderJson(puenteHub(pedido));
-    // ---- Panel maestro (solo vos) ----
-    if (accion.indexOf('maestro_') === 0) {
-      const maestra = PropertiesService.getScriptProperties().getProperty('CLAVE_MAESTRA');
-      controlarIntentos('maestro', false);
-      if (!maestra || pedido.clave !== maestra) { controlarIntentos('maestro', true); return responderJson({ ok: false, error: 'Clave incorrecta' }); }
-      switch (accion) {
-        case 'maestro_listar': return responderJson({ ok: true, negocios: maestroListar() });
-        case 'maestro_crear': return responderJson(maestroCrear(pedido.datos || {}));
-        case 'maestro_actualizar': return responderJson(maestroActualizar(pedido.slug, pedido.cambios || {}));
-        default: return responderJson({ ok: false, error: 'Acción desconocida' });
-      }
-    }
-
     // ---- Panel de cada negocio ----
-    const n = abrirNegocio(pedido.negocio);
-    controlarIntentos(n.slug, false);
-    if (!pedido.clave || hashClave(pedido.clave, n.sal) !== n.clave_hash) {
-      controlarIntentos(n.slug, true);
-      return responderJson({ ok: false, error: 'Clave incorrecta' });
+    // La página manda un pase de sesión (en el campo "clave") o, al entrar, la clave real
+    const credencial = String(pedido.clave || ''), equipo = String(pedido.equipo || '');
+    const conPase = esPase(credencial);
+    const slugPedido = String(pedido.negocio || '').toLowerCase().trim().slice(0, 60);
+    if (!conPase) controlIntentos(slugPedido, equipo, false);
+    let n = leerNegocios().find(x => String(x.slug).toLowerCase() === slugPedido);
+    if (!n) { if (!conPase) controlIntentos(slugPedido, equipo, true); return responderJson({ ok: false, error: 'Clave incorrecta' }); }
+    if (conPase) {
+      if (!paseValido(credencial, n.slug, n.clave_hash)) return responderJson({ ok: false, error: 'Tu sesión venció. Ingresá tu clave de nuevo.', sesionVencida: true });
+    } else {
+      const v = verificarClaveNegocio(n, credencial);
+      if (!v) { controlIntentos(slugPedido, equipo, true); return responderJson({ ok: false, error: 'Clave incorrecta' }); }
+      n = v;
+      PASE_NUEVO = crearPase(n.slug, n.clave_hash);
     }
     if (!negocioActivo(n)) return responderJson({ ok: false, suspendido: true, error: 'Tu cuenta está suspendida o vencida. Comunicate con tu proveedor del sistema.' });
     seleccionarNegocio(n);
@@ -279,11 +261,14 @@ function doPost(e) {
       default: return responderJson({ ok: false, error: 'Acción desconocida' });
     }
   } catch (err) {
-    return responderJson({ ok: false, error: String(err.message || err) });
+    return responderJson({ ok: false, error: mensajeParaUsuario(err) });
   }
 }
 
+let PASE_NUEVO = '';   // se llena cuando alguien entra con su clave: la página lo guarda en lugar de la clave
+
 function responderJson(objeto) {
+  if (PASE_NUEVO && objeto && objeto.ok) objeto.sesion = PASE_NUEVO;
   return ContentService.createTextOutput(JSON.stringify(objeto))
     .setMimeType(ContentService.MimeType.JSON);
 }
@@ -304,7 +289,7 @@ function slugDe(texto) {
 }
 
 function validarClave(clave) {
-  if (!clave || String(clave).length < 6) throw new Error('La clave tiene que tener al menos 6 caracteres');
+  if (!clave || String(clave).length < 8) throw new Error('La clave tiene que tener al menos 8 caracteres');
 }
 
 /** Alta de un negocio: crea su planilla (o usa una existente) y su clave. */
@@ -331,9 +316,8 @@ function maestroCrear(d) {
       const archivo = DriveApp.getFileById(ss.getId());
       archivo.moveTo(carpeta(CARPETA_NEGOCIOS));
     }
-    const sal = Utilities.getUuid();
     const vence = d.vence ? fechaTexto(d.vence) : '';
-    hojaNegocios().appendRow([slug, nombre, ss.getId(), 'ACTIVO', vence, hashClave(d.clave, sal), sal,
+    hojaNegocios().appendRow([slug, nombre, ss.getId(), 'ACTIVO', vence, hashGuardar(d.clave), '',
       limpiarTexto(d.contacto), limpiarTexto(d.notas), hoyTexto()]);
     return { ok: true, slug: slug, planilla: ss.getUrl() };
   } finally {
@@ -361,17 +345,31 @@ function maestroActualizar(slug, c) {
   if (c.notas !== undefined) hoja.getRange(n.fila, col('notas')).setValue(sinFormula(limpiarTexto(c.notas)));
   if (c.clave) {
     validarClave(c.clave);
-    const sal = Utilities.getUuid();
-    hoja.getRange(n.fila, col('clave_hash')).setValue(hashClave(c.clave, sal));
-    hoja.getRange(n.fila, col('sal')).setValue(sal);
+    const guardado = hashGuardar(c.clave);
+    hoja.getRange(n.fila, col('clave_hash')).setValue(guardado);
+    hoja.getRange(n.fila, col('sal')).setValue('');
+    return { ok: true, guardado: guardado };
   }
   return { ok: true };
 }
 
 function cambiarClaveNegocio(n, claveNueva) {
   validarClave(claveNueva);
-  maestroActualizar(n.slug, { clave: claveNueva });
+  const r = maestroActualizar(n.slug, { clave: claveNueva });
+  PASE_NUEVO = crearPase(n.slug, r.guardado);   // este equipo sigue adentro; los demás vuelven a pedir la clave
   return { ok: true };
+}
+
+/** Verifica la clave de un negocio. Si estaba guardada en el formato viejo, la pasa al nuevo. Devuelve el negocio o null. */
+function verificarClaveNegocio(n, clave) {
+  if (!clave) return null;
+  if (esHashNuevo(n.clave_hash)) return claveCoincide(clave, n.clave_hash) ? n : null;
+  if (!comparaSegura_(hashClave(clave, n.sal), n.clave_hash)) return null;
+  const guardado = hashGuardar(clave);
+  const hoja = hojaNegocios(), col = c => COLUMNAS_NEGOCIOS.indexOf(c) + 1;
+  hoja.getRange(n.fila, col('clave_hash')).setValue(guardado);
+  hoja.getRange(n.fila, col('sal')).setValue('');
+  return Object.assign({}, n, { clave_hash: guardado, sal: '' });
 }
 
 /* =================== CONFIGURACIÓN DEL NEGOCIO =================== */
@@ -1982,10 +1980,9 @@ const TN_AGENTE = 'Tu App de Negocio (tuappdenegocios.ar@gmail.com)';
 const HOJA_TN = 'Tiendanube';
 const COLUMNAS_TN = ['clave', 'tnId', 'variantes', 'sincronizado', 'foto'];
 
-function tnConf(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('TN_TEC_' + slug) || 'null'); } catch (e) { return null; } }
+function tnConf(slug) { try { return JSON.parse(baulLeer('TN_TEC_' + slug) || 'null'); } catch (e) { return null; } }
 function tnGuardarConf(slug, c) {
-  const p = PropertiesService.getScriptProperties(), k = 'TN_TEC_' + slug;
-  if (c) p.setProperty(k, JSON.stringify(c)); else p.deleteProperty(k);
+  baulGuardar('TN_TEC_' + slug, c ? JSON.stringify(c) : null);
 }
 function tnEstado(slug) {
   const c = tnConf(slug);
@@ -2160,8 +2157,8 @@ function tnSincronizar(slug, productos, todas) {
  * Requiere en Propiedades del script: GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET (cliente OAuth web).
  */
 const DRV_CARPETA = 'Tu App de Negocio – fotos';
-function drvConf(slug) { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('DRV_' + slug) || 'null'); } catch (e) { return null; } }
-function drvGuardar(slug, c) { const p = PropertiesService.getScriptProperties(); if (c) p.setProperty('DRV_' + slug, JSON.stringify(c)); else p.deleteProperty('DRV_' + slug); }
+function drvConf(slug) { try { return JSON.parse(baulLeer('DRV_' + slug) || 'null'); } catch (e) { return null; } }
+function drvGuardar(slug, c) { baulGuardar('DRV_' + slug, c ? JSON.stringify(c) : null); }
 function drvCredenciales() {
   const p = PropertiesService.getScriptProperties();
   return { id: p.getProperty('GOOGLE_CLIENT_ID') || '', secreto: p.getProperty('GOOGLE_CLIENT_SECRET') || '' };
@@ -2232,4 +2229,120 @@ function drvSubir(slug, archivo, prefijo) {
   const f = drvPedir(slug, 'post', 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { contentType: 'multipart/related; boundary=' + limite, payload: cuerpo });
   drvPedir(slug, 'post', 'https://www.googleapis.com/drive/v3/files/' + f.id + '/permissions', { contentType: 'application/json', payload: JSON.stringify({ role: 'reader', type: 'anyone' }) });
   return 'https://lh3.googleusercontent.com/d/' + f.id;
+}
+
+/* ═════════════════ CLAVES Y SESIONES (común a todas las apps) ═════════════════
+ * Claves: se guardan como "v2$sal$hash", con el hash repetido ITER_CLAVE veces (estirado),
+ * así una planilla filtrada no permite descubrirlas rápido. Las del formato viejo se convierten
+ * solas la primera vez que la persona entra.
+ * Sesiones: al entrar con la clave, el servidor devuelve un pase firmado que vence en SESION_DIAS
+ * días. La página guarda solo el pase (nunca la clave). Cambiar la clave invalida los pases viejos.
+ */
+const ITER_CLAVE = 400, SESION_DIAS = 30;
+function aHex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
+function estirarClave_(clave, sal) {
+  const k = Utilities.newBlob(String(clave)).getBytes();
+  let h = Utilities.computeHmacSha256Signature(Utilities.newBlob(String(sal)).getBytes(), k);
+  for (let i = 1; i < ITER_CLAVE; i++) h = Utilities.computeHmacSha256Signature(h, k);
+  return aHex_(h);
+}
+function hashGuardar(clave) { const sal = Utilities.getUuid().replace(/-/g, ''); return 'v2$' + sal + '$' + estirarClave_(clave, sal); }
+function esHashNuevo(guardado) { return /^v2\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(String(guardado || '')); }
+function claveCoincide(clave, guardado) {
+  if (!esHashNuevo(guardado)) return false;
+  const p = String(guardado).split('$');
+  return comparaSegura_(estirarClave_(clave, p[1]), p[2]);
+}
+function comparaSegura_(a, b) {
+  a = String(a); b = String(b);
+  let d = a.length === b.length ? 0 : 1;
+  for (let i = 0; i < a.length && i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function secretoSesion_() {
+  const p = PropertiesService.getScriptProperties();
+  let s = p.getProperty('SESION_SECRETO');
+  if (!s) { s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); p.setProperty('SESION_SECRETO', s); }
+  return s;
+}
+function huellaClave_(guardado) { return String(guardado || '').slice(-12); }
+/** Pase de sesión firmado: { s: negocio, h: huella de la clave, v: vencimiento }. */
+function crearPase(negocio, guardado) {
+  const cuerpo = Utilities.base64EncodeWebSafe(JSON.stringify({ s: String(negocio || ''), h: huellaClave_(guardado), v: Date.now() + SESION_DIAS * 864e5 })).replace(/=+$/, '');
+  return cuerpo + '.' + aHex_(Utilities.computeHmacSha256Signature(cuerpo, secretoSesion_()));
+}
+function esPase(t) { return /^[A-Za-z0-9_-]{20,400}\.[a-f0-9]{64}$/.test(String(t || '')); }
+/** Devuelve true si el pase es válido para ese negocio y esa clave guardada. */
+function paseValido(t, negocio, guardado) {
+  if (!esPase(t)) return false;
+  const partes = String(t).split('.');
+  if (!comparaSegura_(aHex_(Utilities.computeHmacSha256Signature(partes[0], secretoSesion_())), partes[1])) return false;
+  let o;
+  try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString()); } catch (e) { return false; }
+  return !!o && o.s === String(negocio || '') && o.h === huellaClave_(guardado) && Number(o.v) > Date.now();
+}
+/** Intentos de clave: 5 errores desde un mismo equipo → 15 min; 40 en total por negocio → 1 hora.
+ *  Los equipos que ya entraron siguen funcionando con su pase aunque haya un bloqueo. */
+function controlIntentos(negocio, equipo, fallo) {
+  const cache = CacheService.getScriptCache();
+  const kEq = 'ie_' + negocio + '|' + String(equipo || '-').slice(0, 40), kTot = 'it_' + negocio;
+  const nEq = Number(cache.get(kEq) || 0), nTot = Number(cache.get(kTot) || 0);
+  if (!fallo) {
+    if (nEq >= 5) throw new Error('Demasiados intentos con clave incorrecta. Probá de nuevo en 15 minutos.');
+    if (nTot >= 40) throw new Error('Hubo muchos intentos con clave incorrecta en tu cuenta. Probá de nuevo en una hora o escribinos.');
+    return;
+  }
+  cache.put(kEq, String(nEq + 1), 900);
+  cache.put(kTot, String(nTot + 1), 3600);
+}
+/** Mensaje de error para mostrar: los errores internos de Google no se muestran tal cual. */
+function mensajeParaUsuario(err) {
+  const m = String((err && err.message) || err || '');
+  const interno = (err && /^(TypeError|ReferenceError|SyntaxError|RangeError)$/.test(err.name)) ||
+    /Exception|Service|is not defined|is not a function|Cannot read|undefined|null|quota|timed out|tiempo de espera/i.test(m);
+  if (interno) { console.error(err && err.stack || m); return 'Ocurrió un error en el servidor. Probá de nuevo en un momento.'; }
+  return m;
+}
+
+/* ═════════════════ BAÚL: datos de cada negocio (Drive, Tiendanube, ARCA, marca) ═════════════════
+ * Antes iban en las Propiedades del script, que tienen un límite de ~500 KB por proyecto (con cientos
+ * de negocios se llenaban). Ahora van en una hoja oculta de la planilla maestra. Lo que todavía esté en
+ * Propiedades se pasa solo a la hoja la primera vez que se lee.
+ */
+const HOJA_BAUL = 'Baúl (no tocar)';
+function hojaBaul_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let h = ss.getSheetByName(HOJA_BAUL);
+  if (!h) {
+    h = ss.insertSheet(HOJA_BAUL);
+    h.getRange(1, 1, 1, 2).setValues([['clave', 'valor']]);
+    try { h.getRange('A:B').setNumberFormat('@'); h.hideSheet(); } catch (e) {}
+  }
+  return h;
+}
+function filaBaul_(h, k) {
+  const n = h.getLastRow();
+  if (n < 2) return 0;
+  const claves = h.getRange(2, 1, n - 1, 1).getValues();
+  for (let i = 0; i < claves.length; i++) if (String(claves[i][0]) === k) return i + 2;
+  return 0;
+}
+function baulLeer(k) {
+  const cache = CacheService.getScriptCache(), enCache = cache.get('baul_' + k);
+  if (enCache !== null) return enCache === '-' ? null : enCache.slice(1);
+  const h = hojaBaul_(), fila = filaBaul_(h, k);
+  let v = fila ? String(h.getRange(fila, 2).getValues()[0][0]) : null;
+  if (v === null) {
+    const p = PropertiesService.getScriptProperties(), viejo = p.getProperty(k);
+    if (viejo !== null) { baulGuardar(k, viejo); p.deleteProperty(k); v = viejo; }
+  }
+  try { cache.put('baul_' + k, v === null ? '-' : '=' + v, 300); } catch (e) {}
+  return v;
+}
+function baulGuardar(k, v) {
+  const h = hojaBaul_(), fila = filaBaul_(h, k);
+  if (v === null || v === undefined) { if (fila) h.deleteRow(fila); }
+  else if (fila) h.getRange(fila, 2).setValue(String(v));
+  else h.appendRow([k, String(v)]);
+  CacheService.getScriptCache().remove('baul_' + k);
 }

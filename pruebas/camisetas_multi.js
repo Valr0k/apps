@@ -7,13 +7,15 @@ setValues(vs){vs.forEach((f,i)=>f.forEach((v,j)=>{while(h.c.length<r+i)h.c.push(
 class L{constructor(id){this.id=id;this.h={'Hoja 1':new H('Hoja 1')}}getId(){return this.id}getSheetByName(n){return this.h[n]||null}insertSheet(n){return this.h[n]=new H(n)}getSheets(){return Object.values(this.h)}deleteSheet(s){delete this.h[s.n]}}
 const libros={},act=new L('ACT');let k=0;const props={SECRETO_PUENTE:'x'.repeat(48),CLAVE_DUENO:'duenio-123'};let cache={};
 const ctx={SpreadsheetApp:{getActiveSpreadsheet:()=>act,create:()=>{const l=new L('L'+(++k));libros[l.id]=l;return l},openById:id=>libros[id]},
-DriveApp:{getFileById:()=>({moveTo(){}}),getFoldersByName:()=>({hasNext:()=>false}),createFolder:()=>({createFile:()=>({getId:()=>'FILE123',setSharing(){}})}),Access:{ANYONE_WITH_LINK:1},Permission:{VIEW:1}},
+DriveApp:{getFileById:()=>({moveTo(){}}),getFoldersByName:()=>({hasNext:()=>false}),createFolder:function f(){return {createFile:()=>({getId:()=>'FILE123',setSharing(){}}),getFoldersByName:()=>({hasNext:()=>false}),createFolder:f}},Access:{ANYONE_WITH_LINK:1},Permission:{VIEW:1}},
 LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){}})},PropertiesService:{getScriptProperties:()=>({getProperty:k=>props[k]||null,setProperty:(k,v)=>{props[k]=String(v)}})},
 CacheService:{getScriptCache:()=>({get:k=>cache[k]||null,put:(k,v)=>cache[k]=v,remove:k=>delete cache[k]})},
 ContentService:{MimeType:{JSON:1},createTextOutput:t=>({t,setMimeType(){return this}})},Session:{getScriptTimeZone:()=>'UTC'},
 Utilities:{formatDate:d=>d.toISOString().slice(0,10),getUuid:()=>crypto.randomUUID(),DigestAlgorithm:{SHA_256:1},Charset:{UTF_8:1},
-newBlob:(b,t,n)=>({b,t,n}),base64Decode:b=>[...Buffer.from(b,'base64')],computeDigest:(a,t)=>[...crypto.createHash('sha256').update(t).digest()],computeHmacSha256Signature:(t,s)=>[...crypto.createHmac('sha256',s).update(t).digest()]},console};
-vm.createContext(ctx);vm.runInContext(fs.readFileSync(process.argv[2],'utf8'),ctx);
+newBlob:(b,t,n)=>({b,t,n,getBytes:()=>[...Buffer.from(String(b),'utf8')].map(x=>x>127?x-256:x),getDataAsString:()=>Buffer.from(b.map?b.map(x=>x&255):b).toString('utf8')}),base64Decode:b=>[...Buffer.from(b,'base64')],computeDigest:(a,t)=>[...crypto.createHash('sha256').update(t).digest()],
+computeHmacSha256Signature:(t,s)=>{const B=v=>Array.isArray(v)?Buffer.from(v.map(x=>x&255)):Buffer.from(String(v),'utf8');return [...crypto.createHmac('sha256',B(s)).update(B(t)).digest()].map(x=>x>127?x-256:x)},
+base64EncodeWebSafe:s=>Buffer.from(String(s),'utf8').toString('base64').replace(/\+/g,'-').replace(/\//g,'_'),base64DecodeWebSafe:s=>[...Buffer.from(s.replace(/-/g,'+').replace(/_/g,'/'),'base64')].map(x=>x>127?x-256:x)},console};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync(process.argv[2],'utf8')+'\n'+fs.readFileSync(__dirname+'/../apps-script/Arca.gs','utf8'),ctx);
 const P=o=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(o)}}).t);
 const hub=(op,datos)=>{const cuerpo=JSON.stringify({operacion:op,ts:Date.now(),datos});return P({accion:'hub',cuerpo,firma:crypto.createHmac('sha256',props.SECRETO_PUENTE).update(cuerpo).digest('hex')})};
 let n=0,m=0;const c=(t,v,x)=>{v?n++:(m++,console.log('✘',t,x===undefined?'':JSON.stringify(x)))};
@@ -48,4 +50,30 @@ let lg=P({accion:'subirLogo',negocio:'la-cancha-a1b2',clave:'nueva-clave-1',arch
 c('subir logo',lg.ok&&lg.logo==='https://lh3.googleusercontent.com/d/FILE123',lg);
 c('leer trae la marca',P({accion:'leer',negocio:'la-cancha-a1b2',clave:'nueva-clave-1'}).marca.colorAcento==='#f97316');
 c('la marca del negocio no toca la del dueño',P({accion:'marca'}).marca.colorPrincipal==='');
+// ── Pases de sesión ──
+cache={};
+const ing=P({accion:'leer',negocio:'la-cancha-a1b2',clave:'nueva-clave-1',equipo:'pc'});
+c('al entrar devuelve un pase',ing.ok&&/^[\w-]+\.[a-f0-9]{64}$/.test(ing.sesion||''),ing.sesion);
+c('el pase sirve para escribir',P({accion:'escribir',negocio:'la-cancha-a1b2',clave:ing.sesion,ops:[]}).ok);
+c('el pase no sirve en otro negocio',!P({accion:'leer',negocio:'otro',clave:ing.sesion}).ok);
+c('el pase del negocio no sirve para el dueño',!P({accion:'leer',clave:ing.sesion}).ok);
+const adulterado=ing.sesion.slice(0,-2)+(ing.sesion.endsWith('00')?'11':'00');
+c('pase adulterado rechazado',!P({accion:'leer',negocio:'la-cancha-a1b2',clave:adulterado}).ok);
+const cc=P({accion:'cambiarClave',negocio:'la-cancha-a1b2',clave:ing.sesion,claveNueva:'otra-clave-9'});
+c('cambiar clave devuelve pase nuevo',cc.ok&&cc.sesion&&cc.sesion!==ing.sesion,cc);
+cache={};
+c('el pase viejo deja de servir',!P({accion:'leer',negocio:'la-cancha-a1b2',clave:ing.sesion}).ok);
+c('el pase nuevo sirve',P({accion:'leer',negocio:'la-cancha-a1b2',clave:cc.sesion}).ok);
+c('clave guardada en formato nuevo',act.h.Negocios.c.slice(1).every(f=>/^v2\$/.test(f[5])),act.h.Negocios.c.map(f=>f[5]));
+// bloqueo por equipo: el atacante no deja afuera a los demás
+cache={};
+for(let i=0;i<5;i++)P({accion:'leer',negocio:'la-cancha-a1b2',clave:'mal',equipo:'atacante'});
+c('atacante bloqueado',/intentos/.test(P({accion:'leer',negocio:'la-cancha-a1b2',clave:'otra-clave-9',equipo:'atacante'}).error));
+c('otro equipo entra igual',P({accion:'leer',negocio:'la-cancha-a1b2',clave:'otra-clave-9',equipo:'celu'}).ok);
+c('el pase sigue andando durante el bloqueo',P({accion:'leer',negocio:'la-cancha-a1b2',clave:cc.sesion,equipo:'atacante'}).ok);
+// migración de clave vieja
+cache={};
+const fila=act.h.Negocios.c[1];const salv=crypto.randomUUID();fila[5]=crypto.createHash('sha256').update(salv+'|'+'vieja-clave-1').digest('hex');fila[6]=salv;
+const mig=P({accion:'leer',negocio:'la-cancha-a1b2',clave:'vieja-clave-1',equipo:'pc'});
+c('clave vieja entra y se convierte',mig.ok&&/^v2\$/.test(act.h.Negocios.c[1][5]),mig.error);
 console.log(n,'ok',m,'mal');

@@ -289,16 +289,24 @@ function grabarConexion(c) { try { if (c) localStorage.setItem(CLAVE_CONEXION, J
 function usaLocalSinConexion() { try { return localStorage.getItem(CLAVE_SIN_CONEXION) === "1"; } catch (e) { return false; } }
 function setModo(m) { const cambio = modo !== m; modo = m; pintarEstadoDatos(); if (cambio) render(); }
 
+// Identificador al azar de este navegador: los bloqueos por clave incorrecta son por equipo
+const EQUIPO_ID = (() => { try { let e = localStorage.getItem("tadn_equipo"); if (!e) { e = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem("tadn_equipo", e); } return e; } catch (err) { return ""; } })();
 async function llamar(cuerpo, con) {
   con = con || conexion;
   let r;
   try {
     // text/plain evita la consulta previa (CORS) que Apps Script no responde
-    r = await fetch(con.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...cuerpo, clave: con.clave, ...(NEGOCIO ? { negocio: NEGOCIO } : {}) }) });
+    r = await fetch(con.url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ ...cuerpo, clave: con.clave, equipo: EQUIPO_ID, ...(NEGOCIO ? { negocio: NEGOCIO } : {}) }) });
   } catch (e) { throw { code: "red" }; }
   let d;
   try { d = await r.json(); } catch (e) { throw { code: "respuesta" }; }
   if (!d.ok) throw { code: d.error === "clave" ? "clave" : d.error === "suspendido" ? "suspendido" : "servidor", message: d.mensaje || d.error };
+  // Al entrar con la clave, el servidor devuelve un pase de sesión: se guarda el pase y la clave se olvida
+  if (d.sesion) {
+    con.clave = d.sesion;
+    if (conexion && conexion !== con && conexion.url === con.url) conexion.clave = d.sesion;
+    if (conexion) grabarConexion(conexion);
+  }
   return d;
 }
 
@@ -1653,7 +1661,6 @@ document.addEventListener("submit", async e => {
   if (nueva.length < 8) { toast("La clave nueva tiene que tener al menos 8 caracteres.", true); return; }
   try {
     await llamar({ accion: "cambiarClave", claveNueva: nueva });
-    conexion = { ...conexion, clave: nueva }; grabarConexion(conexion);
     e.target.reset(); toast("Clave cambiada. En tus otros dispositivos, volvé a conectar con la clave nueva.");
   } catch (err) { toast(err.code === "clave" ? "La clave actual ya no es válida: reconectá este dispositivo." : "No se pudo cambiar la clave. Probá de nuevo.", true); }
 });

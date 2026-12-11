@@ -322,8 +322,8 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
       <div class="cfg-bloque">
         <h3>Clave de acceso</h3>
         <form id="form-clave" class="cfg-grilla">
-          <label class="campo">Clave nueva<input type="password" id="clave-nueva" autocomplete="new-password" minlength="6"></label>
-          <label class="campo">Repetir clave<input type="password" id="clave-repetir" autocomplete="new-password" minlength="6"></label>
+          <label class="campo">Clave nueva<input type="password" id="clave-nueva" autocomplete="new-password" minlength="8"></label>
+          <label class="campo">Repetir clave<input type="password" id="clave-repetir" autocomplete="new-password" minlength="8"></label>
           <div class="campo ancho"><button class="btn">Cambiar clave</button></div>
         </form>
         <p id="info-plan" class="info-plan"></p>
@@ -399,16 +399,19 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   }
 
   /* ---------- Login ---------- */
-  const LLAVE_CLAVE = 'catalogo_clave_' + NEGOCIO;
+  const LLAVE_CLAVE = LLAVE_SESION_TEC;
   let datosNegocio = {};
-  try { clave = localStorage.getItem(LLAVE_CLAVE) || ''; } catch (e) {}
+  try {
+    clave = localStorage.getItem(LLAVE_CLAVE) || localStorage.getItem('catalogo_clave_' + NEGOCIO) || '';
+    localStorage.removeItem('catalogo_clave_' + NEGOCIO);   // versiones anteriores guardaban la clave: ya no
+  } catch (e) {}
 
   async function ingresar(c) {
     const r = await llamarScript({ accion: 'ingresar', clave: c });
-    clave = c;
+    clave = r.sesion || c;   // desde acá se usa el pase de sesión
     configTienda = r.config;
     datosNegocio = r.negocio || {};
-    try { localStorage.setItem(LLAVE_CLAVE, c); } catch (e) {}
+    try { localStorage.setItem(LLAVE_CLAVE, clave); } catch (e) {}
     aplicarMarcaAlPanel(configTienda);
     $('login').classList.add('oculto');
     $('app').classList.remove('oculto');
@@ -737,12 +740,12 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   $('form-clave').addEventListener('submit', async e => {
     e.preventDefault();
     const nueva = $('clave-nueva').value, otra = $('clave-repetir').value;
-    if (nueva.length < 6) { avisar('La clave tiene que tener al menos 6 caracteres'); return; }
+    if (nueva.length < 8) { avisar('La clave tiene que tener al menos 8 caracteres'); return; }
     if (nueva !== otra) { avisar('Las claves no coinciden'); return; }
     try {
-      await llamarScript({ accion: 'cambiarClave', clave: clave, claveNueva: nueva });
-      clave = nueva;
-      try { localStorage.setItem(LLAVE_CLAVE, nueva); } catch (err) {}
+      const rc = await llamarScript({ accion: 'cambiarClave', clave: clave, claveNueva: nueva });
+      if (rc.sesion) clave = rc.sesion;
+      try { localStorage.setItem(LLAVE_CLAVE, clave); } catch (err) {}
       $('clave-nueva').value = ''; $('clave-repetir').value = '';
       avisar('Clave cambiada');
     } catch (err) { avisar('No se pudo cambiar: ' + err.message); }

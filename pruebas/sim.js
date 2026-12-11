@@ -37,12 +37,16 @@ function crear(rutaGs) {
       getUuid: () => crypto.randomUUID(),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (a, s) => hex(crypto.createHash('sha256').update(s, 'utf8').digest()),
-      computeHmacSha256Signature: (s, k) => hex(crypto.createHmac('sha256', k).update(s, 'utf8').digest()),
+      computeHmacSha256Signature: (s, k) => { const B = v => Array.isArray(v) ? Buffer.from(v.map(x => x & 255)) : Buffer.from(String(v), 'utf8'); return hex(crypto.createHmac('sha256', B(k)).update(B(s)).digest()); },
+      newBlob: b => ({ getBytes: () => hex(Buffer.from(String(b), 'utf8')), getDataAsString: () => Buffer.from(b.map ? b.map(x => x & 255) : b).toString('utf8') }),
+      base64EncodeWebSafe: s => Buffer.from(String(s), 'utf8').toString('base64').replace(/\+/g, '-').replace(/\//g, '_'),
+      base64DecodeWebSafe: s => hex(Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64')),
       formatDate: (d, tz, f) => { const x = new Date(d.getTime() - 3 * 3600e3).toISOString(); return f === 'yyyy-MM-dd' ? x.slice(0, 10) : x.slice(0, 10) + ' ' + x.slice(11, 16); },
       sleep: () => {}
     },
     Session: { getEffectiveUser: () => ({ getEmail: () => 'ventas.apps@gmail.com' }) },
     MailApp: { sendEmail: o => mails.push(o), getRemainingDailyQuota: () => 95 },
+    GmailApp: { sendEmail: (to, subject, body, o) => mails.push(Object.assign({ to, subject, body }, o)), getAliases: () => [] },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script.google.com/macros/s/HUB/exec' }), getProjectTriggers: () => [], deleteTrigger() {},
       newTrigger: () => ({ timeBased: () => ({ everyHours: () => ({ create() {} }) }) }) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: t => ({ t, setMimeType() { return this; } }) },
@@ -53,7 +57,17 @@ function crear(rutaGs) {
   ctx.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(reloj); } static now() { return reloj; } };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(rutaGs, 'utf8'), ctx);
-  const post = o => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } }).t);
-  return { ctx, hojas, props, cache, mails, fetches, post, avanzar: ms => { reloj += ms; } };
+  const api = { ctx, hojas, props, cache, mails, fetches, autoConfirmar: true, avanzar: ms => { reloj += ms; } };
+  // Registro con confirmación de mail: por defecto el simulador toca el link solo (como haría la persona)
+  api.post = o => {
+    const r = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } }).t);
+    if (o.accion === 'registrar' && r.ok && api.autoConfirmar) {
+      const n = mails.length;
+      ctx.tabla('Clientes').filas.filter(f => f.estado === 'SIN CONFIRMAR' && f.token_alta).forEach(f => ctx.doGet({ parameter: { alta: f.token_alta } }));
+      for (let i = mails.length - 1; i >= 0; i--) if (/Confirmá tu mail/.test(mails[i].subject || '')) mails.splice(i, 1);
+    }
+    return r;
+  };
+  return api;
 }
 module.exports = { crear };

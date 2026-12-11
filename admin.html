@@ -148,7 +148,8 @@ function salir(msg) {
 $('fLogin').addEventListener('submit', async e => {
   e.preventDefault(); $('bLogin').disabled = true; $('eLogin').textContent = '';
   try {
-    const r = await api('ingresar', { clave: $('clave').value });
+    let equipo = ''; try { equipo = localStorage.getItem('tadn_equipo') || ''; if (!equipo) { equipo = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now(); localStorage.setItem('tadn_equipo', equipo); } } catch (e) {}
+    const r = await api('ingresar', { clave: $('clave').value, equipo: equipo });
     token = r.token; try { sessionStorage.setItem('panel_token', token); } catch (e) {}
     $('clave').value = ''; $('avisoClave').hidden = !r.claveInicial; abrir();
   } catch (err) { $('eLogin').textContent = err.message; }

@@ -362,6 +362,7 @@ function procesarPedido(pedido) {
   try {
     if (pedido.accion === 'hub') return puenteHub(pedido);
     // ── Varios kioscos: alta nueva, o elegir la planilla del kiosco y ver si está habilitado ──
+    EQUIPO_PEDIDO = String(pedido.equipo || pedido.navegador || '').slice(0, 60);
     if (MODO_MULTI) {
       if (pedido.accion === 'crearKiosco') return { ok: true, datos: crearKiosco(pedido.datos || {}) };
       const bloqueo = abrirKiosco(pedido.kiosco);
@@ -374,7 +375,7 @@ function procesarPedido(pedido) {
     }
     if (pedido.accion === 'autorizarEquipo') {
       verificarBloqueoClave();
-      if (!pedido.claveAdmin || pedido.claveAdmin !== leerConfig().claveAdmin) throw new Error(falloDeClave('Clave de administración incorrecta'));
+      if (!pedido.claveAdmin || !claveOk(String(pedido.claveAdmin), leerConfig().claveAdmin)) throw new Error(falloDeClave('Clave de administración incorrecta'));
       limpiarFallosClave();
       const equipo = conCandado(function () {
         return crearRegistro('equipos', { nombre: String(pedido.nombre || 'Equipo').slice(0, 60) });
@@ -422,7 +423,7 @@ function procesarPedido(pedido) {
     }
     return { ok: true, datos: resultado };
   } catch (error) {
-    return { ok: false, error: error.message };
+    return { ok: false, error: mensajeParaUsuario(error) };
   }
 }
 
@@ -495,10 +496,18 @@ function equipoAutorizado(codigo) {
 
 function buscarUsuario(clave) {
   if (!clave) return null;
+  clave = String(clave);
   const config = leerConfig();
-  if (clave === config.claveAdmin) return { rol: 'admin', nombre: config.nombreAdmin };
-  return config.usuarios.filter(function (u) { return u.clave === clave; })[0] || null;
+  if (claveOk(clave, config.claveAdmin)) return { rol: 'admin', nombre: config.nombreAdmin };
+  return config.usuarios.filter(function (u) { return claveOk(clave, u.clave); })[0] || null;
 }
+
+/** Compara una clave escrita con la guardada (formato nuevo cifrado, o texto de versiones anteriores). */
+function claveOk(plano, guardado) {
+  if (!plano || !guardado) return false;
+  return esHashNuevo(guardado) ? claveCoincide(plano, guardado) : comparaSegura_(plano, guardado);
+}
+let EQUIPO_PEDIDO = '';
 
 /** Abre una sesión que vence a la próxima HORA_NUEVO_INGRESO. */
 function ingresar(usuario, equipo) {
@@ -780,8 +789,8 @@ function restaurarDemo() {
   const error = abrirKiosco(CODIGO_DEMO);
   if (error) throw new Error(error.error);
   almacen().setProperty('config', JSON.stringify({
-    claveAdmin: CLAVE_DEMO, nombreAdmin: 'Dueño (demo)',
-    usuarios: [{ clave: '1111', rol: 'empleado', nombre: 'Lucía' }, { clave: '2222', rol: 'gerente', nombre: 'Martín' }],
+    claveAdmin: hashGuardar(CLAVE_DEMO), nombreAdmin: 'Dueño (demo)',
+    usuarios: [{ id: 'demo1', clave: hashGuardar('1111'), rol: 'empleado', nombre: 'Lucía' }, { id: 'demo2', clave: hashGuardar('2222'), rol: 'gerente', nombre: 'Martín' }],
     negocio: { nombre: 'Kiosco Demo', subtitulo: 'Datos de ejemplo · se reinicia cada noche', logo: '', colorPrincipal: '#7c3aed', colorAcento: '#facc15' }
   }));
   return conCandado(function () {
@@ -1336,14 +1345,22 @@ function leerConfig() {
   let guardada = {};
   try { guardada = JSON.parse(almacen().getProperty('config') || '{}') || {}; }
   catch (e) { guardada = {}; }
+  // Versiones anteriores guardaban las claves como texto: se cifran la primera vez que se leen
+  if (guardada.claveAdmin && ((!esHashNuevo(guardada.claveAdmin)) || (guardada.usuarios || []).some(function (u) { return u.clave && (!esHashNuevo(u.clave) || !u.id); }))) {
+    if (!esHashNuevo(guardada.claveAdmin)) guardada.claveAdmin = hashGuardar(String(guardada.claveAdmin));
+    guardada.usuarios = (guardada.usuarios || []).map(function (u) {
+      return { id: u.id || Utilities.getUuid().slice(0, 8), clave: u.clave && !esHashNuevo(u.clave) ? hashGuardar(String(u.clave)) : u.clave, rol: u.rol, nombre: u.nombre };
+    });
+    try { almacen().setProperty('config', JSON.stringify(guardada)); } catch (e) { console.warn('No se pudieron cifrar las claves: ' + e.message); }
+  }
   const negocio = guardada.negocio || {};
   return {
     guardada: !!guardada.claveAdmin,
     // Con varios kioscos NUNCA se usan las claves del código: cada kiosco tiene las suyas
     claveAdmin: guardada.claveAdmin || (MODO_MULTI ? '' : CLAVE_ADMIN),
     nombreAdmin: guardada.nombreAdmin || NOMBRE_ADMIN,
-    usuarios: (guardada.usuarios || (MODO_MULTI ? [] : USUARIOS)).map(function (u) {
-      return { clave: String(u.clave || ''), rol: u.rol, nombre: String(u.nombre || '') };
+    usuarios: (guardada.usuarios || (MODO_MULTI ? [] : USUARIOS)).map(function (u, i) {
+      return { id: String(u.id || ('u' + i)), clave: String(u.clave || ''), rol: u.rol, nombre: String(u.nombre || '') };
     }).filter(function (u) { return u.clave; }),
     negocio: { nombre: negocio.nombre || '', subtitulo: negocio.subtitulo || '', logo: negocio.logo || '',
       colorPrincipal: colorValido(negocio.colorPrincipal), colorAcento: colorValido(negocio.colorAcento) }
@@ -1356,9 +1373,10 @@ function configuracionParaAdmin() {
   return {
     guardada: config.guardada,
     nombreAdmin: config.nombreAdmin,
-    usuarios: config.usuarios,
+    // Las claves no viajan a la página: solo quién es y qué ve
+    usuarios: config.usuarios.map(function (u) { return { id: u.id, rol: u.rol, nombre: u.nombre }; }),
     negocio: config.negocio,
-    clavesIniciales: !config.guardada && /^cambiar-clave/.test(config.claveAdmin),
+    clavesIniciales: !config.guardada && !MODO_MULTI && /^cambiar-clave/.test(CLAVE_ADMIN),
     cuenta: MODO_MULTI ? datosCuenta() : null
   };
 }
@@ -1379,8 +1397,12 @@ function guardarConfiguracion(datos, tokenActual) {
     if (datos.nombreAdmin !== undefined) {
       nueva.nombreAdmin = String(datos.nombreAdmin || '').trim().slice(0, 40) || NOMBRE_ADMIN;
     }
+    // Claves nuevas escritas en esta pantalla (texto): se comparan entre sí y con las guardadas, y después se cifran
+    const nuevasEnTexto = [];
+    let adminPlano = '';
     if (datos.claveAdminNueva) {
-      nueva.claveAdmin = validarClave(datos.claveAdminNueva, 'administración');
+      adminPlano = validarClave(datos.claveAdminNueva, 'administración', 8);
+      nuevasEnTexto.push(adminPlano);
     }
     if (datos.usuarios !== undefined) {
       if (!Array.isArray(datos.usuarios)) throw new Error('Lista de usuarios inválida');
@@ -1388,14 +1410,21 @@ function guardarConfiguracion(datos, tokenActual) {
         const nombre = String(u.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 40);
         if (!nombre) throw new Error('Falta el nombre de la persona ' + (i + 1));
         if (ROLES_USUARIO.indexOf(u.rol) === -1) throw new Error('Rol inválido para ' + nombre);
-        return { clave: validarClave(u.clave, nombre), rol: u.rol, nombre: nombre };
+        const previo = actual.usuarios.filter(function (x) { return u.id && x.id === String(u.id); })[0];
+        if (!u.clave && previo) return { id: previo.id, clave: previo.clave, rol: u.rol, nombre: nombre };   // vacío = no se cambia
+        if (!u.clave) throw new Error('Falta la clave de ' + nombre);
+        const plano = validarClave(u.clave, nombre);
+        nuevasEnTexto.push(plano);
+        return { id: (previo && previo.id) || Utilities.getUuid().slice(0, 8), plano: plano, rol: u.rol, nombre: nombre };
       });
     }
     // Las claves no se pueden repetir (la clave es lo que identifica a cada uno)
-    const claves = [nueva.claveAdmin].concat(nueva.usuarios.map(function (u) { return u.clave; }));
-    claves.forEach(function (c, i) {
-      if (claves.indexOf(c) !== i) throw new Error('Hay dos personas con la misma clave: cada clave tiene que ser distinta');
-    });
+    const repetida = 'Hay dos personas con la misma clave: cada clave tiene que ser distinta';
+    nuevasEnTexto.forEach(function (p, i) { if (nuevasEnTexto.indexOf(p) !== i) throw new Error(repetida); });
+    const guardadas = (adminPlano ? [] : [nueva.claveAdmin]).concat(nueva.usuarios.filter(function (u) { return !u.plano; }).map(function (u) { return u.clave; }));
+    nuevasEnTexto.forEach(function (p) { if (guardadas.some(function (g) { return claveOk(p, g); })) throw new Error(repetida); });
+    if (adminPlano) nueva.claveAdmin = hashGuardar(adminPlano);
+    nueva.usuarios = nueva.usuarios.map(function (u) { return u.plano ? { id: u.id, clave: hashGuardar(u.plano), rol: u.rol, nombre: u.nombre } : u; });
     const nombres = nueva.usuarios.map(function (u) { return u.rol + '|' + normalizar(u.nombre); });
     nombres.forEach(function (n, i) {
       if (nombres.indexOf(n) !== i) throw new Error('Hay dos personas con el mismo nombre y rol');
@@ -1440,9 +1469,10 @@ function guardarConfiguracion(datos, tokenActual) {
 
 function colorValido(c) { return /^#[0-9a-f]{6}$/i.test(String(c || '')) ? String(c).toLowerCase() : ''; }
 
-function validarClave(clave, quien) {
+function validarClave(clave, quien, minimo) {
   clave = String(clave || '').trim();
-  if (clave.length < 4) throw new Error('La clave de ' + quien + ' tiene que tener al menos 4 caracteres');
+  minimo = minimo || 4;
+  if (clave.length < minimo) throw new Error('La clave de ' + quien + ' tiene que tener al menos ' + minimo + ' caracteres');
   if (clave.length > 60) throw new Error('La clave de ' + quien + ' es demasiado larga');
   return clave;
 }
@@ -1613,11 +1643,14 @@ function estadoArchivo() {
 
 // ───────────────────────── Freno de intentos de clave (solo varios kioscos) ─────────────────────────
 
-function idIntentos() { return 'kiosco_' + (KIOSCO ? KIOSCO.codigo : ''); }
+function idIntentos() { return 'kiosco_' + (KIOSCO ? KIOSCO.codigo : '') + '|' + (EQUIPO_PEDIDO || '-'); }
+function idIntentosTotal() { return 'kioscotot_' + (KIOSCO ? KIOSCO.codigo : ''); }
 
 /** Si ese kiosco está en pausa por claves incorrectas, corta acá con el aviso. */
 function verificarBloqueoClave() {
   if (!MODO_MULTI) return;
+  // Además del bloqueo por equipo: 40 claves mal en una hora entre todos los equipos frenan los ingresos nuevos
+  if (Number(CacheService.getScriptCache().get(idIntentosTotal()) || 0) >= 40) throw new Error('Hubo muchos intentos con clave incorrecta. Probá de nuevo en una hora (los equipos que ya entraron siguen funcionando).');
   const hasta = Number(CacheService.getScriptCache().get('bloqueo_' + idIntentos()) || 0);
   if (hasta > Date.now()) {
     const minutos = Math.ceil((hasta - Date.now()) / 60000);
@@ -1629,6 +1662,7 @@ function verificarBloqueoClave() {
 function falloDeClave(mensaje) {
   if (!MODO_MULTI) return mensaje;
   const cache = CacheService.getScriptCache();
+  cache.put(idIntentosTotal(), String(Number(cache.get(idIntentosTotal()) || 0) + 1), 3600);
   const clave = 'intentos_' + idIntentos();
   const fallos = Number(cache.get(clave) || 0) + 1;
   if (fallos >= MAX_INTENTOS_CLAVE) {
@@ -1926,7 +1960,8 @@ function crearKiosco(datos, opciones) {
   const email = String(datos.email || '').trim().toLowerCase().slice(0, 80);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('El email no es válido');
   const telefono = String(datos.telefono || '').trim().slice(0, 30);
-  const clave = validarClave(datos.claveAdmin, 'administración');
+  // Sucursales: llega la clave ya cifrada de la principal. Altas nuevas: la clave escrita (mínimo 8)
+  const clave = opciones.interno && esHashNuevo(datos.claveAdmin) ? String(datos.claveAdmin) : hashGuardar(validarClave(datos.claveAdmin, 'administración', opciones.interno ? 4 : 8));
 
   // 1) Reservar el código (rápido, con candado)
   const reserva = conCandado(function () {
@@ -2514,3 +2549,76 @@ function drvSubir(slug, archivo, prefijo) {
 }
 
 function slugDrive() { return 'k_' + (MODO_MULTI && KIOSCO ? KIOSCO.codigo : 'unico'); }
+
+/* ═════════════════ CLAVES Y SESIONES (común a todas las apps) ═════════════════
+ * Claves: se guardan como "v2$sal$hash", con el hash repetido ITER_CLAVE veces (estirado),
+ * así una planilla filtrada no permite descubrirlas rápido. Las del formato viejo se convierten
+ * solas la primera vez que la persona entra.
+ * Sesiones: al entrar con la clave, el servidor devuelve un pase firmado que vence en SESION_DIAS
+ * días. La página guarda solo el pase (nunca la clave). Cambiar la clave invalida los pases viejos.
+ */
+const ITER_CLAVE = 400, SESION_DIAS = 30;
+function aHex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
+function estirarClave_(clave, sal) {
+  const k = Utilities.newBlob(String(clave)).getBytes();
+  let h = Utilities.computeHmacSha256Signature(Utilities.newBlob(String(sal)).getBytes(), k);
+  for (let i = 1; i < ITER_CLAVE; i++) h = Utilities.computeHmacSha256Signature(h, k);
+  return aHex_(h);
+}
+function hashGuardar(clave) { const sal = Utilities.getUuid().replace(/-/g, ''); return 'v2$' + sal + '$' + estirarClave_(clave, sal); }
+function esHashNuevo(guardado) { return /^v2\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(String(guardado || '')); }
+function claveCoincide(clave, guardado) {
+  if (!esHashNuevo(guardado)) return false;
+  const p = String(guardado).split('$');
+  return comparaSegura_(estirarClave_(clave, p[1]), p[2]);
+}
+function comparaSegura_(a, b) {
+  a = String(a); b = String(b);
+  let d = a.length === b.length ? 0 : 1;
+  for (let i = 0; i < a.length && i < b.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+function secretoSesion_() {
+  const p = PropertiesService.getScriptProperties();
+  let s = p.getProperty('SESION_SECRETO');
+  if (!s) { s = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); p.setProperty('SESION_SECRETO', s); }
+  return s;
+}
+function huellaClave_(guardado) { return String(guardado || '').slice(-12); }
+/** Pase de sesión firmado: { s: negocio, h: huella de la clave, v: vencimiento }. */
+function crearPase(negocio, guardado) {
+  const cuerpo = Utilities.base64EncodeWebSafe(JSON.stringify({ s: String(negocio || ''), h: huellaClave_(guardado), v: Date.now() + SESION_DIAS * 864e5 })).replace(/=+$/, '');
+  return cuerpo + '.' + aHex_(Utilities.computeHmacSha256Signature(cuerpo, secretoSesion_()));
+}
+function esPase(t) { return /^[A-Za-z0-9_-]{20,400}\.[a-f0-9]{64}$/.test(String(t || '')); }
+/** Devuelve true si el pase es válido para ese negocio y esa clave guardada. */
+function paseValido(t, negocio, guardado) {
+  if (!esPase(t)) return false;
+  const partes = String(t).split('.');
+  if (!comparaSegura_(aHex_(Utilities.computeHmacSha256Signature(partes[0], secretoSesion_())), partes[1])) return false;
+  let o;
+  try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString()); } catch (e) { return false; }
+  return !!o && o.s === String(negocio || '') && o.h === huellaClave_(guardado) && Number(o.v) > Date.now();
+}
+/** Intentos de clave: 5 errores desde un mismo equipo → 15 min; 40 en total por negocio → 1 hora.
+ *  Los equipos que ya entraron siguen funcionando con su pase aunque haya un bloqueo. */
+function controlIntentos(negocio, equipo, fallo) {
+  const cache = CacheService.getScriptCache();
+  const kEq = 'ie_' + negocio + '|' + String(equipo || '-').slice(0, 40), kTot = 'it_' + negocio;
+  const nEq = Number(cache.get(kEq) || 0), nTot = Number(cache.get(kTot) || 0);
+  if (!fallo) {
+    if (nEq >= 5) throw new Error('Demasiados intentos con clave incorrecta. Probá de nuevo en 15 minutos.');
+    if (nTot >= 40) throw new Error('Hubo muchos intentos con clave incorrecta en tu cuenta. Probá de nuevo en una hora o escribinos.');
+    return;
+  }
+  cache.put(kEq, String(nEq + 1), 900);
+  cache.put(kTot, String(nTot + 1), 3600);
+}
+/** Mensaje de error para mostrar: los errores internos de Google no se muestran tal cual. */
+function mensajeParaUsuario(err) {
+  const m = String((err && err.message) || err || '');
+  const interno = (err && /^(TypeError|ReferenceError|SyntaxError|RangeError)$/.test(err.name)) ||
+    /Exception|Service|is not defined|is not a function|Cannot read|undefined|null|quota|timed out|tiempo de espera/i.test(m);
+  if (interno) { console.error(err && err.stack || m); return 'Ocurrió un error en el servidor. Probá de nuevo en un momento.'; }
+  return m;
+}

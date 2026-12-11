@@ -144,8 +144,22 @@ details p{color:var(--mut);margin:10px 0 0}
 footer{background:var(--noche);color:#aeb7c4;font-size:14px;padding:32px 0;text-align:center}
 footer a{color:inherit}footer p{margin:0 0 10px}
 .legales{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;align-items:center}
-.boton-legal{border:2px solid #e57373;color:#e57373!important;font-weight:700;text-decoration:none;border-radius:8px;padding:4px 10px;font-size:13px}
+.boton-legal{border:1px solid currentColor;font-weight:600;text-decoration:none;border-radius:999px;padding:3px 12px}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.btn{transition:none}}
+</style>
+<style>
+/* Rediseño dic-2026 */
+.ico{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.demo-link{font-size:15px;opacity:.9;margin:14px 0 0}.demo-link a{color:inherit;font-weight:700}
+.rubro{align-items:start}
+.rubro .foto{position:relative;overflow:visible;margin-bottom:28px}
+.rubro .foto>img:first-child{display:block;width:100%;height:auto}
+.rubro .foto .cel{position:absolute;right:-14px;bottom:-28px;width:30%;max-width:170px;background:#0d0f14;border:6px solid #0d0f14;border-radius:22px;box-shadow:0 18px 40px rgba(16,24,40,.35);aspect-ratio:1/2;object-fit:cover;object-position:top}
+@media (min-width:861px){.rubro .foto{position:sticky;top:90px}}
+.precios th.reco span{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;background:var(--marca);color:#fff;font-size:11px;letter-spacing:.04em;vertical-align:1px}
+.precios td.cta{vertical-align:middle;text-align:right}.precios td.cta a{display:inline-flex;align-items:center;min-height:42px;padding:0 16px;border-radius:10px;background:var(--marca);color:#fff;font-weight:700;font-size:15px;text-decoration:none;white-space:nowrap}
+@media (max-width:700px){.precios td.cta{text-align:left;padding-top:4px}.precios td.cta::before{content:none!important}}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
 </head>
 <body>
@@ -158,10 +172,11 @@ footer a{color:inherit}footer p{margin:0 0 10px}
 
 <header class="portada"><div class="w">
   <div>
-    <span class="eti">Para kioscos, tiendas de indumentaria y vendedores de tecnología</span>
+    <span class="eti">Para kioscos, indumentaria y tecnología</span>
     <h1>Tu negocio ordenado, <em>desde el celular</em></h1>
     <p>Apps pensadas para cada rubro: registrás ventas en segundos, el stock se actualiza solo y sabés cuánto ganaste en el mes. Sin planillas, sin papeles y sin saber de sistemas.</p>
     <div class="acciones"><a class="btn pri" href="#rubros">Elegí tu rubro →</a><a class="btn sec" href="#como">Cómo funciona</a></div>
+    <p class="demo-link">¿Querés verla antes? Probá una demo sin registrarte: <a href="kioscos/app/?k=demo" data-evento="probar_demo">Kioscos</a> · <a href="vestuario/index.html?demo=1" data-evento="probar_demo">Indumentaria</a> · <a href="telefonos/index.html?n=demo" data-evento="probar_demo">Tecnología</a></p>
     <ul class="confianza"><li>14 días gratis</li><li>Sin tarjeta</li><li>Sin instalar nada</li><li>Te ayudamos a arrancar</li></ul>
   </div>
   <div class="pantallas" aria-hidden="true">
@@ -177,17 +192,17 @@ footer a{color:inherit}footer p{margin:0 0 10px}
     <h2>¿Qué negocio tenés?</h2>
     <p class="lead">No es un sistema genérico: cada app está hecha para cómo trabaja tu rubro de verdad.</p>
     <div class="selector" role="tablist" aria-label="Elegí tu rubro">
-      <a href="#kioscos" role="tab" id="tab-kioscos" aria-controls="kioscos" style="--c:var(--k)">🏪 Kiosco o almacén</a>
-      <a href="#indumentaria" role="tab" id="tab-indumentaria" aria-controls="indumentaria" style="--c:var(--v)">👕 Indumentaria deportiva</a>
-      <a href="#tecnologia" role="tab" id="tab-tecnologia" aria-controls="tecnologia" style="--c:var(--t)">📱 Celulares y tecnología</a>
+      <a href="#kioscos" role="tab" id="tab-kioscos" aria-controls="kioscos" style="--c:var(--k)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0"/><path d="M5 12v8h14v-8M10 20v-5h4v5"/></svg> Kiosco o almacén</a>
+      <a href="#indumentaria" role="tab" id="tab-indumentaria" aria-controls="indumentaria" style="--c:var(--v)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L3 6l2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 01-8 0z"/></svg> Indumentaria deportiva</a>
+      <a href="#tecnologia" role="tab" id="tab-tecnologia" aria-controls="tecnologia" style="--c:var(--t)"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg> Celulares y tecnología</a>
     </div>
     <p class="pista" aria-hidden="true">Tocá tu rubro para ver cómo te ayuda</p>
   </div>
 
   <article class="rubro" id="kioscos" role="tabpanel" aria-labelledby="tab-kioscos" style="--c:var(--k);--a:var(--acento)">
-    <div class="foto"><img src="img/kioscos-1.webp" width="1200" height="755" alt="Pantalla de resumen de la app para kioscos" loading="lazy" decoding="async"></div>
+    <div class="foto"><img src="img/kioscos-1.webp" width="1200" height="755" alt="Pantalla de resumen de la app para kioscos" loading="lazy" decoding="async"><img class="cel" src="img/kioscos-cel.webp" width="480" height="960" alt="" loading="lazy" decoding="async"></div>
     <div>
-      <span class="chip">🏪 Kioscos y almacenes</span>
+      <span class="chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0"/><path d="M5 12v8h14v-8M10 20v-5h4v5"/></svg> Kioscos y almacenes</span>
       <h3>Cerrá la caja sin calculadora y sin diferencias</h3>
       <p class="dolor">Para el kiosco que hoy anota en papel, no sabe cuánto le queda de cada producto y se entera tarde de lo que le debe al proveedor.</p>
       <ul>
@@ -204,9 +219,9 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   </article>
 
   <article class="rubro" id="indumentaria" role="tabpanel" aria-labelledby="tab-indumentaria" style="--c:var(--v);--a:var(--va)">
-    <div class="foto"><img src="img/camisetas-1.webp" width="1200" height="755" alt="Pantalla de resumen de la app para indumentaria deportiva" loading="lazy" decoding="async"></div>
+    <div class="foto"><img src="img/camisetas-1.webp" width="1200" height="755" alt="Pantalla de resumen de la app para indumentaria deportiva" loading="lazy" decoding="async"><img class="cel" src="img/camisetas-cel.webp" width="480" height="960" alt="" loading="lazy" decoding="async"></div>
     <div>
-      <span class="chip">👕 Indumentaria deportiva</span>
+      <span class="chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L3 6l2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 01-8 0z"/></svg> Indumentaria deportiva</span>
       <h3>Nunca más vendas un talle que no tenías</h3>
       <p class="dolor">Para la tienda de camisetas y ropa deportiva que vende por Instagram y WhatsApp, y tiene los encargos perdidos en el chat.</p>
       <ul>
@@ -223,9 +238,9 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   </article>
 
   <article class="rubro" id="tecnologia" role="tabpanel" aria-labelledby="tab-tecnologia" style="--c:var(--t);--a:var(--ta)">
-    <div class="foto"><img src="img/telefonos-1.webp" width="1200" height="755" alt="Pantalla de carga de listados con IA de la app de tecnología" loading="lazy" decoding="async"></div>
+    <div class="foto"><img src="img/telefonos-1.webp" width="1200" height="755" alt="Pantalla de carga de listados con IA de la app de tecnología" loading="lazy" decoding="async"><img class="cel" src="img/telefonos-cel.webp" width="480" height="960" alt="" loading="lazy" decoding="async"></div>
     <div>
-      <span class="chip">📱 Celulares y tecnología</span>
+      <span class="chip"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg> Celulares y tecnología</span>
       <h3>Pegá el listado del proveedor y tu catálogo se actualiza solo</h3>
       <p class="dolor">Para el que revende celulares, Mac, consolas y accesorios y pasa horas copiando precios de los listados de WhatsApp.</p>
       <ul>
@@ -247,7 +262,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   <p class="lead">En menos de un minuto tenés tu app lista para probar, con todas las funciones.</p>
   <div class="pasos revelar revelar-hijos">
     <div class="paso"><h3>Elegí tu rubro y registrate</h3><p>Completás tu nombre, el de tu negocio y tu mail. No te pedimos tarjeta.</p></div>
-    <div class="paso"><h3>Recibís tu acceso por mail</h3><p>Te llega el link, tu clave y un manual paso a paso para cargar tus primeros datos.</p></div>
+    <div class="paso"><h3>Confirmás tu mail y recibís tu acceso</h3><p>Tocás el botón del mail que te mandamos y te llega el link, tu clave y un manual paso a paso.</p></div>
     <div class="paso"><h3>Usala 14 días gratis</h3><p>Si te sirve, elegís un plan y seguís sin perder nada. Si no, no pagás nada.</p></div>
   </div>
 </div></section>
@@ -271,8 +286,8 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   <h2>Pagás solo si te sirve</h2>
   <p class="lead">Probás gratis 14 días con todas las funciones. Después elegís cómo seguir, y te das de baja cuando quieras.</p>
   <table class="precios">
-    <thead><tr><th scope="col">App</th><th scope="col">Mensual</th><th scope="col">Trimestral</th><th scope="col">Anual</th></tr></thead>
-    <tbody><tr data-precio="kioscos" data-modo="fila" data-nombre="🏪 Gestión de Kioscos"></tr><tr data-precio="camisetas" data-modo="fila" data-nombre="👕 Indumentaria Deportiva"></tr><tr data-precio="telefonos" data-modo="fila" data-nombre="📱 Tecnología"></tr></tbody>
+    <thead><tr><th scope="col">App</th><th scope="col">Mensual</th><th scope="col">Trimestral</th><th scope="col" class="reco">Anual <span>Recomendado</span></th><th scope="col"><span class="sr">Probar</span></th></tr></thead>
+    <tbody><tr data-precio="kioscos" data-modo="fila" data-link="kioscos.html#probar" data-nombre="Gestión de Kioscos"></tr><tr data-precio="camisetas" data-modo="fila" data-link="camisetas.html#probar" data-nombre="Indumentaria Deportiva"></tr><tr data-precio="telefonos" data-modo="fila" data-link="telefonos.html#probar" data-nombre="Tecnología"></tr></tbody>
   </table>
   <p class="nota">Precios en pesos argentinos, con todas las funciones incluidas. Primero la probás 14 días gratis, sin tarjeta.</p>
 </div></section>
@@ -291,15 +306,15 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   <h2>Empezá a ordenar tu negocio hoy</h2>
   <p class="lead">Elegí tu rubro y en un minuto tenés tu app lista para probar gratis.</p>
   <div class="acciones">
-    <a class="btn pri" href="kioscos.html">🏪 Kioscos</a>
-    <a class="btn pri" href="camisetas.html">👕 Indumentaria</a>
-    <a class="btn pri" href="telefonos.html">📱 Tecnología</a>
+    <a class="btn pri" href="kioscos.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 006 0 3 3 0 006 0 3 3 0 006 0"/><path d="M5 12v8h14v-8M10 20v-5h4v5"/></svg> Kioscos</a>
+    <a class="btn pri" href="camisetas.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3L3 6l2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 01-8 0z"/></svg> Indumentaria</a>
+    <a class="btn pri" href="telefonos.html"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M11 18h2"/></svg> Tecnología</a>
   </div>
 </div></section>
 
 <footer><div class="w">
   <p>Tu App de Negocio · Desarrollado por Nicolás Ríos · <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a></p>
-  <div class="legales"><a href="terminos.html">Términos y condiciones</a><a href="privacidad.html">Política de privacidad</a><a href="arrepentimiento.html?tipo=arrepentimiento" class="boton-legal">BOTÓN DE ARREPENTIMIENTO</a><a href="arrepentimiento.html?tipo=baja" class="boton-legal">BOTÓN DE BAJA DE SERVICIO</a></div>
+  <div class="legales"><a href="terminos.html">Términos y condiciones</a><a href="privacidad.html">Política de privacidad</a><a href="arrepentimiento.html?tipo=arrepentimiento" class="boton-legal">Botón de arrepentimiento</a><a href="arrepentimiento.html?tipo=baja" class="boton-legal">Botón de baja</a></div>
 </div></footer>
 
 <script src="config.js"></script>
