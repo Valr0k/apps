@@ -18,7 +18,7 @@ const GOOGLE_ADS_REGISTRO = 'AW-18614698212/Cym4CPanycUdEOSBl6xF';   // conversi
 // 3b) Opcional: captcha de Cloudflare Turnstile en el formulario de registro.
 // Pegá acá la "Site Key" del widget (es pública). La "Secret Key" va SOLO en el Panel: Propiedades del script → TURNSTILE_SECRET.
 // Vacío = sin captcha (el registro igual pide confirmar el mail).
-const TURNSTILE_SITEKEY = '';
+const TURNSTILE_SITEKEY = '0x4AAAAAAGroyR89YFWGAXAf';
 
 // 4) Precios que se muestran en el sitio (en dólares). Tienen que coincidir con los del panel.
 const PRECIOS_PUBLICOS = {
