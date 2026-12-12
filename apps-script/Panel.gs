@@ -146,6 +146,7 @@ function registrar(p) {
   const negocio = texto(p.negocio, 60), nombre = texto(p.nombre, 60);
   if (!negocio || !nombre) throw new Error('Completá tu nombre y el de tu negocio');
   const telefono = String(p.telefono || '').replace(/[^\d+]/g, '').slice(0, 20);
+  verificarCaptcha(p.cf);
 
   const cache = CacheService.getScriptCache();
   const minuto = 'reg_min_' + Math.floor(Date.now() / 60000);
@@ -183,6 +184,20 @@ function registrar(p) {
   limpiarCacheResumen();
   try { mailConfirmarAlta(nuevo); } catch (err) { evento(nuevo.id, 'mail', 'No se pudo enviar la confirmación: ' + err.message); }
   return { ok: true, confirmar: true };
+}
+
+/** Captcha de Cloudflare Turnstile: solo se exige si cargaste TURNSTILE_SECRET en las Propiedades del script. */
+function verificarCaptcha(token) {
+  const secreto = PropertiesService.getScriptProperties().getProperty('TURNSTILE_SECRET');
+  if (!secreto) return;
+  const t = String(token || '');
+  if (!t || t.length > 2048) throw new Error('Completá la verificación de seguridad antes de enviar.');
+  const r = UrlFetchApp.fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'post', muteHttpExceptions: true,
+    payload: { secret: secreto, response: t, idempotency_key: Utilities.getUuid() } });
+  let d = {};
+  try { d = JSON.parse(r.getContentText()); } catch (e) {}
+  const hostOk = !d.hostname || /(^|\.)tuappdenegocio\.com\.ar$/.test(String(d.hostname));
+  if (!d.success || !hostOk) throw new Error('No pudimos verificar que no seas un robot. Recargá la página y probá de nuevo.');
 }
 
 /** Mail con el botón para confirmar el registro. La cuenta se crea recién al tocarlo. */
@@ -609,7 +624,8 @@ function procesarWebhook(token, proveedor, cuerpo) {
   if (!esperado || token.length !== esperado.length) throw new Error('No autorizado');
   let dif = 0; for (let i = 0; i < esperado.length; i++) dif |= esperado.charCodeAt(i) ^ token.charCodeAt(i);
   if (dif) throw new Error('No autorizado');
-  const pg = proveedor === 'mercadopago' ? pagoMercadoPago(cuerpo) : pagoDelAviso(cuerpo);
+  const claveRebill = PropertiesService.getScriptProperties().getProperty('REBILL_API_KEY');
+  const pg = proveedor === 'mercadopago' ? pagoMercadoPago(cuerpo) : (claveRebill ? pagoRebill(cuerpo, claveRebill) : pagoDelAviso(cuerpo));
   if (!pg) return { ok: true, ignorado: 'sin pago' };
   if (ESTADOS_PAGO_OK.indexOf(String(pg.estado).toUpperCase()) < 0) return { ok: true, ignorado: 'estado ' + pg.estado };
   if (!pg.ref) return { ok: true, ignorado: 'sin referencia' };
@@ -632,7 +648,28 @@ function procesarWebhook(token, proveedor, cuerpo) {
   return { ok: true, sinAsignar: destino.motivo };
 }
 
-/** Rebill y similares: el aviso trae el pago completo. Se buscan los datos en los lugares habituales. */
+/** Rebill con REBILL_API_KEY (clave secreta sk_ en las Propiedades del script): el aviso solo se usa para saber
+ *  QUÉ pago mirar; los datos (estado, monto, mail, plan) se consultan directo a la API de Rebill, así un aviso
+ *  inventado no puede activar a nadie. Apps Script no deja leer la firma x-rebill-signature, por eso se confirma por API. */
+function pagoRebill(b, clave) {
+  const evento = String((b && b.webhook && b.webhook.event) || '');
+  if (evento && evento.indexOf('payment.') !== 0) return null;   // avisos de suscripción: el cobro llega como payment.*
+  const datos = (b && b.data) || {};
+  const id = String((datos.payment && datos.payment.id) || datos.id || (b && b.payment && b.payment.id) || (b && b.id) || '');
+  if (!/^pay_[\w-]{4,80}$/.test(id)) return null;
+  const api = ruta => {
+    const r = UrlFetchApp.fetch('https://api.rebill.com/v3' + ruta, { headers: { 'x-api-key': clave }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('Rebill respondió ' + r.getResponseCode());
+    return JSON.parse(r.getContentText());
+  };
+  const x = api('/payments/' + encodeURIComponent(id));
+  let planId = '';
+  if (x.subscriptionId) { try { const sus = api('/subscriptions/' + encodeURIComponent(x.subscriptionId)); planId = String((sus.plan && sus.plan.id) || ''); } catch (e) {} }
+  return { ref: String(x.id || id), estado: String(x.status || ''), monto: Number(x.amount || 0), moneda: String(x.currency || '').toUpperCase(),
+    email: String((x.customer && x.customer.email) || '').toLowerCase().trim(), planId: planId, medio: 'Rebill', verificado: true };
+}
+
+/** Rebill sin clave de API y similares: el aviso trae el pago completo, pero no está verificado (queda para asignar a mano). */
 function pagoDelAviso(b) {
   const d = b && (b.payment || (b.data && (b.data.payment || b.data)) || b);
   if (!d || typeof d !== 'object') return null;

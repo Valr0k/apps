@@ -27,6 +27,18 @@ c('mismo mail ya confirmado: misma respuesta', reg('ana@mail.com').confirmar ===
 // tope diario
 S.props.REG_DIA = S.ctx.hoy() + '|80';
 c('tope diario', !reg('otro@mail.com').ok);
+// captcha (solo si hay TURNSTILE_SECRET)
+S.props.REG_DIA = ''; S.props.TURNSTILE_SECRET = 'secreto';
+c('con captcha activo, sin token → error', /verificación/.test(reg('cap1@mail.com').error || ''));
+S.ctx.__respuestaApp = { success: false };
+c('token inválido → error', /robot/.test(reg('cap2@mail.com', { cf: 'tok' }).error || ''));
+S.ctx.__respuestaApp = { success: true, hostname: 'tuappdenegocio.com.ar' };
+c('token válido → registra', reg('cap3@mail.com', { cf: 'tok' }).confirmar === true);
+const fc = S.fetches[S.fetches.length - 2] || {};
+c('consulta siteverify', S.fetches.some(f => /turnstile\/v0\/siteverify/.test(f.u)));
+S.ctx.__respuestaApp = { success: true, hostname: 'otro-sitio.com' };
+c('token de otro sitio → error', /robot/.test(reg('cap4@mail.com', { cf: 'tok' }).error || ''));
+delete S.props.TURNSTILE_SECRET;
 // login admin con hash nuevo y bloqueo por equipo
 S.props.ADMIN_HASH = S.ctx.hashGuardar('clave-admin-123');
 for (let i = 0; i < 5; i++) S.post({ accion: 'ingresar', clave: 'mal', equipo: 'atac' });

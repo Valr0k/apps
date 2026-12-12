@@ -15,6 +15,11 @@ const META_PIXEL_ID = '1191962553488867';
 const GOOGLE_ADS_ID = 'AW-18614698212';                              // Google Ads (cuenta)
 const GOOGLE_ADS_REGISTRO = 'AW-18614698212/Cym4CPanycUdEOSBl6xF';   // conversión "Registro prueba gratis"   // Píxel de Meta (Instagram/Facebook), ej: '123456789012345'
 
+// 3b) Opcional: captcha de Cloudflare Turnstile en el formulario de registro.
+// Pegá acá la "Site Key" del widget (es pública). La "Secret Key" va SOLO en el Panel: Propiedades del script → TURNSTILE_SECRET.
+// Vacío = sin captcha (el registro igual pide confirmar el mail).
+const TURNSTILE_SITEKEY = '';
+
 // 4) Precios que se muestran en el sitio (en dólares). Tienen que coincidir con los del panel.
 const PRECIOS_PUBLICOS = {
   kioscos:   { mensual: 45000, trimestral: 120000, anual: 450000 },

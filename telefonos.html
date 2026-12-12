@@ -153,6 +153,16 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
   try { if (Object.keys(utm).length) sessionStorage.setItem('utm', JSON.stringify(utm)); else Object.assign(utm, JSON.parse(sessionStorage.getItem('utm') || '{}')); } catch (e) {}
   if (!utm.utm_source && document.referrer) { try { utm.utm_source = new URL(document.referrer).hostname.replace(/^www\./, '').slice(0, 40); } catch (e) {} }
 
+
+  // Captcha de Cloudflare Turnstile: solo si cargaste TURNSTILE_SITEKEY en config.js
+  let cfId = null;
+  if (typeof TURNSTILE_SITEKEY === 'string' && TURNSTILE_SITEKEY) {
+    const caja = document.createElement('div'); caja.id = 'cf-captcha'; caja.style.minHeight = '65px';
+    boton.parentNode.insertBefore(caja, boton);
+    window.alCargarTurnstile = () => { cfId = turnstile.render('#cf-captcha', { sitekey: TURNSTILE_SITEKEY, language: 'es', theme: 'light' }); };
+    const s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=alCargarTurnstile'; s.async = true; s.defer = true; document.head.appendChild(s);
+  }
+  const tokenCaptcha = () => { try { return cfId !== null && window.turnstile ? turnstile.getResponse(cfId) || '' : ''; } catch (e) { return ''; } };
   form.addEventListener('submit', async e => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(form));
@@ -162,7 +172,7 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
     boton.disabled = true; msg.textContent = 'Enviando…';
     try {
       const r = await fetch(URL_HUB, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ accion: 'registrar', app: 'telefonos', ...d, ...utm, t: Date.now() - inicio }) });
+        body: JSON.stringify({ accion: 'registrar', app: 'telefonos', ...d, ...utm, cf: tokenCaptcha(), t: Date.now() - inicio }) });
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || 'No se pudo registrar');
       form.reset(); msg.className = 'msg ok';
@@ -170,7 +180,7 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
       if (window.gtag && typeof GOOGLE_ADS_REGISTRO === 'string' && GOOGLE_ADS_REGISTRO) gtag('event', 'conversion', { send_to: GOOGLE_ADS_REGISTRO, value: 5, currency: 'USD' });
       if (window.gtag) gtag('event', 'generate_lead', { app: 'telefonos' });
       if (window.fbq) fbq('track', 'Lead');
-    } catch (err) { msg.className = 'msg mal'; msg.textContent = err.message === 'Failed to fetch' ? 'Sin conexión. Probá de nuevo.' : err.message; }
+    } catch (err) { try { if (cfId !== null) turnstile.reset(cfId); } catch (e2) {} msg.className = 'msg mal'; msg.textContent = err.message === 'Failed to fetch' ? 'Sin conexión. Probá de nuevo.' : err.message; }
     boton.disabled = false;
   });
 
