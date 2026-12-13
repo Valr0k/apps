@@ -514,7 +514,7 @@ async function cargarVendedores() {
         ${pend.length ? pend.map(x => `<div class="card" style="margin:10px 0">
           <b>${esc(x.negocio)}</b> <span class="mut">· ${esc(x.email)}${x.telefono ? ' · ' + esc(x.telefono) : ''} · ${esc(x.fecha)}</span>
           <div>${x.appsNombres.map(esc).join(' + ')} · ${esc(x.periodoNombre)} · dura ${CUO(x.cuotas)}</div>
-          <div>Tu precio <b>${dinero(x.precioLista)}</b> → lo vende a <b>${dinero(x.precioOfrecido)}</b> (gana ${dinero(gana(x))}${x.rol === 'GERENTE' ? ' por pago' : ' en el primer pago'}) · propone <b>${esc(x.persona)}</b> (${x.rol === 'GERENTE' ? 'gerente' : 'vendedor'})</div>
+          <div>Tu precio <b>${dinero(x.precioLista)}</b> → lo vende a <b>${dinero(x.precioOfrecido)}</b>${x.rol === 'GERENTE' ? '' : ` (el vendedor gana ${dinero(gana(x))} en el primer pago)`} · propone <b>${esc(x.persona)}</b> (${x.rol === 'GERENTE' ? 'gerente' : 'vendedor'})</div>
           ${x.nota ? `<div class="mut">“${esc(x.nota)}”</div>` : ''}${x.faltan.length ? `<div class="mut">Todavía no se registró en: ${x.faltan.map(esc).join(', ')}</div>` : ''}
           <form class="form2" data-aprobar="${esc(x.id)}" style="margin-top:8px">
             <label>Precio que paga el cliente<input name="precio" type="number" min="1" step="0.01" value="${x.precioOfrecido}" required></label>
@@ -530,13 +530,12 @@ async function cargarVendedores() {
           <td>${x.pagos} de ${x.cuotas || '∞'}</td>
           <td><form class="form2" data-pago-promo="${esc(x.id)}"><select name="medio">${MEDIOS.map(m => `<option>${esc(m)}</option>`).join('')}</select><button class="btn sec">Registrar pago</button></form>
             <button class="btn sec" data-cancelar-promo="${esc(x.id)}">Cancelar promo</button></td></tr>`).join('')}</tbody></table>
-          <p class="mut">Los pagos con el mail del cliente y el monto de la promo (o el ID del plan) se aplican solos. En un combo, el pago se reparte entre las apps según tu precio. Lo cobrado por encima de tu precio: el vendedor se lo lleva en el primer pago (sin %); el gerente, en cada pago y además su %. Después del primer pago de un vendedor, esa diferencia queda para vos.</p>` : ''}</div>
-      <div class="card"><h3>Comisiones (solo vos podés cambiarlas)</h3><form id="fCom" class="form2">
-        <label>Vendedor: % del primer pago<input name="pctVendedor" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctVendedor}"></label>
-        <label>Gerente: % de cada pago mensual<input name="pctGerente" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctGerente}"></label>
+          <p class="mut">Los pagos con el mail del cliente y el monto de la promo (o el ID del plan) se aplican solos. En un combo, el pago se reparte entre las apps según tu precio. Lo cobrado por encima de tu precio en el primer pago es la ganancia del vendedor; desde el segundo pago entra en el reparto con el gerente.</p>` : ''}</div>
+      <div class="card"><h3>Reparto (solo vos podés cambiarlo)</h3><form id="fCom" class="form2">
+        <label>Gerente (socio): % de lo que pagan sus clientes<input name="pctGerente" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctGerente}"></label>
         <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><input type="checkbox" name="gerenteEnPrimerPagoVendedor" ${EQ.conf.gerenteEnPrimerPagoVendedor ? 'checked' : ''} style="width:auto"> El gerente también cobra su % en el primer pago de los clientes de sus vendedores</label>
-        <button class="btn">Guardar porcentajes</button></form>
-        <p class="mut">Sin propuesta (cliente que entra por el link): el vendedor cobra su % del primer pago. Con propuesta, el vendedor gana solo el sobreprecio del primer pago. El vendedor cobra solo el primer pago de cada cliente que trae. Después, cada mes que el cliente paga, el gerente cobra su % y el resto es tuyo. Podés poner un % distinto a una persona en particular.</p></div>
+        <button class="btn">Guardar</button></form>
+        <p class="mut">Con el gerente van ${EQ.conf.pctGerente}/${100 - EQ.conf.pctGerente} de todo lo que pagan sus clientes y los de sus vendedores. El vendedor no tiene %: gana solo lo que cobra por encima de tu precio, en el primer pago; ese primer mes tu precio queda entero para vos y desde el segundo empieza el reparto. Podés poner un % distinto a un gerente en particular.</p></div>
       <div class="card"><h3>Comisiones de <input type="month" id="mesCom" value="${mesCom}" style="width:auto;display:inline-block"></h3>
         ${com.length ? `<table><thead><tr><th>Persona</th><th>Rol</th><th>Pagos</th><th>Comisión</th><th>Estado</th><th></th></tr></thead><tbody>${com.map(r => `<tr><td>${esc(r.nombre)}</td><td>${r.rol === 'GERENTE' ? 'Gerente' : 'Vendedor'}</td>
           <td><details><summary>${r.items.length}</summary>${r.items.map(i => `<div class="mut">${esc(i.fecha)} · ${esc(i.negocio)} · ${i.pct === null ? 'sobreprecio' : dinero(i.pago) + ' × ' + i.pct + '%'} = <b>${dinero(i.comision)}</b> (${esc(i.tipo)})</div>`).join('')}</details></td>
@@ -546,7 +545,7 @@ async function cargarVendedores() {
       <div class="card"><h3>Equipo</h3>
         ${EQ.personas.length ? `<table><thead><tr><th>Nombre</th><th>Rol</th><th>Gerente</th><th>Link</th><th>% propio</th><th>Clientes</th><th></th></tr></thead><tbody>${EQ.personas.map(p => `<tr${p.activo ? '' : ' style="opacity:.5"'}>
           <td>${esc(p.nombre)}<div class="mut">${esc(p.email)}</div></td><td>${p.rol === 'GERENTE' ? 'Gerente' : 'Vendedor'}</td><td>${p.rol === 'VENDEDOR' ? esc(nom(p.gerente_id)) : '—'}</td>
-          <td><code>?ref=${esc(p.codigo)}</code></td><td>${p.rol === 'VENDEDOR' ? (p.pct_primer !== '' ? esc(p.pct_primer) + '%' : 'general') : (p.pct_mensual !== '' ? esc(p.pct_mensual) + '%' : 'general')}</td>
+          <td><code>?ref=${esc(p.codigo)}</code></td><td>${p.rol === 'VENDEDOR' ? 'sobreprecio' : (p.pct_mensual !== '' ? esc(p.pct_mensual) + '%' : 'general')}</td>
           <td>${p.clientes}</td><td><button class="btn sec" data-editar-eq="${esc(p.id)}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<p class="mut">Todavía no cargaste a nadie.</p>'}
         <h3 id="tituloEq" style="margin-top:16px">Agregar persona</h3>
         <form id="fEq" class="form2"><input type="hidden" name="id">
@@ -554,7 +553,7 @@ async function cargarVendedores() {
           <label>Teléfono<input name="telefono" maxlength="30"></label>
           <label>Rol<select name="rol"><option value="VENDEDOR">Vendedor</option><option value="GERENTE">Gerente</option></select></label>
           <label>Gerente<select name="gerente_id"><option value="">—</option>${ger.map(g => `<option value="${esc(g.id)}">${esc(g.nombre)}</option>`).join('')}</select></label>
-          <label>% propio (vacío = el general)<input name="pct" type="number" min="0" max="100" step="0.01"></label>
+          <label>% propio del gerente (vacío = el general)<input name="pct" type="number" min="0" max="100" step="0.01"></label>
           <label>Clave <span class="mut">(mínimo 8; al editar, vacío = no se cambia)</span><input name="clave" type="password" autocomplete="new-password"></label>
           <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="activo" checked style="width:auto"> Activo</label>
           <button class="btn">Guardar</button></form>
@@ -565,10 +564,10 @@ async function cargarVendedores() {
         <button class="btn sec">Asignar</button></form></div>`;
     $('mesCom').addEventListener('change', e => { mesCom = e.target.value || mesCom; cargarVendedores(); });
     $('fCom').addEventListener('submit', async e => { e.preventDefault(); const f = e.target;
-      try { await api('comisionesConf', { datos: { pctVendedor: f.pctVendedor.value, pctGerente: f.pctGerente.value, gerenteEnPrimerPagoVendedor: f.gerenteEnPrimerPagoVendedor.checked } }); toast('Porcentajes guardados'); cargarVendedores(); } catch (err) { toast(err.message); } });
+      try { await api('comisionesConf', { datos: { pctGerente: f.pctGerente.value, gerenteEnPrimerPagoVendedor: f.gerenteEnPrimerPagoVendedor.checked } }); toast('Porcentajes guardados'); cargarVendedores(); } catch (err) { toast(err.message); } });
     $('fEq').addEventListener('submit', async e => { e.preventDefault(); const f = e.target, rol = f.rol.value;
       const d = { id: f.id.value, nombre: f.nombre.value, email: f.email.value, telefono: f.telefono.value, rol, gerente_id: f.gerente_id.value, clave: f.clave.value, activo: f.activo.checked,
-        pct_primer: rol === 'VENDEDOR' ? f.pct.value : '', pct_mensual: rol === 'GERENTE' ? f.pct.value : '' };
+        pct_primer: '', pct_mensual: rol === 'GERENTE' ? f.pct.value : '' };
       try { await api('equipoGuardar', { datos: d }); toast('Guardado'); cargarVendedores(); } catch (err) { toast(err.message); } });
     $('fAsig').addEventListener('submit', async e => { e.preventDefault(); try { await api('asignarEquipo', { id: e.target.id.value, personaId: e.target.personaId.value }); toast('Cliente asignado'); cargarVendedores(); } catch (err) { toast(err.message); } });
     el.querySelectorAll('[data-liquidar]').forEach(b => b.addEventListener('click', async () => {
@@ -587,7 +586,7 @@ async function cargarVendedores() {
     el.querySelectorAll('[data-editar-eq]').forEach(b => b.addEventListener('click', () => {
       const p = EQ.personas.find(x => x.id === b.dataset.editarEq), f = $('fEq');
       f.id.value = p.id; f.nombre.value = p.nombre; f.email.value = p.email; f.telefono.value = p.telefono || ''; f.rol.value = p.rol; f.gerente_id.value = p.gerente_id || '';
-      f.pct.value = p.rol === 'VENDEDOR' ? p.pct_primer : p.pct_mensual; f.clave.value = ''; f.activo.checked = p.activo;
+      f.pct.value = p.rol === 'VENDEDOR' ? '' : p.pct_mensual; f.clave.value = ''; f.activo.checked = p.activo;
       $('tituloEq').textContent = 'Editar a ' + p.nombre; f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
   } catch (e) { el.innerHTML = '<p class="vacio">' + esc(e.message) + '</p>'; }
 }

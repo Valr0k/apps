@@ -63,7 +63,7 @@ c('vendedor: solo el sobreprecio del primer pago = 20.000 (sin %)', cm && cm.mon
 c('gerente no cobra el 1º pago de su vendedor (opción apagada)', !A('comisiones', { mes }).datos.find(x => x.persona_id === G.id));
 A('promoPago', { id: Q.id, medio: 'Transferencia' });
 cm = A('comisiones', { mes }).datos.find(x => x.persona_id === G.id);
-c('gerente: 20% del precio del dueño en el 2º pago = 16.000', cm && cm.monto === 16000, cm);
+c('gerente: 20% de todo el 2º pago = 20.000', cm && cm.monto === 20000, cm);
 c('el vendedor no suma nada en el 2º pago', A('comisiones', { mes }).datos.find(x => x.persona_id === V.id).monto === 20000);
 A('promoPago', { id: Q.id, medio: 'Transferencia' });
 c('al 3º pago la promo queda FINALIZADA', A('promos').datos[0].estado === 'FINALIZADA');
@@ -84,5 +84,5 @@ S.post({ accion: 'registrar', app: 'camisetas', nombre: 'Tres', negocio: 'Ropa T
 const antesG = (A('comisiones', { mes }).datos.find(x => x.persona_id === G.id) || { monto: 0 }).monto;
 A('promoPago', { id: Q4.id, medio: 'Transferencia' }); A('promoPago', { id: Q4.id, medio: 'Transferencia' });
 const dG = A('comisiones', { mes }).datos.find(x => x.persona_id === G.id).monto - antesG;
-c('gerente que vende: sobreprecio 10.000 + 20% de 35.000 en cada pago = 34.000 por 2 pagos', Math.abs(dG - 34000) < 0.01, dG);
+c('gerente que vende a 45.000: su 20% en cada pago (incluido el sobreprecio) = 18.000 por 2 pagos', Math.abs(dG - 18000) < 0.01, dG);
 console.log(`\n${n} ok, ${m} mal`);

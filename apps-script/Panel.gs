@@ -1294,8 +1294,8 @@ function mensajeParaUsuario(err) {
  * - Cada persona tiene un código: su link (?ref=CODIGO) marca los registros que trae.
  * - También puede anotar prospectos (mail del cliente) desde el portal socios.html.
  * - Comisiones (las configura solo el dueño del panel):
- *     Vendedor: % del PRIMER pago de cada cliente que trajo.
- *     Gerente:  % de CADA pago (mientras el cliente siga pagando) de los clientes que trajo él o sus vendedores.
+ *     Vendedor: solo el sobreprecio de sus propuestas, en el primer pago (no tiene %).
+ *     Gerente (socio): % de CADA pago (50 por defecto) de los clientes que trajo él o sus vendedores.
  *               En el primer pago de un cliente de un vendedor, cobra solo si está activada esa opción.
  * - Las comisiones se calculan por mes a partir de la hoja Pagos; "Marcar pagada" guarda la liquidación.
  */
@@ -1309,7 +1309,7 @@ const SESION_EQUIPO_SEG = 6 * 3600;
 function comisionesConf() {
   let c = {};
   try { c = JSON.parse(PropertiesService.getScriptProperties().getProperty('COMISIONES') || '{}') || {}; } catch (e) { c = {}; }
-  return { pctVendedor: num_(c.pctVendedor, 30), pctGerente: num_(c.pctGerente, 20), gerenteEnPrimerPagoVendedor: c.gerenteEnPrimerPagoVendedor === true };
+  return { pctVendedor: 0, pctGerente: num_(c.pctGerente, 50), gerenteEnPrimerPagoVendedor: c.gerenteEnPrimerPagoVendedor === true };
 }
 function num_(v, def) { const n = Number(v); return isFinite(n) && n >= 0 && n <= 100 ? n : def; }
 function guardarComisionesConf(d) {
@@ -1326,6 +1326,7 @@ function pctValido_(v) { const n = Math.round(Number(v) * 100) / 100; if (!(n >=
 function pctDe_(p, tipo) {
   const c = comisionesConf();
   const propio = String(tipo === 'primer' ? p.pct_primer : p.pct_mensual);
+  if (tipo === 'primer') return 0;   // el vendedor gana solo con el sobreprecio
   if (propio !== '' && isFinite(Number(propio))) return Number(propio);
   return tipo === 'primer' ? c.pctVendedor : c.pctGerente;
 }
@@ -1376,47 +1377,35 @@ function comisionesDelMes(mes) {
   const conf = comisionesConf();
   const eq = {}; tabla('Equipo').filas.forEach(p => { eq[p.id] = p; });
   const clientes = {}; tabla('Clientes').filas.forEach(c => { clientes[c.id] = c; });
+  const promos = {}; tabla('Promos').filas.forEach(x => { promos[x.id] = x; });
   const pagos = tabla('Pagos').filas.filter(p => p.cliente_id && Number(p.monto) > 0)
     .sort((a, b) => (a.fecha + a.id < b.fecha + b.id ? -1 : 1));
   const primero = {}; pagos.forEach(p => { if (!primero[p.cliente_id]) primero[p.cliente_id] = p.id; });
-  const res = {};
-  const sumar = (persona, pago, c, pct, tipo) => {
-    if (!persona || !(pct > 0)) return;
-    const r = res[persona.id] = res[persona.id] || { persona_id: persona.id, nombre: persona.nombre, rol: persona.rol, monto: 0, items: [] };
-    const base = Number(pago.base_comision) > 0 ? Number(pago.base_comision) : Number(pago.monto);
-    const m = Math.round(base * pct) / 100;
-    r.monto = Math.round((r.monto + m) * 100) / 100;
-    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: base, pct: pct, comision: m, tipo: tipo + (base !== Number(pago.monto) ? ' · sobre tu precio' : '') });
-  };
-  const promos = {}; tabla('Promos').filas.forEach(x => { promos[x.id] = x; });
   const primeroPromo = {}; pagos.forEach(p => { if (p.promo_id) { const k = p.promo_id + '|' + p.cliente_id; if (!primeroPromo[k]) primeroPromo[k] = p.id; } });
-  const sumarFijo = (persona, pago, c, monto, tipo) => {
+  const res = {};
+  const anotar = (persona, pago, c, base, pct, monto, tipo) => {
     if (!persona || !(monto > 0)) return;
     const r = res[persona.id] = res[persona.id] || { persona_id: persona.id, nombre: persona.nombre, rol: persona.rol, monto: 0, items: [] };
+    monto = Math.round(monto * 100) / 100;
     r.monto = Math.round((r.monto + monto) * 100) / 100;
-    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: Number(pago.monto), pct: null, comision: Math.round(monto * 100) / 100, tipo: tipo });
+    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: base, pct: pct, comision: monto, tipo: tipo });
   };
   pagos.filter(p => String(p.fecha).slice(0, 7) === mes).forEach(p => {
     const c = clientes[p.cliente_id]; if (!c) return;
-    const pr = p.promo_id ? promos[p.promo_id] : null;
-    if (pr) {   // venta con propuesta: sobreprecio para quien la armó + % del gerente
-      const quien = eq[pr.persona_id], ger = eq[c.gerente_id], sobre = Number(p.sobreprecio) || 0;
-      const primeraVez = primeroPromo[p.promo_id + '|' + p.cliente_id] === p.id, esPrimeroCli = primero[p.cliente_id] === p.id;
-      if (quien && quien.rol === 'VENDEDOR') {
-        if (primeraVez) sumarFijo(quien, p, c, sobre, 'sobreprecio (primer pago)');
-        if (ger && (!esPrimeroCli || conf.gerenteEnPrimerPagoVendedor)) sumar(ger, p, c, pctDe_(ger, 'mensual'), esPrimeroCli ? 'primer pago (equipo)' : 'pago mensual');
-      } else if (quien && quien.rol === 'GERENTE') {
-        sumarFijo(quien, p, c, sobre, 'sobreprecio');
-        sumar(quien, p, c, pctDe_(quien, 'mensual'), esPrimeroCli ? 'primer pago' : 'pago mensual');
-      }
-      return;
-    }
-    const vend = eq[c.vendedor_id], ger = eq[c.gerente_id];
+    const monto = Number(p.monto), vend = eq[c.vendedor_id], ger = eq[c.gerente_id];
     const esPrimero = primero[p.cliente_id] === p.id;
-    if (esPrimero && vend) {
-      sumar(vend, p, c, pctDe_(vend, 'primer'), 'primer pago');
-      if (ger && conf.gerenteEnPrimerPagoVendedor) sumar(ger, p, c, pctDe_(ger, 'mensual'), 'primer pago (equipo)');
-    } else if (ger) sumar(ger, p, c, pctDe_(ger, 'mensual'), esPrimero ? 'primer pago' : 'pago mensual');
+    // Vendedor: solo el sobreprecio de su propuesta, en el primer pago
+    const pr = p.promo_id ? promos[p.promo_id] : null;
+    let sobreVendedor = 0;
+    if (pr && vend && pr.persona_id === vend.id && primeroPromo[p.promo_id + '|' + p.cliente_id] === p.id) {
+      sobreVendedor = Math.min(monto, Number(p.sobreprecio) || 0);
+      anotar(vend, p, c, monto, null, sobreVendedor, 'sobreprecio (primer pago)');
+    }
+    // Gerente (socio): su % de lo que paga el cliente. En el primer pago de un cliente de un vendedor, solo si la opción está activada.
+    if (ger && (!vend || !esPrimero || conf.gerenteEnPrimerPagoVendedor)) {
+      const base = Math.round((monto - sobreVendedor) * 100) / 100, pct = pctDe_(ger, 'mensual');
+      anotar(ger, p, c, base, pct, base * pct / 100, esPrimero ? 'primer pago' : 'pago mensual');
+    }
   });
   const liq = tabla('Liquidaciones').filas.filter(l => l.mes === mes);
   return Object.keys(res).map(k => {
@@ -1547,10 +1536,9 @@ function equipoCambiarClave(p, actual, nueva) {
  * - El dueño aprueba (puede ajustar el precio) cargando el link de pago que genera él, o rechaza con motivo.
  * - Cobro: un pago con el mail del cliente y el monto aprobado (o el ID de plan cargado) se aplica a la promo.
  *   En un combo se reparte entre las apps según el precio de lista y extiende el vencimiento de cada una.
- * - Ganancias de una venta con propuesta (columna sobreprecio = lo cobrado por encima del precio del dueño):
- *     Vendedor: se lleva el sobreprecio del PRIMER pago (sin %).
- *     Gerente:  su % sobre el precio del dueño (base_comision) como siempre y, si la propuesta es suya,
- *               además el sobreprecio de CADA pago. El sobreprecio de los pagos siguientes de un vendedor queda para el dueño.
+ * - Reparto (comisionesDelMes): el vendedor gana SOLO el sobreprecio de su propuesta en el primer pago.
+ *   El gerente (socio) se lleva su % (50 por defecto) de todo lo que pagan sus clientes y los de sus vendedores;
+ *   en el primer pago de un cliente de un vendedor no cobra (salvo la opción), así que ese mes el precio base queda para el dueño.
  */
 HOJAS.Promos = ['id', 'fecha', 'persona_id', 'negocio', 'nombre', 'email', 'telefono', 'apps', 'periodo', 'precio_lista', 'precio_ofrecido',
   'cuotas', 'nota', 'estado', 'precio_aprobado', 'link', 'plan_id', 'motivo', 'aprobada', 'pagos', 'actualizado'];

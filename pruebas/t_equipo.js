@@ -15,7 +15,7 @@ c('vendedor sin gerente → error', !A('equipoGuardar', { datos: { nombre: 'X', 
 c('el panel no devuelve claves', !JSON.stringify(A('equipoAdmin').datos).includes('v2$'));
 // portal
 const pv = S.post({ accion: 'equipoIngresar', email: 'vic@x.com', clave: 'vendedor-123', equipo: 'celu' });
-c('vendedor entra al portal', pv.ok && pv.datos.persona.rol === 'VENDEDOR' && pv.datos.persona.pctPrimer === 30, pv);
+c('vendedor entra al portal', pv.ok && pv.datos.persona.rol === 'VENDEDOR' && pv.datos.persona.pctPrimer === 0, pv);
 c('clave mala', !S.post({ accion: 'equipoIngresar', email: 'vic@x.com', clave: 'mala-mala', equipo: 'celu' }).ok);
 c('el portal no puede usar acciones del dueño', !S.post({ accion: 'clientes', token: pv.token }).ok && !S.post({ accion: 'equipoGuardar', token: pv.token, datos: {} }).ok);
 r = S.post({ accion: 'equipoAnotar', token: pv.token, datos: { negocio: 'Kiosco Luz', nombre: 'Luz', email: 'luz@mail.com', app: 'kioscos' } });
@@ -39,18 +39,18 @@ A('registrarPago', { id: pedro.id, datos: { monto: 35000, meses: 1, medio: 'Tran
 A('registrarPago', { id: solo.id, datos: { monto: 45000, meses: 1, medio: 'Transferencia' } });
 let cm = A('comisiones', { mes }).datos;
 const cv = cm.find(x => x.persona_id === V.id), cg = cm.find(x => x.persona_id === G.id);
-c('vendedor: 30% solo del primer pago de Luz', cv && cv.monto === 13500 && cv.items.length === 1, cv);
+c('vendedor sin propuesta no cobra % (solo gana con sobreprecio)', !cv, cv);
 c('gerente: 20% del 2º pago de Luz + 20% del 1º de Pedro (no cobra el 1º de su vendedor)', cg && cg.monto === 9000 + 7000 && cg.items.length === 2, cg);
 c('nadie cobra por el cliente sin referido', !cm.some(x => x.items.some(i => i.negocio === 'Kiosco Solo')));
 A('comisionesConf', { datos: { gerenteEnPrimerPagoVendedor: true } });
 cm = A('comisiones', { mes }).datos;
 c('con la opción activada el gerente también cobra el 1º pago del vendedor', cm.find(x => x.persona_id === G.id).monto === 9000 + 9000 + 7000);
-A('equipoGuardar', { datos: { id: V.id, nombre: 'Victor Vendedor', email: 'vic@x.com', rol: 'VENDEDOR', gerente_id: G.id, pct_primer: 50 } });
-c('% propio del vendedor', A('comisiones', { mes }).datos.find(x => x.persona_id === V.id).monto === 22500);
-r = A('liquidar', { mes, personaId: V.id });
-c('marcar pagada', r.datos.find(x => x.persona_id === V.id).estado === 'PAGADA');
+A('equipoGuardar', { datos: { id: G.id, nombre: 'Gabriela Gerente', email: 'gabi@x.com', rol: 'GERENTE', pct_mensual: 50 } });
+c('% propio del gerente (50/50)', A('comisiones', { mes }).datos.find(x => x.persona_id === G.id).monto === 22500 + 22500 + 17500);
+r = A('liquidar', { mes, personaId: G.id });
+c('marcar pagada', r.datos.find(x => x.persona_id === G.id).estado === 'PAGADA');
 const portal = S.post({ accion: 'equipoDatos', token: pv.token }).datos;
-c('el vendedor ve sus clientes y su comisión del mes', portal.clientes.length === 1 && portal.clientes[0].negocio === 'Kiosco Luz' && portal.comisiones[0].monto === 22500 && portal.comisiones[0].estado === 'PAGADA', portal.comisiones[0]);
+c('el vendedor ve sus clientes y su comisión del mes', portal.clientes.length === 1 && portal.clientes[0].negocio === 'Kiosco Luz' && portal.comisiones[0].monto === 0, portal.comisiones[0]);
 c('el portal no muestra mails de clientes', !JSON.stringify(portal.clientes).includes('@'));
 const pg = S.post({ accion: 'equipoDatos', token: S.post({ accion: 'equipoIngresar', email: 'gabi@x.com', clave: 'gerente-123', equipo: 'g2' }).token }).datos;
 c('el gerente ve su equipo y los clientes de su equipo', pg.equipo.length === 1 && pg.clientes.length === 2, pg.clientes);

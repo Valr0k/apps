@@ -87,7 +87,7 @@ function pintar(d) {
   const activos = d.clientes.filter(c => c.estado === 'ACTIVO').length;
   const esteMes = d.comisiones[0] || { monto: 0 };
   const regla = esGerente ? `Cobrás el <b>${p.pctMensual}%</b> de cada pago mensual de los clientes que traés vos o tu equipo, mientras sigan pagando` + (p.gerenteEnPrimerPagoVendedor ? '.' : ' (los de tus vendedores, desde el segundo pago).')
-    : `Si el cliente entra por tu link, cobrás el <b>${p.pctPrimer}%</b> de su primer pago. Con una propuesta, ganás lo que cobres por encima del precio mínimo.`;
+    : `Ganás lo que le cobres al cliente por encima del precio mínimo, en su primer pago. Armá la propuesta abajo antes de que se registre.`;
   $('app').innerHTML = `<h2>Hola, ${esc(p.nombre.split(' ')[0])}</h2>
     <div class="grid">
       <div class="card kpi"><div class="mut">Comisión de ${NOMBRE_MES(esteMes.mes || new Date().toISOString().slice(0, 7))}</div><div class="n">${dinero(esteMes.monto)}</div><div class="mut">${esteMes.estado === 'PAGADA' ? 'Ya te la pagaron' : 'Se paga al cierre del mes'}</div></div>
@@ -103,7 +103,7 @@ function pintar(d) {
       <label style="grid-column:1/-1">Notas<input name="notas" maxlength="300"></label>
       <button class="btn">Anotar</button></form></div>
     <div class="card"><h3>Armar una propuesta (combo o precio especial)</h3>
-      <p class="mut">Elegí las apps y el período: te mostramos el precio mínimo y vos decidís a cuánto venderlo. ${esGerente ? 'Lo que cobres por encima del mínimo es tuyo en cada pago, además de tu %.' : 'Lo que cobres por encima del mínimo es tu ganancia (en el primer pago).'} La propuesta se revisa y, si se aprueba, acá te aparece el link de pago para mandarle al cliente.</p>
+      <p class="mut">Elegí las apps y el período: te mostramos el precio mínimo y vos decidís a cuánto venderlo. ${esGerente ? 'Cobrás tu % de todo lo que pague el cliente, también de lo que cobres por encima del mínimo.' : 'Lo que cobres por encima del mínimo es tu ganancia (en el primer pago).'} La propuesta se revisa y, si se aprueba, acá te aparece el link de pago para mandarle al cliente.</p>
       <form id="fProp" class="form">
         <div class="apps">${d.apps.map(a => `<label><input type="checkbox" name="app" value="${esc(a.id)}"> ${esc(a.nombre)}</label>`).join('')}</div>
         <label>Período<select name="periodo">${d.periodos.map(x => `<option value="${esc(x.id)}">${esc(x.nombre)}</option>`).join('')}</select></label>
@@ -118,7 +118,7 @@ function pintar(d) {
     <div class="card"><h3>${esGerente ? 'Propuestas mías y de mi equipo' : 'Mis propuestas'}</h3>${d.propuestas.length ? `<div class="tabla"><table><thead><tr><th>Cliente</th><th>Apps</th><th>Precio</th><th>Estado</th><th></th></tr></thead><tbody>
       ${d.propuestas.map(x => `<tr><td>${esc(x.negocio)}<div class="mut">${esc(x.email)} · ${esc(x.fecha)}${x.mia ? '' : ' · de ' + esc(x.persona)}</div></td>
         <td>${x.appsNombres.map(esc).join(' + ')}<div class="mut">${esc(x.periodoNombre)} · ${NOM_CUOTAS(x.cuotas)}</div></td>
-        <td><b>${dinero(x.precioAprobado || x.precioOfrecido)}</b><div class="mut">mínimo ${dinero(x.precioLista)} · ganás ${dinero(Math.max(0, (x.precioAprobado || x.precioOfrecido) - x.precioLista))}${x.rol === 'GERENTE' ? ' por pago' : ''}</div></td>
+        <td><b>${dinero(x.precioAprobado || x.precioOfrecido)}</b><div class="mut">mínimo ${dinero(x.precioLista)}${x.rol === 'GERENTE' ? '' : ' · gana ' + dinero(Math.max(0, (x.precioAprobado || x.precioOfrecido) - x.precioLista))}</div></td>
         <td><span class="chip ${esc(x.estado)}">${esc(ESTADO_PR[x.estado] || x.estado)}</span>${x.motivo ? `<div class="mut">${esc(x.motivo)}</div>` : ''}${x.estado === 'APROBADA' || x.estado === 'FINALIZADA' ? `<div class="mut">${x.pagos} pago(s)</div>` : ''}</td>
         <td>${x.link ? `<button class="btn sec" data-copiar-link="${esc(x.link)}">Copiar link</button> <a class="btn sec" style="display:inline-flex;align-items:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/${esc(String(x.telefono || '').replace(/\D/g, ''))}?text=${encodeURIComponent('Hola! Te paso el link para activar ' + x.appsNombres.join(' + ') + ': ' + x.link)}">WhatsApp</a>` : ''}
           ${x.mia && x.estado === 'PENDIENTE' ? `<button class="btn sec" data-cancelar="${esc(x.id)}">Cancelar</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Todavía no armaste propuestas.</p>'}</div>
@@ -143,7 +143,7 @@ function pintar(d) {
     if (!apps.length) { $('rProp').textContent = 'Elegí al menos una app.'; return; }
     const lista = apps.reduce((s, a) => s + Number((d.planes[a] || {})[per] || 0), 0), of = Number(fp.precio.value) || 0;
     if (!lista) { $('rProp').textContent = 'Ese período todavía no tiene precio cargado para alguna de las apps elegidas.'; return; }
-    $('rProp').innerHTML = `Precio mínimo: <b>${dinero(lista)}</b>` + (of ? (of < lista ? ' · <b style="color:var(--rojo)">no podés venderlo por debajo del mínimo</b>' : ` · lo vendés a <b>${dinero(of)}</b> → ganás <b>${dinero(of - lista)}</b>${esGerente ? ' por cada pago' : ' en el primer pago'}`) : '');
+    $('rProp').innerHTML = `Precio mínimo: <b>${dinero(lista)}</b>` + (of ? (of < lista ? ' · <b style="color:var(--rojo)">no podés venderlo por debajo del mínimo</b>' : ` · lo vendés a <b>${dinero(of)}</b>` + (esGerente ? ` → tu ${p.pctMensual}% = <b>${dinero(of * p.pctMensual / 100)}</b> por pago` : ` → ganás <b>${dinero(of - lista)}</b> en el primer pago`)) : '');
     fp.precio.min = lista;
   };
   fp.addEventListener('input', calc); fp.addEventListener('change', calc);
