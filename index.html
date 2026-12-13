@@ -149,6 +149,10 @@ footer a{color:inherit}footer p{margin:0 0 10px}
 </style>
 <style>
 /* Rediseño dic-2026 */
+.probar-apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:22px 0 10px}
+.probar-app{display:flex;flex-direction:column;gap:6px;padding:20px;border-radius:16px;background:#fff;border:1px solid rgba(16,24,40,.1);text-decoration:none;color:inherit;box-shadow:0 6px 20px rgba(16,24,40,.06)}
+.probar-app b{font-size:20px}.probar-app span{color:#555}.probar-app em{font-style:normal;font-weight:700;color:var(--marca);margin-top:6px}
+
 .ico{width:1.15em;height:1.15em;vertical-align:-.2em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .demo-link{font-size:15px;opacity:.9;margin:14px 0 0}.demo-link a{color:inherit;font-weight:700}
 .rubro{align-items:start}
@@ -166,7 +170,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
 
 <nav aria-label="Principal"><div class="w">
   <a class="marca" href="./"><img src="logo.svg" width="32" height="32" alt="">Tu App de Negocio</a>
-  <ul><li><a href="#rubros">Rubros</a></li><li><a href="#como">Cómo funciona</a></li><li><a href="#planes">Planes</a></li><li><a href="#preguntas">Preguntas</a></li></ul>
+  <ul><li><a href="#rubros">Rubros</a></li><li><a href="#como">Cómo funciona</a></li><li><a href="#probar">Probar gratis</a></li><li><a href="#preguntas">Preguntas</a></li></ul>
   <a class="btn pri" href="#rubros">Probar gratis</a>
 </div></nav>
 
@@ -213,7 +217,6 @@ footer a{color:inherit}footer p{margin:0 0 10px}
         <li>¿Tenés varios kioscos? Pasás de uno a otro sin volver a entrar, los comparás en una sola pantalla y pagás un solo plan por todos.</li>
       </ul>
       <p class="dif"><b>La diferencia:</b> Un sistema genérico te da una caja general. Acá el cierre separa efectivo, Mercado Pago y cigarrillos, y cada empleado ve solo lo suyo. <a href="kioscos.html#por-que">Comparar →</a></p>
-      <p data-precio="kioscos" data-modo="desde" hidden style="font-weight:700;margin:-6px 0 14px"></p>
       <a class="btn" href="kioscos.html">Ver la app para kioscos →</a>
     </div>
   </article>
@@ -231,7 +234,6 @@ footer a{color:inherit}footer p{margin:0 0 10px}
         <li>Resumen del mes con facturación, margen, gastos y los clubes más vendidos.</li>
       </ul>
       <p class="dif"><b>La diferencia:</b> Los sistemas de ropa comunes manejan talle y color. Este también guarda nombre y número estampado, encargos y ventas por redes. <a href="camisetas.html#por-que">Comparar →</a></p>
-      <p data-precio="camisetas" data-modo="desde" hidden style="font-weight:700;margin:-6px 0 14px"></p>
       <a class="btn" href="camisetas.html">Ver la app para indumentaria →</a>
       <small>Sirve para cualquier prenda que se venda por modelo y talle.</small>
     </div>
@@ -250,7 +252,6 @@ footer a{color:inherit}footer p{margin:0 0 10px}
         <li>Tus clientes eligen modelo, capacidad y color y te escriben por WhatsApp con todo armado.</li>
       </ul>
       <p class="dif"><b>La diferencia:</b> En vez de cargar precio por precio, pegás el listado de WhatsApp de cualquier proveedor y la app lo lee y lo controla por vos. <a href="telefonos.html#por-que">Comparar →</a></p>
-      <p data-precio="telefonos" data-modo="desde" hidden style="font-weight:700;margin:-6px 0 14px"></p>
       <a class="btn" href="telefonos.html" style="background:#0a0a0a;box-shadow:inset 0 0 0 2px var(--ta)">Ver la app para tecnología →</a>
     </div>
   </article>
@@ -282,15 +283,16 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   </div>
 </div></section>
 
-<section class="alt" id="planes"><div class="w revelar">
-  <span class="eti">Planes</span>
-  <h2>Pagás solo si te sirve</h2>
-  <p class="lead">Probás gratis 14 días con todas las funciones. Después elegís cómo seguir, y te das de baja cuando quieras.</p>
-  <table class="precios">
-    <thead><tr><th scope="col">App</th><th scope="col">Mensual</th><th scope="col">Trimestral</th><th scope="col" class="reco">Anual <span>Recomendado</span></th><th scope="col"><span class="sr">Probar</span></th></tr></thead>
-    <tbody><tr data-precio="kioscos" data-modo="fila" data-link="kioscos.html#probar" data-nombre="Gestión de Kioscos"></tr><tr data-precio="camisetas" data-modo="fila" data-link="camisetas.html#probar" data-nombre="Indumentaria Deportiva"></tr><tr data-precio="telefonos" data-modo="fila" data-link="telefonos.html#probar" data-nombre="Tecnología"></tr></tbody>
-  </table>
-  <p class="nota">Precios en pesos argentinos, con todas las funciones incluidas. Primero la probás 14 días gratis, sin tarjeta.</p>
+<section class="alt" id="probar"><div class="w revelar">
+  <span class="eti">Empezá hoy</span>
+  <h2>Probala gratis 14 días</h2>
+  <p class="lead">Con todas las funciones, sin tarjeta y sin compromiso. Cargás tus productos, vendés unos días y ves si te sirve.</p>
+  <div class="probar-apps">
+    <a class="probar-app" href="kioscos.html#probar" data-evento="cta_inicio"><b>Kioscos</b><span>Ventas, caja, stock y empleados</span><em>Probar gratis →</em></a>
+    <a class="probar-app" href="camisetas.html#probar" data-evento="cta_inicio"><b>Indumentaria</b><span>Stock por talle, ventas y catálogo</span><em>Probar gratis →</em></a>
+    <a class="probar-app" href="telefonos.html#probar" data-evento="cta_inicio"><b>Tecnología</b><span>Catálogo, stock y servicio técnico</span><em>Probar gratis →</em></a>
+  </div>
+  <p class="nota">Antes de que termine la prueba te contamos los planes. Si no seguís, no se te cobra nada y tus datos quedan guardados.</p>
 </div></section>
 
 <section id="preguntas"><div class="w revelar" style="max-width:820px">
@@ -298,7 +300,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   <h2>Lo que más nos preguntan</h2>
   <details><summary>¿Tengo que pagar algo para probar?</summary><p>No. La prueba dura 14 días, tiene todas las funciones y no te pedimos tarjeta.</p></details>
   <details><summary>¿Necesito instalar algo o saber de computación?</summary><p>No. Te llega un link y una clave por mail, y entrás desde el celular o la PC. El manual te explica cada paso.</p></details>
-  <details><summary>¿Qué pasa cuando termina la prueba?</summary><p>Te avisamos unos días antes con los planes. Si no seguís, tu cuenta se pausa y tus datos quedan guardados por si volvés.</p></details>
+  <details><summary>¿Qué pasa cuando termina la prueba?</summary><p>Unos días antes te contamos los planes para seguir. Si no seguís, tu cuenta se pausa y tus datos quedan guardados por si volvés.</p></details>
   <details><summary>¿Puedo darme de baja cuando quiera?</summary><p>Sí, sin permanencia mínima. Usás el botón de baja del pie de la página y listo: no se te vuelve a cobrar.</p></details>
   <details><summary>¿Y si se corta internet?</summary><p>Seguís vendiendo: lo que cargás queda guardado en ese equipo y se sube solo cuando vuelve la conexión (en Kioscos, las ventas y los cobros de fiado; en Indumentaria, también el stock y los gastos; en Tecnología, los cambios de stock y las cuentas). Necesitan internet la factura electrónica, el cierre de caja y actualizar el catálogo online o Tiendanube.</p></details>
   <details><summary>Mi rubro no está, ¿me sirve igual?</summary><p>Escribinos a <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a> contándonos qué vendés y te decimos cuál te conviene, o si podemos armar una para tu rubro.</p></details>
@@ -320,7 +322,6 @@ footer a{color:inherit}footer p{margin:0 0 10px}
 </div></footer>
 
 <script src="config.js"></script>
-<script src="precios.js"></script>
 <script>
 // ── Rubros como pestañas: se ve uno a la vez ──
 document.documentElement.classList.add('js');

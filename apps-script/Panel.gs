@@ -84,7 +84,8 @@ function doPost(e) {
     if (p.accion === 'solicitud') return json(solicitudConsumidor(p));
     if (p.accion === 'sucursal') return json(altaSucursal(p));
     if (p.accion === 'ingresar') return json(ingresar(p.clave, p.equipo));
-    if (p.accion === 'preciosPublicos') return json({ ok: true, datos: preciosPublicos() });
+    // Los precios no se publican en el sitio (estrategia de prueba gratis). Para volver a mostrarlos: propiedad MOSTRAR_PRECIOS = si
+    if (p.accion === 'preciosPublicos') return json(PropertiesService.getScriptProperties().getProperty('MOSTRAR_PRECIOS') === 'si' ? { ok: true, datos: preciosPublicos() } : { ok: false, error: 'Precios no disponibles' });
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
     switch (p.accion) {

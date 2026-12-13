@@ -20,12 +20,6 @@ const GOOGLE_ADS_REGISTRO = 'AW-18614698212/Cym4CPanycUdEOSBl6xF';   // conversi
 // Vacío = sin captcha (el registro igual pide confirmar el mail).
 const TURNSTILE_SITEKEY = '0x4AAAAAAGroyR89YFWGAXAf';
 
-// 4) Precios que se muestran en el sitio (en dólares). Tienen que coincidir con los del panel.
-const PRECIOS_PUBLICOS = {
-  kioscos:   { mensual: 45000, trimestral: 120000, anual: 450000 },
-  camisetas: { mensual: 35000, trimestral: 90000, anual: 350000 },
-  telefonos: { mensual: 55000, trimestral: 140000, anual: 550000 }
-};
-// Respaldo si el panel no responde: precios en pesos (dólar blue $1.670 del 9/12/2026). Los vigentes salen de Configuración › Planes del panel.
-const MONEDA_PUBLICA = 'ARS';
+// 4) Precios: no se muestran en el sitio (estrategia de prueba gratis). Los planes se configuran en el Panel.
+
 const DOLAR_REFERENCIA = 1475;
