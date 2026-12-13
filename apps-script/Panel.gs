@@ -605,7 +605,8 @@ function registrarPago(id, d) {
     const pago = { id: 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fecha: hoy(), cliente_id: c.id, app: c.app,
       negocio: c.negocio, monto: String(monto), meses: String(meses), medio: medio, nota: texto(d.nota, 200),
       ref: texto(d.ref || '', 80), email: c.email,
-      base_comision: d.baseComision > 0 ? String(redondear2(d.baseComision)) : '', promo_id: texto(d.promoId || '', 40) };
+      base_comision: d.baseComision > 0 ? String(redondear2(d.baseComision)) : '', promo_id: texto(d.promoId || '', 40),
+      sobreprecio: d.sobreprecio > 0 ? String(redondear2(d.sobreprecio)) : '' };
     hoja('Pagos').appendRow(fila({ cab: HOJAS.Pagos }, pago));
     evento(c.id, 'pago', (leerMoneda() === 'USD' ? 'US$' : '$') + monto + ' · ' + meses + (meses === 1 ? ' mes' : ' meses') + ' · ' + medio + ' → vence ' + c.vence);
     return { cliente: c, pago: pago, reactivar: antes !== 'ACTIVO' };
@@ -1385,10 +1386,31 @@ function comisionesDelMes(mes) {
     const base = Number(pago.base_comision) > 0 ? Number(pago.base_comision) : Number(pago.monto);
     const m = Math.round(base * pct) / 100;
     r.monto = Math.round((r.monto + m) * 100) / 100;
-    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: base, pct: pct, comision: m, tipo: tipo + (base !== Number(pago.monto) ? ' · promo, sobre precio de lista' : '') });
+    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: base, pct: pct, comision: m, tipo: tipo + (base !== Number(pago.monto) ? ' · sobre tu precio' : '') });
+  };
+  const promos = {}; tabla('Promos').filas.forEach(x => { promos[x.id] = x; });
+  const primeroPromo = {}; pagos.forEach(p => { if (p.promo_id) { const k = p.promo_id + '|' + p.cliente_id; if (!primeroPromo[k]) primeroPromo[k] = p.id; } });
+  const sumarFijo = (persona, pago, c, monto, tipo) => {
+    if (!persona || !(monto > 0)) return;
+    const r = res[persona.id] = res[persona.id] || { persona_id: persona.id, nombre: persona.nombre, rol: persona.rol, monto: 0, items: [] };
+    r.monto = Math.round((r.monto + monto) * 100) / 100;
+    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: Number(pago.monto), pct: null, comision: Math.round(monto * 100) / 100, tipo: tipo });
   };
   pagos.filter(p => String(p.fecha).slice(0, 7) === mes).forEach(p => {
     const c = clientes[p.cliente_id]; if (!c) return;
+    const pr = p.promo_id ? promos[p.promo_id] : null;
+    if (pr) {   // venta con propuesta: sobreprecio para quien la armó + % del gerente
+      const quien = eq[pr.persona_id], ger = eq[c.gerente_id], sobre = Number(p.sobreprecio) || 0;
+      const primeraVez = primeroPromo[p.promo_id + '|' + p.cliente_id] === p.id, esPrimeroCli = primero[p.cliente_id] === p.id;
+      if (quien && quien.rol === 'VENDEDOR') {
+        if (primeraVez) sumarFijo(quien, p, c, sobre, 'sobreprecio (primer pago)');
+        if (ger && (!esPrimeroCli || conf.gerenteEnPrimerPagoVendedor)) sumar(ger, p, c, pctDe_(ger, 'mensual'), esPrimeroCli ? 'primer pago (equipo)' : 'pago mensual');
+      } else if (quien && quien.rol === 'GERENTE') {
+        sumarFijo(quien, p, c, sobre, 'sobreprecio');
+        sumar(quien, p, c, pctDe_(quien, 'mensual'), esPrimeroCli ? 'primer pago' : 'pago mensual');
+      }
+      return;
+    }
     const vend = eq[c.vendedor_id], ger = eq[c.gerente_id];
     const esPrimero = primero[p.cliente_id] === p.id;
     if (esPrimero && vend) {
@@ -1521,15 +1543,18 @@ function equipoCambiarClave(p, actual, nueva) {
 
 /* ═════════════════ PROPUESTAS: COMBOS Y PRECIOS PREFERENCIALES ═════════════════
  * - Gerentes y vendedores proponen desde el portal: una o varias apps (combo), período, precio ofrecido
- *   (igual o menor al de lista) y cuántos pagos dura la promo (0 = siempre). Todo queda PENDIENTE.
+ *   (igual o MAYOR al precio del dueño, que es el mínimo) y cuántos pagos dura (0 = siempre). Todo queda PENDIENTE.
  * - El dueño aprueba (puede ajustar el precio) cargando el link de pago que genera él, o rechaza con motivo.
  * - Cobro: un pago con el mail del cliente y el monto aprobado (o el ID de plan cargado) se aplica a la promo.
  *   En un combo se reparte entre las apps según el precio de lista y extiende el vencimiento de cada una.
- * - Comisión: se calcula sobre el PRECIO DE LISTA (columna base_comision de Pagos), no sobre el precio con descuento.
+ * - Ganancias de una venta con propuesta (columna sobreprecio = lo cobrado por encima del precio del dueño):
+ *     Vendedor: se lleva el sobreprecio del PRIMER pago (sin %).
+ *     Gerente:  su % sobre el precio del dueño (base_comision) como siempre y, si la propuesta es suya,
+ *               además el sobreprecio de CADA pago. El sobreprecio de los pagos siguientes de un vendedor queda para el dueño.
  */
 HOJAS.Promos = ['id', 'fecha', 'persona_id', 'negocio', 'nombre', 'email', 'telefono', 'apps', 'periodo', 'precio_lista', 'precio_ofrecido',
   'cuotas', 'nota', 'estado', 'precio_aprobado', 'link', 'plan_id', 'motivo', 'aprobada', 'pagos', 'actualizado'];
-['base_comision', 'promo_id'].forEach(c => { if (HOJAS.Pagos.indexOf(c) < 0) HOJAS.Pagos.push(c); });
+['base_comision', 'promo_id', 'sobreprecio'].forEach(c => { if (HOJAS.Pagos.indexOf(c) < 0) HOJAS.Pagos.push(c); });
 const CUOTAS_PROMO = [0, 1, 2, 3, 6, 12];
 const ESTADOS_PROMO = { PENDIENTE: 'Pendiente', APROBADA: 'Aprobada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada', FINALIZADA: 'Finalizada' };
 
@@ -1566,8 +1591,9 @@ function equipoProponer(p, d) {
   const lista = redondear2(listaDe_(apps, periodo).reduce((s, x) => s + x.precio, 0));
   if (!(lista > 0)) throw new Error('Todavía no hay precio de lista cargado para esa combinación');
   const ofrecido = redondear2(d.precio);
-  if (!(ofrecido > 0)) throw new Error('Poné el precio que le ofrecés');
-  if (ofrecido > lista) throw new Error('El precio ofrecido no puede ser mayor al de lista');
+  if (!(ofrecido > 0)) throw new Error('Poné el precio al que lo vendés');
+  if (ofrecido < lista) throw new Error('El precio no puede ser menor al mínimo (' + lista + ')');
+  if (ofrecido > lista * 5) throw new Error('Revisá el precio: es más de 5 veces el mínimo');
   const cuotas = Number(d.cuotas);
   if (CUOTAS_PROMO.indexOf(cuotas) < 0) throw new Error('Elegí cuántos pagos dura la promo');
   const email = String(d.email || '').trim().toLowerCase().slice(0, 120);
@@ -1695,7 +1721,7 @@ function registrarPagoPromo(id, d) {
     resto = redondear2(resto - parte);
     if (persona && !z.c.vendedor_id && !z.c.gerente_id) bloqueado(() => asignarClienteEquipoSinCandado_(z.c.id, persona));
     const r = registrarPago(z.c.id, { monto: parte, meses: meses, medio: MEDIOS_PAGO.indexOf(d.medio) >= 0 ? d.medio : 'Otro', ref: d.ref || '', promoId: x.id,
-      baseComision: lista[k].precio || parte, nota: texto((d.nota ? d.nota + ' · ' : '') + 'Promo ' + x.id + (destinos.length > 1 ? ' (combo)' : ''), 200) });
+      baseComision: Math.min(lista[k].precio || parte, parte), sobreprecio: Math.max(0, redondear2(parte - (lista[k].precio || parte))), nota: texto((d.nota ? d.nota + ' · ' : '') + 'Promo ' + x.id + (destinos.length > 1 ? ' (combo)' : ''), 200) });
     pagos.push(r.pago); clientes.push(r.cliente.id);
   });
   bloqueado(() => {

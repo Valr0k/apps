@@ -508,16 +508,16 @@ async function cargarVendedores() {
     const nom = id => (EQ.personas.find(p => p.id === id) || {}).nombre || '—';
     const portal = location.origin + '/socios.html';
     const CUO = q => q === 0 ? 'siempre' : q === 1 ? '1 pago' : q + ' pagos';
-    const desc = x => x.precioLista ? Math.round((1 - (x.precioAprobado || x.precioOfrecido) / x.precioLista) * 1000) / 10 : 0;
+    const gana = x => Math.max(0, (x.precioAprobado || x.precioOfrecido) - x.precioLista);
     el.innerHTML = `<h2>Vendedores</h2>
       <div class="card"><h3>Propuestas para aprobar ${pend.length ? `<span class="chip PRUEBA">${pend.length}</span>` : ''}</h3>
         ${pend.length ? pend.map(x => `<div class="card" style="margin:10px 0">
           <b>${esc(x.negocio)}</b> <span class="mut">· ${esc(x.email)}${x.telefono ? ' · ' + esc(x.telefono) : ''} · ${esc(x.fecha)}</span>
           <div>${x.appsNombres.map(esc).join(' + ')} · ${esc(x.periodoNombre)} · dura ${CUO(x.cuotas)}</div>
-          <div>Lista <b>${dinero(x.precioLista)}</b> → ofrece <b>${dinero(x.precioOfrecido)}</b> (${desc(x)}% menos) · propone <b>${esc(x.persona)}</b> (${x.rol === 'GERENTE' ? 'gerente' : 'vendedor'})</div>
+          <div>Tu precio <b>${dinero(x.precioLista)}</b> → lo vende a <b>${dinero(x.precioOfrecido)}</b> (gana ${dinero(gana(x))}${x.rol === 'GERENTE' ? ' por pago' : ' en el primer pago'}) · propone <b>${esc(x.persona)}</b> (${x.rol === 'GERENTE' ? 'gerente' : 'vendedor'})</div>
           ${x.nota ? `<div class="mut">“${esc(x.nota)}”</div>` : ''}${x.faltan.length ? `<div class="mut">Todavía no se registró en: ${x.faltan.map(esc).join(', ')}</div>` : ''}
           <form class="form2" data-aprobar="${esc(x.id)}" style="margin-top:8px">
-            <label>Precio final<input name="precio" type="number" min="1" step="0.01" value="${x.precioOfrecido}" required></label>
+            <label>Precio que paga el cliente<input name="precio" type="number" min="1" step="0.01" value="${x.precioOfrecido}" required></label>
             <label>Link de pago (lo generás vos)<input name="link" type="url" placeholder="https://..." required></label>
             <label>ID del plan <span class="mut">(opcional)</span><input name="planId" maxlength="80"></label>
             <button class="btn">Aprobar</button></form>
@@ -526,20 +526,20 @@ async function cargarVendedores() {
         ${vivas.length ? `<h3 style="margin-top:16px">Promos activas</h3><table><thead><tr><th>Cliente</th><th>Apps</th><th>Precio</th><th>Pagos</th><th></th></tr></thead><tbody>${vivas.map(x => `<tr>
           <td>${esc(x.negocio)}<div class="mut">${esc(x.email)} · ${esc(x.persona)}</div>${x.faltan.length ? `<div class="mut">Falta registrar: ${x.faltan.map(esc).join(', ')}</div>` : ''}</td>
           <td>${x.appsNombres.map(esc).join(' + ')}<div class="mut">${esc(x.periodoNombre)}</div></td>
-          <td><b>${dinero(x.precioAprobado)}</b><div class="mut">lista ${dinero(x.precioLista)} · <a href="${esc(x.link)}" target="_blank" rel="noopener">link</a></div></td>
+          <td><b>${dinero(x.precioAprobado)}</b><div class="mut">tu precio ${dinero(x.precioLista)} · <a href="${esc(x.link)}" target="_blank" rel="noopener">link</a></div></td>
           <td>${x.pagos} de ${x.cuotas || '∞'}</td>
           <td><form class="form2" data-pago-promo="${esc(x.id)}"><select name="medio">${MEDIOS.map(m => `<option>${esc(m)}</option>`).join('')}</select><button class="btn sec">Registrar pago</button></form>
             <button class="btn sec" data-cancelar-promo="${esc(x.id)}">Cancelar promo</button></td></tr>`).join('')}</tbody></table>
-          <p class="mut">Los pagos con el mail del cliente y el monto de la promo (o el ID del plan) se aplican solos. En un combo, el pago se reparte entre las apps según su precio de lista. La comisión se calcula sobre el precio de lista.</p>` : ''}</div>
+          <p class="mut">Los pagos con el mail del cliente y el monto de la promo (o el ID del plan) se aplican solos. En un combo, el pago se reparte entre las apps según tu precio. Lo cobrado por encima de tu precio: el vendedor se lo lleva en el primer pago (sin %); el gerente, en cada pago y además su %. Después del primer pago de un vendedor, esa diferencia queda para vos.</p>` : ''}</div>
       <div class="card"><h3>Comisiones (solo vos podés cambiarlas)</h3><form id="fCom" class="form2">
         <label>Vendedor: % del primer pago<input name="pctVendedor" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctVendedor}"></label>
         <label>Gerente: % de cada pago mensual<input name="pctGerente" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctGerente}"></label>
         <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><input type="checkbox" name="gerenteEnPrimerPagoVendedor" ${EQ.conf.gerenteEnPrimerPagoVendedor ? 'checked' : ''} style="width:auto"> El gerente también cobra su % en el primer pago de los clientes de sus vendedores</label>
         <button class="btn">Guardar porcentajes</button></form>
-        <p class="mut">El vendedor cobra solo el primer pago de cada cliente que trae. Después, cada mes que el cliente paga, el gerente cobra su % y el resto es tuyo. Podés poner un % distinto a una persona en particular.</p></div>
+        <p class="mut">Sin propuesta (cliente que entra por el link): el vendedor cobra su % del primer pago. Con propuesta, el vendedor gana solo el sobreprecio del primer pago. El vendedor cobra solo el primer pago de cada cliente que trae. Después, cada mes que el cliente paga, el gerente cobra su % y el resto es tuyo. Podés poner un % distinto a una persona en particular.</p></div>
       <div class="card"><h3>Comisiones de <input type="month" id="mesCom" value="${mesCom}" style="width:auto;display:inline-block"></h3>
         ${com.length ? `<table><thead><tr><th>Persona</th><th>Rol</th><th>Pagos</th><th>Comisión</th><th>Estado</th><th></th></tr></thead><tbody>${com.map(r => `<tr><td>${esc(r.nombre)}</td><td>${r.rol === 'GERENTE' ? 'Gerente' : 'Vendedor'}</td>
-          <td><details><summary>${r.items.length}</summary>${r.items.map(i => `<div class="mut">${esc(i.fecha)} · ${esc(i.negocio)} · ${dinero(i.pago)} × ${i.pct}% = <b>${dinero(i.comision)}</b> (${esc(i.tipo)})</div>`).join('')}</details></td>
+          <td><details><summary>${r.items.length}</summary>${r.items.map(i => `<div class="mut">${esc(i.fecha)} · ${esc(i.negocio)} · ${i.pct === null ? 'sobreprecio' : dinero(i.pago) + ' × ' + i.pct + '%'} = <b>${dinero(i.comision)}</b> (${esc(i.tipo)})</div>`).join('')}</details></td>
           <td><b>${dinero(r.monto)}</b>${r.montoLiquidado !== null && r.montoLiquidado !== r.monto ? `<div class="mut">liquidado ${dinero(r.montoLiquidado)}</div>` : ''}</td>
           <td>${r.estado === 'PAGADA' ? `<span class="chip ACTIVO">Pagada ${esc(r.pagado)}</span>` : '<span class="chip PRUEBA">Pendiente</span>'}</td>
           <td>${r.estado === 'PAGADA' ? '' : `<button class="btn sec" data-liquidar="${esc(r.persona_id)}">Marcar pagada</button>`}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">No hay comisiones en este mes.</p>'}</div>
