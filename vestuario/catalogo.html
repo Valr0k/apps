@@ -51,6 +51,7 @@ dialog::backdrop{background:#0008}
 .talles{display:flex;gap:6px;flex-wrap:wrap}
 .talle{min-width:48px;min-height:44px;border:1px solid var(--borde);background:#fff;border-radius:10px;font-weight:700;cursor:pointer;padding:0 10px}
 .talle.activa{background:var(--p);color:var(--sobre-p);border-color:var(--p)}
+.talle.agotado{text-decoration:line-through;opacity:.45;cursor:not-allowed;background:#f4f4f5}
 .consultar{display:flex;align-items:center;justify-content:center;gap:8px;min-height:50px;margin-top:16px;border-radius:12px;background:#1f9d55;color:#fff;font-weight:700;text-decoration:none}
 .consultar[aria-disabled="true"]{opacity:.5;pointer-events:none}
 .cerrar{float:right;border:none;background:var(--suave);border-radius:999px;width:36px;height:36px;font-size:18px;cursor:pointer}
@@ -82,7 +83,8 @@ footer a{color:var(--tenue)}
 const URL_SERVIDOR = "https://script.google.com/macros/s/AKfycbxb0fKxH_t9XHR1rdJdjVJZBNu-RbiEj_CkXGqLj7Xw-Dsb5azvVjPmLVG5jxAj89aOTw/exec";
 const params = new URLSearchParams(location.search);
 const NEGOCIO = (params.get("n") || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
-const DEMO = params.get("demo") === "1";
+const DEMO = params.get("demo") === "1" || params.get("demo") === "calzado";
+const DEMO_CALZADO = params.get("demo") === "calzado";
 const ORDEN_TALLES = ["2", "4", "6", "8", "10", "12", "14", "16", "XS", "S", "M", "L", "XL", "XXL", "XXXL"];
 let marca = {}, productos = [], version = "";
 
@@ -92,7 +94,11 @@ const pesos = n => "$ " + Math.round(Number(n) || 0).toLocaleString("es-AR");
 const normalizar = t => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const talleDe = k => String(k).split(" · ").pop();
 const colorDe = k => { const p = String(k).split(" · "); return p.length > 1 ? p.slice(0, -1).join(" · ") : ""; };
-const ordenTalle = (a, b) => (ORDEN_TALLES.indexOf(a) + 1 || 99) - (ORDEN_TALLES.indexOf(b) + 1 || 99) || a.localeCompare(b);
+const numTalle = t => { const m = /^(\d+)(½)?/.exec(t); return m ? Number(m[1]) + (m[2] ? .5 : 0) : NaN; };
+const ordenTalle = (a, b) => (ORDEN_TALLES.indexOf(a) + 1 || 99) - (ORDEN_TALLES.indexOf(b) + 1 || 99) || (numTalle(a) - numTalle(b)) || a.localeCompare(b);
+const esCalzado = p => String(p.tipoTalle || "").startsWith("c:");
+const grupoDe = p => esCalzado(p) ? (p.marcaProd || "") : (p.liga || "");
+const curvaNombre = p => { const c = (marca.curvas || []).find(x => "c:" + x.id === p.tipoTalle); return c ? c.nombre : ""; };
 
 function hexRgb(h) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 function luz(rgb) { return rgb.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }).reduce((t, v, i) => t + v * [.2126, .7152, .0722][i], 0); }
@@ -116,54 +122,63 @@ function aplicarMarca(m) {
 }
 
 function iniciales(p) { return esc(String(p.club || "?").split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase()); }
-function fotoHtml(p) { return p.imagen ? '<img class="foto" src="' + esc(p.imagen) + '" alt="Camiseta ' + esc(p.club) + '" loading="lazy">' : '<div class="sin-foto" aria-hidden="true">' + iniciales(p) + '</div>'; }
-function detalleTexto(p) { return [p.temporada, p.modelo, p.version, p.tipoTalle === "nino" ? "Niño" : ""].filter(Boolean).join(" · "); }
+function fotoHtml(p) { return p.imagen ? '<img class="foto" src="' + esc(p.imagen) + '" alt="' + (esCalzado(p) ? "" : "Camiseta ") + esc(p.club) + '" loading="lazy">' : '<div class="sin-foto" aria-hidden="true">' + iniciales(p) + '</div>'; }
+function detalleTexto(p) { if (esCalzado(p)) return [p.marcaProd, curvaNombre(p)].filter(Boolean).join(" · "); return [p.temporada, p.modelo, p.version, p.tipoTalle === "nino" ? "Niño" : ""].filter(Boolean).join(" · "); }
 function tallesDisponibles(p) { return [...new Set(Object.keys(p.talles || {}).map(talleDe))].sort(ordenTalle); }
 
 function pintarFiltros() {
-  const ligas = [...new Set(productos.map(p => p.liga).filter(Boolean))].sort();
-  $("liga").innerHTML = '<option value="">Todas las ligas</option>' + ligas.map(l => '<option>' + esc(l) + '</option>').join("");
+  // Zapatos: se agrupan por marca; camisetas: por liga
+  const ligas = [...new Set(productos.map(grupoDe).filter(Boolean))].sort();
+  const soloCalzado = productos.length && productos.every(esCalzado);
+  $("liga").setAttribute("aria-label", soloCalzado ? "Marca" : "Liga");
+  $("liga").innerHTML = '<option value="">' + (soloCalzado ? "Todas las marcas" : "Todas las ligas") + '</option>' + ligas.map(l => '<option>' + esc(l) + '</option>').join("");
   $("liga").classList.toggle("oculto", ligas.length < 2);
   const talles = [...new Set(productos.flatMap(tallesDisponibles))].sort(ordenTalle);
-  $("talle").innerHTML = '<option value="">Todos los talles</option>' + talles.map(t => '<option>' + esc(t) + '</option>').join("");
+  $("talle").innerHTML = '<option value="">' + (soloCalzado ? "Todos los números" : "Todos los talles") + '</option>' + talles.map(t => '<option>' + esc(t) + '</option>').join("");
   const versiones = [...new Set(productos.map(p => p.version).filter(Boolean))];
   $("versiones").innerHTML = versiones.length > 1 ? ['', ...versiones].map(v => '<button class="chip' + (v === version ? ' activa' : '') + '" data-version="' + esc(v) + '">' + (v ? esc(v) : 'Todas') + '</button>').join("") : "";
   $("versiones").classList.toggle("oculto", versiones.length < 2);
+  if (soloCalzado) $("buscar").placeholder = "Buscar modelo, marca, artículo…";
+  else if (productos.some(esCalzado)) $("buscar").placeholder = "Buscar producto, marca, club…";
   $("filtros").classList.remove("oculto");
 }
 
 function pintar() {
   const b = normalizar($("buscar").value), liga = $("liga").value, talle = $("talle").value, orden = $("orden").value;
-  let lista = productos.filter(p => (!b || normalizar([p.club, p.liga, p.temporada, p.modelo, p.version].join(" ")).includes(b)) &&
-    (!liga || p.liga === liga) && (!version || p.version === version) && (!talle || tallesDisponibles(p).includes(talle)));
+  let lista = productos.filter(p => (!b || normalizar([p.club, p.liga, p.temporada, p.modelo, p.version, p.marcaProd, p.articulo].join(" ")).includes(b)) &&
+    (!liga || grupoDe(p) === liga) && (!version || p.version === version) && (!talle || tallesDisponibles(p).includes(talle)));
   if (orden === "menor") lista.sort((a, c) => a.precio - c.precio);
   else if (orden === "mayor") lista.sort((a, c) => c.precio - a.precio);
   else lista.sort((a, c) => normalizar(a.club).localeCompare(normalizar(c.club)) || String(c.temporada).localeCompare(String(a.temporada)));
-  $("resumen").textContent = productos.length ? lista.length + (lista.length === 1 ? " camiseta" : " camisetas") + (lista.length < productos.length ? " de " + productos.length : "") : "";
+  const zap = productos.length && productos.every(esCalzado), [uno, varios] = zap ? ["modelo", "modelos"] : productos.some(esCalzado) ? ["producto", "productos"] : ["camiseta", "camisetas"];
+  $("resumen").textContent = productos.length ? lista.length + " " + (lista.length === 1 ? uno : varios) + (lista.length < productos.length ? " de " + productos.length : "") : "";
   $("grilla").innerHTML = lista.length ? lista.map(p => '<button class="tarjeta" data-id="' + esc(p.id) + '">' + fotoHtml(p) +
     '<div class="info"><span class="club">' + esc(p.club) + '</span><span class="det">' + esc(detalleTexto(p)) + '</span>' +
     '<div class="mini-talles">' + tallesDisponibles(p).map(t => '<span>' + esc(t) + '</span>').join("") + '</div>' +
     '<span class="precio">' + pesos(p.precio) + '</span></div></button>').join("")
-    : '<div class="vacio" style="grid-column:1/-1">' + (productos.length ? "No hay camisetas con esos filtros." : "Por ahora no hay camisetas en stock. ¡Volvé pronto!") + '</div>';
+    : '<div class="vacio" style="grid-column:1/-1">' + (productos.length ? "No hay " + varios + " con esos filtros." : "Por ahora no hay " + varios + " en stock. ¡Volvé pronto!") + '</div>';
 }
 
 function abrir(p) {
-  const colores = [...new Set(Object.keys(p.talles).map(colorDe).filter(Boolean))];
+  // Todos los talles que maneja (los agotados se ven tachados) y los que tienen stock
+  const todas = [...new Set(Object.keys(p.talles).concat(Array.isArray(p.tallesActivos) ? p.tallesActivos : []))];
+  const colores = [...new Set(todas.map(colorDe).filter(Boolean))].filter(c => Object.keys(p.talles).some(k => colorDe(k) === c));
   let color = colores.length === 1 ? colores[0] : "", talle = "";
   const cuerpo = $("detalle-cuerpo");
   const dibujar = () => {
-    const claves = Object.keys(p.talles).filter(k => !colores.length || colorDe(k) === color);
+    const claves = todas.filter(k => !colores.length || colorDe(k) === color);
     const talles = [...new Set(claves.map(talleDe))].sort(ordenTalle);
-    if (talle && !talles.includes(talle)) talle = "";
+    const hay = t => claves.some(k => talleDe(k) === t && Number(p.talles[k]) > 0);
+    if (talle && !hay(talle)) talle = "";
     const listo = (!colores.length || color) && talle;
-    const msg = "Hola " + (marca.nombre || "") + "! Me interesa la camiseta " + [p.club, p.temporada, p.modelo].filter(Boolean).join(" ") + (p.version ? " (" + p.version + ")" : "") +
-      (color ? ", color " + color : "") + (talle ? ", talle " + talle : "") + " a " + pesos(p.precio) + ". ¿Está disponible?";
+    const msg = "Hola " + (marca.nombre || "") + "! Me interesa " + (esCalzado(p) ? "el modelo " + [p.marcaProd, p.club, p.articulo ? "(art. " + p.articulo + ")" : ""].filter(Boolean).join(" ") : "la camiseta " + [p.club, p.temporada, p.modelo].filter(Boolean).join(" ") + (p.version ? " (" + p.version + ")" : "")) +
+      (color ? ", color " + color : "") + (talle ? (esCalzado(p) ? ", número " : ", talle ") + talle : "") + " a " + pesos(p.precio) + ". ¿Está disponible?";
     cuerpo.innerHTML = '<button class="cerrar" aria-label="Cerrar" data-cerrar>✕</button>' + fotoHtml(p) +
-      '<h2>' + esc(p.club) + '</h2><div class="det">' + esc([detalleTexto(p), p.liga].filter(Boolean).join(" · ")) + '</div>' +
+      '<h2>' + esc(p.club) + '</h2><div class="det">' + esc([detalleTexto(p), esCalzado(p) ? (p.articulo ? "Art. " + p.articulo : "") : p.liga].filter(Boolean).join(" · ")) + '</div>' +
       '<div class="precio" style="font-size:22px">' + pesos(p.precio) + '</div>' +
       (colores.length ? '<div class="grupo"><b>Color</b><div class="talles">' + colores.map(c => '<button class="talle' + (c === color ? ' activa' : '') + '" data-color="' + esc(c) + '">' + esc(c) + '</button>').join("") + '</div></div>' : "") +
-      ((!colores.length || color) ? '<div class="grupo"><b>Talle</b><div class="talles">' + talles.map(t => '<button class="talle' + (t === talle ? ' activa' : '') + '" data-talle="' + esc(t) + '">' + esc(t) + '</button>').join("") + '</div></div>' : "") +
-      (marca.whatsapp ? '<a class="consultar" target="_blank" rel="noopener" aria-disabled="' + (!listo) + '" href="https://wa.me/' + esc(marca.whatsapp) + '?text=' + encodeURIComponent(msg) + '">' + (listo ? 'Consultar por WhatsApp' : (colores.length && !color ? 'Elegí color y talle' : 'Elegí un talle')) + '</a>'
+      ((!colores.length || color) ? '<div class="grupo"><b>' + (esCalzado(p) ? "Número" : "Talle") + '</b><div class="talles">' + talles.map(t => hay(t) ? '<button class="talle' + (t === talle ? ' activa' : '') + '" data-talle="' + esc(t) + '">' + esc(t) + '</button>' : '<button class="talle agotado" disabled aria-label="' + esc(t) + ' agotado">' + esc(t) + '</button>').join("") + '</div></div>' : "") +
+      (marca.whatsapp ? '<a class="consultar" target="_blank" rel="noopener" aria-disabled="' + (!listo) + '" href="https://wa.me/' + esc(marca.whatsapp) + '?text=' + encodeURIComponent(msg) + '">' + (listo ? 'Consultar por WhatsApp' : (colores.length && !color ? (esCalzado(p) ? 'Elegí color y número' : 'Elegí color y talle') : (esCalzado(p) ? 'Elegí un número' : 'Elegí un talle'))) + '</a>'
         : '<p class="det" style="margin-top:14px">Consultá disponibilidad por nuestras redes.</p>');
   };
   cuerpo.onclick = ev => {
@@ -193,10 +208,21 @@ const EJEMPLO = {
   ]
 };
 
+const EJEMPLO_CALZADO = {
+  marca: { nombre: "Pasos Calzados", colorPrincipal: "#7c3aed", whatsapp: "5491100000000", instagram: "pasoscalzados", aviso: "Ejemplo de catálogo · Cambios dentro de los 30 días",
+    curvas: [{ id: "dama", nombre: "Dama", talles: ["35", "36", "37", "38", "39", "40"] }, { id: "hombre", nombre: "Hombre", talles: ["39", "40", "41", "42", "43", "44"] }] },
+  productos: [
+    { id: "z1", club: "Zapatilla Urbana", marcaProd: "Topper", articulo: "52110", tipoTalle: "c:hombre", precio: 64000, talles: { "Negro · 39": 2, "Negro · 40": 3, "Negro · 43": 1, "Blanco · 40": 2, "Blanco · 41": 2 }, tallesActivos: ["Negro · 39", "Negro · 40", "Negro · 41", "Negro · 42", "Negro · 43", "Blanco · 40", "Blanco · 41", "Blanco · 42"] },
+    { id: "z2", club: "Running Pro", marcaProd: "Fila", articulo: "R-220", tipoTalle: "c:hombre", precio: 89000, talles: { "Gris · 40": 2, "Gris · 42": 1 }, tallesActivos: ["Gris · 40", "Gris · 41", "Gris · 42", "Gris · 43"] },
+    { id: "z3", club: "Sandalia Plataforma", marcaProd: "Viamo", articulo: "S-31", tipoTalle: "c:dama", precio: 42000, talles: { "Suela · 35": 1, "Suela · 36": 2, "Negro · 37": 3, "Negro · 38": 2 }, tallesActivos: ["Suela · 35", "Suela · 36", "Suela · 37", "Negro · 36", "Negro · 37", "Negro · 38"] },
+    { id: "z4", club: "Botita Chelsea", marcaProd: "Ferraro", articulo: "CH-9", tipoTalle: "c:dama", precio: 76000, talles: { "36": 1, "37": 2, "38": 2, "39": 1 }, tallesActivos: ["35", "36", "37", "38", "39", "40"] }
+  ]
+};
+
 (async () => {
   try {
     let r;
-    if (DEMO || !NEGOCIO) r = Object.assign({ ok: true }, EJEMPLO);
+    if (DEMO || !NEGOCIO) r = Object.assign({ ok: true }, DEMO_CALZADO ? EJEMPLO_CALZADO : EJEMPLO);
     else r = await fetch(URL_SERVIDOR, { method: "POST", body: JSON.stringify({ accion: "catalogo", negocio: NEGOCIO }) }).then(x => x.json());
     if (!r.ok) throw new Error(r.error || "No se pudo cargar el catálogo");
     aplicarMarca(r.marca);

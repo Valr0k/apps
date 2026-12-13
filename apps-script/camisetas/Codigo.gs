@@ -27,17 +27,22 @@ const ESQUEMA = {
     ["costo", "numero", "Costo"], ["precio", "numero", "Precio"], ["stock", "numero", "Stock total"],
     ["talles", "json", "Talles (no editar)"], ["tallesActivos", "json", "Talles que manejo (no editar)"],
     ["notas", "texto", "Notas"], ["creado", "numero", "Creado"], ["codigo", "texto", "Código de barras"],
-    ["colores", "json", "Colores (no editar)"], ["imagen", "texto", "Imagen"]] },
+    ["colores", "json", "Colores (no editar)"], ["imagen", "texto", "Imagen"],
+    ["marcaProd", "texto", "Marca"], ["articulo", "texto", "Código de artículo"]] },
   ventas: { hoja: "Ventas", campos: [
     ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["clienteNombre", "texto", "Cliente"], ["clienteId", "texto", "ID cliente"],
     ["detalle", "texto", "Detalle"], ["unidades", "numero", "Unidades"], ["total", "numero", "Total"],
     ["descuento", "numero", "Descuento"], ["envio", "numero", "Envío"], ["canal", "texto", "Canal"],
     ["medioPago", "texto", "Medio de pago"], ["estado", "texto", "Estado"], ["encargo", "logico", "Encargo"],
     ["descontoStock", "logico", "Descontó stock"], ["nota", "texto", "Nota"], ["items", "json", "Ítems (no editar)"],
-    ["creado", "numero", "Creado"]] },
+    ["creado", "numero", "Creado"], ["vence", "texto", "Vence la reserva"], ["sena", "numero", "Seña"], ["cambios", "json", "Cambios (no editar)"]] },
   clientes: { hoja: "Clientes", campos: [
     ["id", "texto", "ID"], ["nombre", "texto", "Nombre"], ["telefono", "texto", "Teléfono"], ["instagram", "texto", "Instagram"],
-    ["ciudad", "texto", "Ciudad"], ["notas", "texto", "Notas"], ["creado", "numero", "Creado"]] },
+    ["ciudad", "texto", "Ciudad"], ["notas", "texto", "Notas"], ["creado", "numero", "Creado"], ["saldoFavor", "numero", "Saldo a favor"]] },
+  // Ingresos de stock (para comparar la curva comprada con la vendida)
+  movimientos: { hoja: "Movimientos", campos: [
+    ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["productoId", "texto", "ID producto"], ["talle", "texto", "Talle"],
+    ["cantidad", "numero", "Cantidad"], ["motivo", "texto", "Motivo"], ["creado", "numero", "Creado"]] },
   facturas: { hoja: "Facturas", campos: [
     ["id", "texto", "ID"], ["ventaId", "texto", "ID venta"], ["fecha", "texto", "Fecha"], ["letra", "texto", "Tipo"], ["puntoVenta", "numero", "Punto de venta"],
     ["numero", "numero", "Número"], ["total", "numero", "Total"], ["docTipo", "numero", "Doc. tipo"], ["docNro", "texto", "Doc. número"], ["cae", "texto", "CAE"],
@@ -195,6 +200,7 @@ function catalogoPublico(slug) {
     const talles = {};
     Object.keys(p.talles || {}).forEach(t => { const c = Math.floor(Number(p.talles[t]) || 0); if (c > 0) talles[t] = c; });
     return { id: p.id, club: p.club, liga: p.liga, temporada: p.temporada, modelo: p.modelo, version: p.version, tipoTalle: p.tipoTalle,
+      marcaProd: p.marcaProd || "", articulo: p.articulo || "", tallesActivos: Array.isArray(p.tallesActivos) ? p.tallesActivos.slice(0, 300) : [],
       precio: Number(p.precio) || 0, talles: talles, colores: Array.isArray(p.colores) ? p.colores : [], imagen: /^https:\/\/lh3\.googleusercontent\.com\//.test(p.imagen || "") ? p.imagen : "" };
   }).filter(p => Object.keys(p.talles).length && p.precio > 0);
   const r = { ok: true, marca: leerMarca(slug), productos: productos };
@@ -354,7 +360,24 @@ function leerMarca(slug) {
   const n = slug ? buscarNegocio(slug) : null;
   return { nombre: String(m.nombre || (n && n.nombre) || ""), logo: /^https:\/\//.test(m.logo || "") ? m.logo : "",
     colorPrincipal: colorValido(m.colorPrincipal), colorAcento: colorValido(m.colorAcento),
-    whatsapp: String(m.whatsapp || ""), instagram: String(m.instagram || ""), aviso: String(m.aviso || "") };
+    whatsapp: String(m.whatsapp || ""), instagram: String(m.instagram || ""), aviso: String(m.aviso || ""),
+    rubro: ["indumentaria", "calzado", "ambos"].indexOf(m.rubro) >= 0 ? m.rubro : "", curvas: curvasValidas(m.curvas),
+    plazoCambioDias: Number(m.plazoCambioDias) >= 0 ? Number(m.plazoCambioDias) : 30, diasReserva: Number(m.diasReserva) > 0 ? Number(m.diasReserva) : 3 };
+}
+
+/** Curvas de talles de calzado: [{ id, nombre, talles: ["34", "34½", …] }]. Sin curvas guardadas, las de siempre. */
+const CURVAS_BASE = [{ id: "dama", nombre: "Dama", talles: ["34", "35", "36", "37", "38", "39", "40", "41"] },
+  { id: "hombre", nombre: "Hombre", talles: ["38", "39", "40", "41", "42", "43", "44", "45", "46"] },
+  { id: "ninos", nombre: "Niños", talles: ["17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33"] }];
+function curvasValidas(c) {
+  if (!Array.isArray(c) || !c.length) return CURVAS_BASE;
+  const vistos = {};
+  const r = c.slice(0, 12).map(x => ({
+    id: String((x && x.id) || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 20),
+    nombre: String((x && x.nombre) || "").replace(/\s+/g, " ").trim().slice(0, 30),
+    talles: (Array.isArray(x && x.talles) ? x.talles : []).map(t => String(t).replace(/·/g, "").trim().slice(0, 8)).filter(Boolean).filter((t, i, a) => a.indexOf(t) === i).slice(0, 40)
+  })).filter(x => x.id && x.nombre && x.talles.length && !vistos[x.id] && (vistos[x.id] = true));
+  return r.length ? r : CURVAS_BASE;
 }
 
 function guardarMarca(slug, m) {
@@ -365,7 +388,9 @@ function guardarMarca(slug, m) {
   const whatsapp = String(m.whatsapp || "").replace(/\D/g, "");
   if (whatsapp && (whatsapp.length < 8 || whatsapp.length > 15)) throw new Error("El WhatsApp tiene que tener entre 8 y 15 números (con código de país, ej. 5491112345678)");
   const marca = { nombre: String(m.nombre || "").trim().slice(0, 40), logo: logo.slice(0, 500), colorPrincipal: colorValido(c1), colorAcento: colorValido(c2),
-    whatsapp: whatsapp, instagram: String(m.instagram || "").replace(/[^A-Za-z0-9._]/g, "").slice(0, 30), aviso: String(m.aviso || "").replace(/\s+/g, " ").trim().slice(0, 200) };
+    whatsapp: whatsapp, instagram: String(m.instagram || "").replace(/[^A-Za-z0-9._]/g, "").slice(0, 30), aviso: String(m.aviso || "").replace(/\s+/g, " ").trim().slice(0, 200),
+    rubro: ["indumentaria", "calzado", "ambos"].indexOf(m.rubro) >= 0 ? m.rubro : "", curvas: curvasValidas(m.curvas),
+    plazoCambioDias: Math.max(0, Math.min(365, Math.round(Number(m.plazoCambioDias)) || 0)), diasReserva: Math.max(1, Math.min(60, Math.round(Number(m.diasReserva)) || 3)) };
   baulGuardar("marca_" + (slug || "dueno"), JSON.stringify(marca));
   return leerMarca(slug);
 }
@@ -583,6 +608,9 @@ function validarRegistro(col, o) {
     });
   }
   if (col === "gastos") noNeg(o.monto, "El monto del gasto");
+  if (col === "clientes") noNeg(o.saldoFavor, "El saldo a favor");
+  if (col === "ventas") noNeg(o.sena, "La seña");
+  if (col === "movimientos" && !(Number(o.cantidad) > 0)) throw new Error("La cantidad del ingreso tiene que ser mayor a 0");
 }
 
 function aplicarCambios(ops) {

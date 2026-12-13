@@ -21,7 +21,7 @@
 
 const APPS = {
   kioscos:   { nombre: 'Gestión de Kioscos',   diasPrueba: 14, manual: 'https://tuappdenegocio.com.ar/kioscos/manual.html' },
-  camisetas: { nombre: 'Gestión de Indumentaria Deportiva', diasPrueba: 14, manual: 'https://tuappdenegocio.com.ar/vestuario/manual.html' },
+  camisetas: { nombre: 'Gestión de Indumentaria y Calzado', diasPrueba: 14, manual: 'https://tuappdenegocio.com.ar/vestuario/manual.html' },
   telefonos: { nombre: 'Tecnología: Stock, Catálogo y Servicio Técnico', diasPrueba: 14, manual: 'https://tuappdenegocio.com.ar/telefonos/manual.html' }
 };
 const ESTADOS = ['PRUEBA', 'ACTIVO', 'SUSPENDIDO', 'BAJA'];

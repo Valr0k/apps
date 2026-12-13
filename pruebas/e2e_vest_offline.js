@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const servidor = { productos: [], ventas: [], clientes: [], gastos: [], facturas: [], tiendanube: [] }; let escrituras = 0;
   await pg.route(/script\.google\.com/, async route => {
     const q = JSON.parse(route.request().postData() || '{}');
-    if (q.accion === 'escribir') { escrituras++; (q.ops || []).forEach(o => { const c = servidor[o.col]; const i = c.findIndex(x => x.id === (o.obj ? o.obj.id : o.id)); if (o.tipo === 'guardar') { if (i >= 0) c[i] = o.obj; else c.push(o.obj); } else if (i >= 0) c.splice(i, 1); }); }
+    if (q.accion === 'escribir') { escrituras++; (q.ops || []).forEach(o => { const c = (servidor[o.col] = servidor[o.col] || []); const i = c.findIndex(x => x.id === (o.obj ? o.obj.id : o.id)); if (o.tipo === 'guardar') { if (i >= 0) c[i] = o.obj; else c.push(o.obj); } else if (i >= 0) c.splice(i, 1); }); }
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, datos: servidor, marca: { nombre: 'X' }, arca: null }) });
   });
   await pg.goto('http://localhost:8765/vestuario/index.html?n=x#conexion'); await pg.waitForTimeout(600);

@@ -1,7 +1,7 @@
 // Demostración del panel con datos de ejemplo (solo se carga si tocás "Ver demostración").
 // Todo vive en memoria: al recargar la página vuelve a empezar.
 (function () {
-  const APPS = { kioscos: 'Gestión de Kioscos', camisetas: 'Gestión de Indumentaria Deportiva', telefonos: 'Stock y Catálogo de Tecnología' };
+  const APPS = { kioscos: 'Gestión de Kioscos', camisetas: 'Gestión de Indumentaria y Calzado', telefonos: 'Stock y Catálogo de Tecnología' };
   const precios = { kioscos: 25, camisetas: 20, telefonos: 30 };
   const cfg = { remitente: 'Nicolás Ríos', responderA: '' };
   const iso = d => d.toISOString().slice(0, 10);
