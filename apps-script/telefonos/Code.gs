@@ -246,6 +246,10 @@ function doPost(e) {
       case 'stDatos': return responderJson(stDatos(n.slug));
       case 'stGuardarOrden': return responderJson(stGuardarOrden(n.slug, pedido.datos || {}));
       case 'stEstado': return responderJson(stCambiarEstado(n.slug, pedido.id, String(pedido.estado || ''), pedido.nota, pedido.idCambio ? String(pedido.idCambio).slice(0, 40) : ''));
+      case 'stPresupuesto': return responderJson(stGuardarPresupuesto(n.slug, pedido.id, pedido.items, pedido.nota));
+      case 'stCobrar': return responderJson(stCobrar(n.slug, pedido.id, pedido.datos || {}));
+      case 'stEntregar': return responderJson(stEntregar(n.slug, pedido.id, pedido.datos || {}));
+      case 'stCaja': return responderJson(stCaja(pedido.desde, pedido.hasta));
       case 'stConf': return responderJson({ ok: true, conf: stGuardarConf(n.slug, pedido.datos || {}) });
       case 'stTecnicos':
         if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se pueden crear técnicos.' });

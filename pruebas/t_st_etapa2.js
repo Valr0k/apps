@@ -1,0 +1,55 @@
+// Servicio técnico etapa 2: presupuesto, seña, entrega con garantía y stock, caja
+const vm = require('vm');
+const { crear } = require('./sim_tec');
+const S = crear(); S.alta('taller', 'clave-dueno-1');
+let n = 0, m = 0; const c = (t, v, x) => { v ? n++ : (m++, console.log('✘', t, x === undefined ? '' : JSON.stringify(x).slice(0, 300))); };
+// stock simulado
+vm.runInContext(`var STOCK_SIM = [{ id: 'S1', marca: 'Módulo', modelo: 'A54 original', capacidad_gb: '', color: '', precio_venta: 30000, cantidad: 3 }, { id: 'S2', marca: 'Batería', modelo: 'A54', precio_venta: 12000, cantidad: 0 }];
+  leerStock = () => STOCK_SIM.map(x => Object.assign({}, x));
+  editarEquipo = (id, cam) => { const e = STOCK_SIM.find(x => x.id === id); e.cantidad = cam.cantidad; return { ok: true }; };`, S.ctx);
+const P = o => S.post(Object.assign({ negocio: 'taller', equipo: 'pc' }, o));
+const D = P({ accion: 'ingresar', clave: 'clave-dueno-1' }).sesion;
+P({ accion: 'stTecnicos', clave: D, lista: [{ nombre: 'Lean', clave: 'tecnico-123' }] });
+const tecId = P({ accion: 'stDatos', clave: D }).tecnicos[0].id;
+let r = P({ accion: 'stGuardarOrden', clave: D, datos: { cliente: 'Carla Pérez', telefono: '11 5555-1234', tipo: 'Celular', marca: 'Samsung', modelo: 'A54', imei: '490154203237518', falla: 'Pantalla rota', tecnicoId: tecId } });
+const o = r.ordenes[0];
+c('el dueño ve repuestos del stock con cantidad', r.stock.length === 1 && r.stock[0].id === 'S1', r.stock);
+const T = P({ accion: 'ingresar', clave: 'tecnico-123', equipo: 'celu' }).sesion;
+c('el técnico no ve el stock', P({ accion: 'stDatos', clave: T }).stock.length === 0);
+c('presupuesto vacío → error', !P({ accion: 'stPresupuesto', clave: T, id: o.id, items: [] }).ok);
+r = P({ accion: 'stPresupuesto', clave: T, id: o.id, items: [{ tipo: 'mano', desc: 'Cambio de módulo', cant: 1, precio: 15000 }, { tipo: 'repuesto', desc: 'Módulo A54', cant: 1, precio: 30000 }] });
+c('el técnico carga el presupuesto y pasa a Presupuestado', r.ok && r.ordenes[0].estado === 'Presupuestado' && r.ordenes[0].total == 45000, r);
+c('el técnico no puede cobrar', !P({ accion: 'stCobrar', clave: T, id: o.id, datos: { monto: 1000 } }).ok);
+c('el técnico no puede entregar', !P({ accion: 'stEntregar', clave: T, id: o.id, datos: {} }).ok);
+r = P({ accion: 'stPresupuesto', clave: D, id: o.id, items: [{ tipo: 'mano', desc: 'Cambio de módulo', cant: 1, precio: 15000 }, { tipo: 'repuesto', desc: 'Módulo A54 original', cant: 1, precio: 30000, stockId: 'S1' }] });
+c('el dueño vincula el repuesto al stock', r.ordenes[0].presupuesto.items[1].stockId === 'S1');
+c('repuesto sin stock → error', !P({ accion: 'stPresupuesto', clave: D, id: o.id, items: [{ tipo: 'repuesto', desc: 'Batería', cant: 1, precio: 12000, stockId: 'S2' }] }).ok);
+P({ accion: 'stEstado', clave: D, id: o.id, estado: 'Aprobado' });
+r = P({ accion: 'stCobrar', clave: D, id: o.id, datos: { monto: 20000, medio: 'Efectivo', idPago: 'pago-1' } });
+P({ accion: 'stCobrar', clave: D, id: o.id, datos: { monto: 20000, medio: 'Efectivo', idPago: 'pago-1' } });
+c('seña de 20.000 (reintento no duplica)', P({ accion: 'stDatos', clave: D }).ordenes[0].pagos.length === 1 && P({ accion: 'stDatos', clave: D }).ordenes[0].sena == 20000);
+c('no se puede cobrar más que el total', !P({ accion: 'stCobrar', clave: D, id: o.id, datos: { monto: 30000, medio: 'Efectivo' } }).ok);
+c('el técnico no ve la seña ni los pagos', (o2 => !('sena' in o2) && !('pagos' in o2))(P({ accion: 'stDatos', clave: T }).ordenes[0]));
+r = P({ accion: 'stEntregar', clave: D, id: o.id, datos: { medio: 'Mercado Pago', idPago: 'ent-1' } });
+const oe = r.ordenes[0];
+c('entrega cobra el saldo de 25.000 y cierra', oe.estado === 'Entregado' && oe.pagos.length === 2 && oe.pagos[1].monto == 25000 && oe.pagos[1].medio === 'Mercado Pago', oe.pagos);
+c('garantía por defecto con vencimiento', Number(oe.garantiaDias) > 0 && oe.venceGarantia > oe.entregado, [oe.garantiaDias, oe.venceGarantia]);
+c('descuenta el repuesto del stock', vm.runInContext('STOCK_SIM[0].cantidad', S.ctx) === 2);
+P({ accion: 'stEntregar', clave: D, id: o.id, datos: { medio: 'Mercado Pago', idPago: 'ent-1' } });
+c('reintento de la entrega no cobra ni descuenta dos veces', P({ accion: 'stDatos', clave: D }).ordenes[0].pagos.length === 2 && vm.runInContext('STOCK_SIM[0].cantidad', S.ctx) === 2);
+// devuelto sin reparar con cargo de revisión
+r = P({ accion: 'stGuardarOrden', clave: D, datos: { cliente: 'Juan', telefono: '11 4444-1234', tipo: 'Notebook', marca: 'Lenovo', modelo: 'X1', sinImei: true, falla: 'No prende' } });
+const o3 = r.ordenes.find(x => x.cliente === 'Juan');
+r = P({ accion: 'stEntregar', clave: D, id: o3.id, datos: { sinReparar: true, cargo: 5000, medio: 'Efectivo' } });
+const o3b = r.ordenes.find(x => x.id === o3.id);
+c('devuelto sin reparar con cargo de revisión y sin garantía', o3b.estado === 'Devuelto sin reparar' && o3b.total == 5000 && o3b.pagos[0].monto == 5000 && !o3b.venceGarantia, o3b);
+// orden con saldo pendiente
+r = P({ accion: 'stGuardarOrden', clave: D, datos: { cliente: 'Ana', telefono: '11 3333-1234', tipo: 'Celular', marca: 'Moto', modelo: 'G9', imei: '490154203237518', falla: 'Batería' } });
+const o4 = r.ordenes.find(x => x.cliente === 'Ana');
+P({ accion: 'stPresupuesto', clave: D, id: o4.id, items: [{ tipo: 'mano', desc: 'Batería', cant: 1, precio: 18000 }] });
+P({ accion: 'stCobrar', clave: D, id: o4.id, datos: { monto: 8000, medio: 'Transferencia' } });
+const caja = P({ accion: 'stCaja', clave: D });
+c('caja del día: 20.000 + 25.000 + 5.000 + 8.000 = 58.000', caja.ok && caja.total === 58000 && caja.porMedio.Efectivo === 25000 && caja.porMedio['Mercado Pago'] === 25000, caja);
+c('caja lista quién debe: Ana 10.000', caja.saldos.length === 1 && caja.saldos[0].saldo === 10000, caja.saldos);
+c('el técnico no ve la caja', !P({ accion: 'stCaja', clave: T }).ok);
+console.log(`\n${n} ok, ${m} mal`);

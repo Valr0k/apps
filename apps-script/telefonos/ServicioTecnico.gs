@@ -13,8 +13,9 @@ const ST_FISICO = ['Pantalla rota', 'Rayones', 'Humedad', 'Tapa dañada'];
 const ST_COLS = ['id', 'numero', 'token', 'fecha', 'tecnicoId', 'tecnico', 'clienteId', 'cliente', 'telefono', 'dni',
   'tipo', 'marca', 'modelo', 'color', 'imei', 'serie', 'sinImei', 'falla', 'accesorios', 'estadoFisico', 'fotos',
   'estado', 'presupuesto', 'sena', 'total', 'fechaEstimada', 'entregado', 'garantiaDias', 'venceGarantia',
-  'ordenOriginal', 'garantia', 'facturaId', 'registroAgc', 'consultaEnacom', 'notas', 'creado', 'actualizado', 'listoDesde'];
-const ST_JSON = ['accesorios', 'estadoFisico', 'fotos', 'presupuesto'];
+  'ordenOriginal', 'garantia', 'facturaId', 'registroAgc', 'consultaEnacom', 'notas', 'creado', 'actualizado', 'listoDesde', 'pagos', 'stockDescontado'];
+const ST_JSON = ['accesorios', 'estadoFisico', 'fotos', 'presupuesto', 'pagos'];
+const ST_MEDIOS = ['Efectivo', 'Mercado Pago', 'Transferencia', 'Débito', 'Crédito', 'Otro'];
 const ST_HIST_COLS = ['orden', 'fecha', 'usuario', 'desde', 'hacia', 'nota'];
 const CLI_COLS = ['id', 'nombre', 'telefono', 'dni', 'notas', 'creado'];
 
@@ -135,7 +136,7 @@ function stTelefono_(t) { return String(t || '').replace(/[^\d+]/g, '').slice(0,
 function stVisible_(o) { return USUARIO_ACTUAL.rol !== 'tecnico' || o.tecnicoId === USUARIO_ACTUAL.id; }
 function stLimpiarParaPantalla_(o) {
   const x = Object.assign({}, o); delete x._fila;
-  if (USUARIO_ACTUAL.rol === 'tecnico') { delete x.sena; }   // el técnico no ve la plata cobrada
+  if (USUARIO_ACTUAL.rol === 'tecnico') { delete x.sena; delete x.pagos; }   // el técnico no ve la plata cobrada
   return x;
 }
 function stDatos(slug) {
@@ -147,7 +148,9 @@ function stDatos(slug) {
     ordenes: ordenes.map(stLimpiarParaPantalla_), historial: hist,
     clientes: stLeer_('Clientes', CLI_COLS).map(c => ({ id: c.id, nombre: c.nombre, telefono: c.telefono, dni: c.dni })),
     tecnicos: stTecnicosPublicos(slug), conf: stConf(slug),
-    estados: ST_ESTADOS, tipos: ST_TIPOS, accesorios: ST_ACCESORIOS, fisico: ST_FISICO
+    estados: ST_ESTADOS, tipos: ST_TIPOS, accesorios: ST_ACCESORIOS, fisico: ST_FISICO, medios: ST_MEDIOS,
+    // repuestos del stock (solo el dueño: el técnico no ve stock ni precios de costo)
+    stock: USUARIO_ACTUAL.rol === 'tecnico' ? [] : stStockParaRepuestos_()
   };
 }
 
@@ -237,6 +240,7 @@ function stCambiarEstado(slug, id, estado, nota, idCambio) {
     const desde = o.estado;
     o.estado = estado; o.actualizado = Date.now();
     if (estado === 'Listo para retirar') o.listoDesde = stHoy_();
+    if (ST_CERRADOS.indexOf(estado) >= 0 && !o.entregado) { o.entregado = stHoy_(); if (estado === 'Entregado') o.venceGarantia = stSumarDias_(stHoy_(), Number(o.garantiaDias || stConf(slug).garantiaDias) || 0); }
     stEscribir_('ST Ordenes', ST_COLS, o);
     stHistorial_(o.id, desde, estado, (nota || '') + (idCambio ? ' #' + idCambio : ''));
   } finally { candado.releaseLock(); }
@@ -244,4 +248,130 @@ function stCambiarEstado(slug, id, estado, nota, idCambio) {
 }
 
 /** Acciones que puede usar un técnico (el resto, solo el dueño). */
-const ST_ACCIONES_TECNICO = ['ingresar', 'stDatos', 'stGuardarOrden', 'stEstado', 'driveEstado', 'driveSubir'];
+const ST_ACCIONES_TECNICO = ['ingresar', 'stDatos', 'stGuardarOrden', 'stEstado', 'stPresupuesto', 'driveEstado', 'driveSubir'];
+
+/* ═════════════ ETAPA 2: presupuesto, cobros (seña y saldo) y entrega con garantía ═════════════ */
+function stSumarDias_(fecha, dias) { const d = new Date(fecha + 'T12:00:00'); d.setDate(d.getDate() + Number(dias || 0)); return Utilities.formatDate(d, 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd'); }
+function stRedondear_(v) { return Math.round(Number(v) * 100) / 100; }
+function stStockParaRepuestos_() {
+  try {
+    return leerStock().filter(e => Number(e.cantidad) > 0).map(e => ({ id: String(e.id), nombre: [e.marca, e.modelo, e.capacidad_gb ? e.capacidad_gb + 'GB' : '', e.color].filter(Boolean).join(' '),
+      precio: Number(e.precio_venta) || 0, cantidad: Number(e.cantidad) || 0 })).slice(0, 2000);
+  } catch (e) { return []; }
+}
+function stPagado_(o) { return stRedondear_((o.pagos || []).reduce((s, p) => s + (Number(p.monto) || 0), 0)); }
+function stOrden_(id) {
+  const o = stLeer_('ST Ordenes', ST_COLS).find(x => x.id === String(id));
+  if (!o || !stVisible_(o)) throw new Error('No encontré esa orden');
+  return o;
+}
+
+/** Presupuesto: mano de obra + repuestos (del stock o sueltos). Lo puede cargar el técnico o el dueño. */
+function stGuardarPresupuesto(slug, id, items, nota) {
+  if (!Array.isArray(items) || !items.length) throw new Error('Agregá al menos un ítem al presupuesto');
+  if (items.length > 30) throw new Error('Demasiados ítems');
+  const stock = USUARIO_ACTUAL.rol === 'tecnico' ? [] : stStockParaRepuestos_();
+  const limpios = items.map(it => {
+    const tipo = it.tipo === 'repuesto' ? 'repuesto' : 'mano';
+    const cant = Math.max(1, Math.min(99, Math.round(Number(it.cant) || 1)));
+    const precio = stRedondear_(it.precio);
+    if (!(precio >= 0) || precio > 1e8) throw new Error('Revisá los precios del presupuesto');
+    const desc = limpiarTexto(it.desc).slice(0, 120);
+    if (!desc) throw new Error('Cada ítem necesita una descripción');
+    const st = tipo === 'repuesto' && it.stockId ? stock.find(x => x.id === String(it.stockId)) : null;
+    if (tipo === 'repuesto' && it.stockId && !st) throw new Error('El repuesto "' + desc + '" ya no está en el stock');
+    return { tipo: tipo, desc: desc, cant: cant, precio: precio, stockId: st ? st.id : '' };
+  });
+  const total = stRedondear_(limpios.reduce((s, it) => s + it.cant * it.precio, 0));
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const o = stOrden_(id);
+    if (ST_CERRADOS.indexOf(o.estado) >= 0) throw new Error('La orden ya está cerrada');
+    o.presupuesto = { items: limpios, total: total, fecha: stAhora_(), por: USUARIO_ACTUAL.nombre, nota: limpiarTexto(nota).slice(0, 300) };
+    o.total = total; o.actualizado = Date.now();
+    const desde = o.estado;
+    if (['Ingresado', 'En diagnóstico'].indexOf(o.estado) >= 0) o.estado = 'Presupuestado';
+    stEscribir_('ST Ordenes', ST_COLS, o);
+    stHistorial_(o.id, desde, o.estado, 'Presupuesto: $' + total);
+  } finally { candado.releaseLock(); }
+  return stDatos(slug);
+}
+
+/** Cobro de una seña o pago parcial (solo el dueño). idPago evita duplicados al reintentar. */
+function stCobrar(slug, id, d) {
+  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('Los cobros los hace el dueño');
+  const monto = stRedondear_(d.monto), medio = ST_MEDIOS.indexOf(d.medio) >= 0 ? d.medio : 'Otro';
+  if (!(monto > 0) || monto > 1e8) throw new Error('El monto tiene que ser mayor a 0');
+  const idPago = /^[\w-]{4,40}$/.test(String(d.idPago || '')) ? String(d.idPago) : Utilities.getUuid().slice(0, 10);
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const o = stOrden_(id);
+    if (ST_CERRADOS.indexOf(o.estado) >= 0) throw new Error('La orden ya está cerrada');
+    o.pagos = o.pagos || [];
+    if (o.pagos.some(p => p.id === idPago)) return stDatos(slug);
+    if (o.total > 0 && stPagado_(o) + monto > Number(o.total) + 0.01) throw new Error('Con ese monto se pasa del total del presupuesto');
+    o.pagos.push({ id: idPago, fecha: stHoy_(), monto: monto, medio: medio, tipo: 'seña', por: USUARIO_ACTUAL.nombre });
+    o.sena = stPagado_(o); o.actualizado = Date.now();
+    stEscribir_('ST Ordenes', ST_COLS, o);
+    stHistorial_(o.id, o.estado, o.estado, 'Seña $' + monto + ' (' + medio + ')');
+  } finally { candado.releaseLock(); }
+  return stDatos(slug);
+}
+
+/** Entrega: cobra el saldo, cierra la orden, fija la garantía y descuenta los repuestos del stock.
+ *  sinReparar = true → "Devuelto sin reparar" (con un cargo de revisión opcional, sin garantía). */
+function stEntregar(slug, id, d) {
+  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('La entrega (con el cobro) la hace el dueño');
+  const conf = stConf(slug), sinReparar = d.sinReparar === true;
+  const medio = ST_MEDIOS.indexOf(d.medio) >= 0 ? d.medio : 'Efectivo';
+  const garantiaDias = sinReparar ? 0 : Math.max(0, Math.min(730, Math.round(Number(d.garantiaDias !== undefined && d.garantiaDias !== '' ? d.garantiaDias : conf.garantiaDias) || 0)));
+  const idPago = /^[\w-]{4,40}$/.test(String(d.idPago || '')) ? String(d.idPago) : Utilities.getUuid().slice(0, 10);
+  let descontar = [];
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const o = stOrden_(id);
+    if (ST_CERRADOS.indexOf(o.estado) >= 0) { if ((o.pagos || []).some(p => p.id === idPago)) return stDatos(slug); throw new Error('La orden ya está cerrada'); }
+    o.pagos = o.pagos || [];
+    const total = sinReparar ? stRedondear_(d.cargo || 0) : Number(o.total) || 0;
+    if (!(total >= 0) || total > 1e8) throw new Error('Cargo inválido');
+    const saldo = stRedondear_(total - stPagado_(o));
+    const cobro = d.cobro === undefined || d.cobro === '' ? Math.max(0, saldo) : stRedondear_(d.cobro);
+    if (!(cobro >= 0)) throw new Error('Cobro inválido');
+    if (cobro > 0) o.pagos.push({ id: idPago, fecha: stHoy_(), monto: cobro, medio: medio, tipo: sinReparar ? 'revisión' : 'saldo', por: USUARIO_ACTUAL.nombre });
+    const pagado = stPagado_(o), desde = o.estado;
+    if (sinReparar) o.total = total;
+    o.sena = pagado; o.estado = sinReparar ? 'Devuelto sin reparar' : 'Entregado';
+    o.entregado = stHoy_(); o.garantiaDias = garantiaDias; o.venceGarantia = garantiaDias ? stSumarDias_(stHoy_(), garantiaDias) : '';
+    o.actualizado = Date.now();
+    if (!sinReparar && !o.stockDescontado) {
+      descontar = ((o.presupuesto && o.presupuesto.items) || []).filter(it => it.tipo === 'repuesto' && it.stockId);
+      if (descontar.length) o.stockDescontado = 'sí';
+    }
+    stEscribir_('ST Ordenes', ST_COLS, o);
+    const debe = stRedondear_(Number(o.total || 0) - pagado);
+    stHistorial_(o.id, desde, o.estado, (cobro > 0 ? 'Cobró $' + cobro + ' (' + medio + ')' : 'Sin cobro') + (debe > 0 ? ' · queda debiendo $' + debe : '') + (garantiaDias ? ' · garantía ' + garantiaDias + ' días' : '') + (d.nota ? ' · ' + d.nota : ''));
+  } finally { candado.releaseLock(); }
+  // fuera del candado de la orden (editarEquipo usa el suyo)
+  const avisos = [];
+  descontar.forEach(it => {
+    try {
+      const eq = leerStock().find(e => String(e.id) === it.stockId);
+      if (!eq) { avisos.push(it.desc + ': ya no está en el stock'); return; }
+      editarEquipo(eq.id, { cantidad: Math.max(0, Number(eq.cantidad) - it.cant) });
+    } catch (e) { avisos.push(it.desc + ': ' + e.message); }
+  });
+  return Object.assign(stDatos(slug), { avisosStock: avisos });
+}
+
+/** Caja del servicio técnico: lo cobrado en un rango de fechas, por medio de pago (solo dueño). */
+function stCaja(desde, hasta) {
+  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('Solo el dueño ve la caja');
+  const ok = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ''));
+  const d = ok(desde) ? desde : stHoy_(), h = ok(hasta) ? hasta : d;
+  const movs = [];
+  stLeer_('ST Ordenes', ST_COLS).forEach(o => (o.pagos || []).forEach(p => { if (p.fecha >= d && p.fecha <= h) movs.push({ fecha: p.fecha, numero: o.numero, cliente: o.cliente, equipo: o.marca + ' ' + o.modelo, monto: Number(p.monto), medio: p.medio, tipo: p.tipo }); }));
+  const porMedio = {}; movs.forEach(m => { porMedio[m.medio] = stRedondear_((porMedio[m.medio] || 0) + m.monto); });
+  const deben = stLeer_('ST Ordenes', ST_COLS).filter(o => Number(o.total) > 0 && stRedondear_(Number(o.total) - stPagado_(o)) > 0 && o.estado !== 'Rechazado')
+    .map(o => ({ numero: o.numero, cliente: o.cliente, estado: o.estado, total: Number(o.total), pagado: stPagado_(o), saldo: stRedondear_(Number(o.total) - stPagado_(o)) }));
+  return { ok: true, desde: d, hasta: h, movimientos: movs.sort((a, b) => a.fecha < b.fecha ? 1 : -1), porMedio: porMedio, total: stRedondear_(movs.reduce((s, m) => s + m.monto, 0)), saldos: deben };
+}

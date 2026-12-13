@@ -11,6 +11,10 @@
   const COLOR = { 'Ingresado': '#64748b', 'En diagnóstico': '#7c3aed', 'Presupuestado': '#b45309', 'Aprobado': '#0e7490', 'Rechazado': '#b91c1c',
     'En reparación': '#1d4ed8', 'Esperando repuesto': '#c2410c', 'Listo para retirar': '#15803d', 'Entregado': '#334155', 'Devuelto sin reparar': '#6b7280' };
 
+  const plata = n => '$ ' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+  const pagado = o => (o.pagos || []).reduce((s, p) => s + (Number(p.monto) || 0), 0);
+  const idUnico = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
   /* ───────── IMEI (mismo algoritmo que el servidor) ───────── */
   function imeiValido(imei) {
     const s = String(imei || '').replace(/\D/g, '');
@@ -48,6 +52,7 @@
     if (!D) return;
     document.querySelectorAll('#st-sub button[data-st]').forEach(b => b.classList.toggle('activa', b.dataset.st === vista));
     $('st-ajustes-btn').hidden = D.rol === 'tecnico';
+    const bc = $('st-caja-btn'); if (bc) bc.hidden = D.rol === 'tecnico';
     $('st-filtros').hidden = !(vista === 'lista' || vista === 'tablero');
     // filtro de técnicos
     const ft = $('st-f-tecnico'), val = ft.value;
@@ -57,6 +62,7 @@
     else if (vista === 'lista') pintarLista();
     else if (vista === 'nueva') pintarFormulario(null);
     else if (vista === 'ajustes') pintarAjustes();
+    else if (vista === 'caja') pintarCaja();
   }
   function filtradas() {
     const q = $('st-buscar').value.trim().toLowerCase(), e = $('st-f-estado').value, t = $('st-f-tecnico').value;
@@ -180,9 +186,10 @@
     document.querySelectorAll('#st-sub button[data-st]').forEach(b => b.classList.remove('activa'));
     $('st-filtros').hidden = true;
     const hist = (D.historial || []).filter(h => h.orden === id);
-    const siguientes = D.estados.filter(e => e !== o.estado && !(D.rol === 'tecnico' && e === 'Entregado'));
+    const cerrada = ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0;
+    const siguientes = cerrada ? [] : D.estados.filter(e => e !== o.estado && e !== 'Entregado' && e !== 'Devuelto sin reparar');
     const tel = String(o.telefono || '').replace(/\D/g, '');
-    const wa = 'https://wa.me/' + (tel.length === 10 ? '549' + tel : tel) + '?text=' + encodeURIComponent('Hola ' + o.cliente.split(' ')[0] + ', te escribimos por tu ' + o.marca + ' ' + o.modelo + ' (orden ' + (o.numero ? '#' + o.numero : '') + '). Estado: ' + o.estado + '.');
+    const wa = 'https://wa.me/' + (tel.length === 10 ? '549' + tel : tel) + '?text=' + encodeURIComponent(mensajeWhatsapp(o));
     $('st-cuerpo').innerHTML = '<div class="st-detalle">' +
       '<div class="st-det-top"><button class="btn-sec" id="st-volver">← Volver</button><h3>Orden ' + numero(o) + ' <span class="chip" style="background:' + COLOR[o.estado] + '1a;color:' + COLOR[o.estado] + '">' + esc(o.estado) + '</span>' + (o.garantia ? ' <span class="chip c-warn">Garantía</span>' : '') + '</h3></div>' +
       '<div class="st-det-grid"><div><h4>Cliente</h4><p>' + esc(o.cliente) + '<br>' + esc(o.telefono) + (o.dni ? '<br>DNI ' + esc(o.dni) : '') + '</p></div>' +
@@ -190,14 +197,22 @@
       '<div><h4>Falla</h4><p>' + esc(o.falla) + '</p>' + ((o.accesorios || []).length ? '<p><b>Deja:</b> ' + esc(o.accesorios.join(', ')) + '</p>' : '') + ((o.estadoFisico || []).length ? '<p><b>Estado:</b> ' + esc(o.estadoFisico.join(', ')) + '</p>' : '') + '</div>' +
       '<div><h4>Taller</h4><p>Ingresó ' + esc(o.fecha) + (o.tecnico ? '<br>Técnico: ' + esc(o.tecnico) : '<br>Sin técnico asignado') + (o.fechaEstimada ? '<br>Estimado: ' + esc(o.fechaEstimada) : '') + '</p></div></div>' +
       ((o.fotos || []).length ? '<div class="st-fotos">' + o.fotos.map(u => '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="Foto del equipo"></a>').join('') + '</div>' : '') +
-      '<h4>Cambiar estado</h4><div class="st-estados">' + siguientes.map(e => '<button class="btn-sec" data-estado="' + esc(e) + '" style="border-color:' + COLOR[e] + ';color:' + COLOR[e] + '">' + esc(e) + '</button>').join('') + '</div>' +
+      bloquePresupuesto(o) + bloqueCobros(o) +
+      (cerrada ? '' : '<h4>Cambiar estado</h4>') + '<div class="st-estados">' + siguientes.map(e => '<button class="btn-sec" data-estado="' + esc(e) + '" style="border-color:' + COLOR[e] + ';color:' + COLOR[e] + '">' + esc(e) + '</button>').join('') + '</div>' +
       '<div class="st-acciones"><a class="btn" href="' + esc(wa) + '" target="_blank" rel="noopener">💬 Avisar por WhatsApp</a> <button class="btn-sec" id="st-editar">Editar datos</button>' +
       (D.rol !== 'tecnico' && ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0 ? ' <button class="btn-sec" id="st-garantia">Reingreso por garantía</button>' : '') + '</div>' +
+      '<div class="st-acciones st-imprimir"><select id="st-formato"><option value="80">Ticket 80 mm</option><option value="58">Ticket 58 mm</option><option value="a4">Hoja A4</option></select>' +
+      ' <button class="btn-sec" id="st-imp-ingreso">🖨 Comprobante de ingreso</button>' + (cerrada ? ' <button class="btn-sec" id="st-imp-entrega">🖨 Comprobante de entrega</button>' : '') + '</div>' +
       '<p class="st-nota">WhatsApp necesita internet.</p>' +
       '<h4>Historial</h4><ol class="st-hist">' + hist.slice().reverse().map(h => '<li><b>' + esc(h.hacia) + '</b> · ' + esc(h.fecha) + ' · ' + esc(h.usuario) + (String(h.nota || '').replace(/\s*#\S+$/, '') ? '<br><small>' + esc(String(h.nota).replace(/\s*#\S+$/, '')) + '</small>' : '') + '</li>').join('') + '</ol></div>';
     $('st-volver').addEventListener('click', () => { vista = 'tablero'; pintar(); });
     $('st-editar').addEventListener('click', () => { vista = 'nueva'; pintarFormulario(o); });
     const g = $('st-garantia'); if (g) g.addEventListener('click', () => { vista = 'nueva'; pintarFormulario(Object.assign({}, o, { id: '', numero: '', fotos: [], falla: '', ordenOriginal: o.id })); $('st-form').dataset.original = o.id; });
+    activarPresupuesto(o); activarCobros(o);
+    try { const fmt = localStorage.getItem('st_formato'); if (fmt) $('st-formato').value = fmt; } catch (e) {}
+    $('st-formato').addEventListener('change', e => { try { localStorage.setItem('st_formato', e.target.value); } catch (er) {} });
+    $('st-imp-ingreso').addEventListener('click', () => imprimir(o, 'ingreso'));
+    const ie = $('st-imp-entrega'); if (ie) ie.addEventListener('click', () => imprimir(o, 'entrega'));
     document.querySelectorAll('[data-estado]').forEach(b => b.addEventListener('click', async () => {
       const estado = b.dataset.estado, idCambio = 'c' + Date.now().toString(36);
       document.querySelectorAll('[data-estado]').forEach(x => x.disabled = true);
@@ -208,6 +223,130 @@
         abrirOrden(o.id);
       } catch (e) { ST_API.avisar(e.message); abrirOrden(o.id); }
     }));
+  }
+
+  /* ───────── mensajes de WhatsApp según el estado ───────── */
+  function mensajeWhatsapp(o) {
+    const nom = String(o.cliente || '').split(' ')[0], eq = o.marca + ' ' + o.modelo, num = o.numero ? ' (orden #' + o.numero + ')' : '';
+    const saldo = Number(o.total || 0) - pagado(o);
+    switch (o.estado) {
+      case 'Presupuestado': return 'Hola ' + nom + ', ya revisamos tu ' + eq + num + '. El presupuesto es de ' + plata(o.total) + (o.presupuesto && o.presupuesto.items ? ': ' + o.presupuesto.items.map(i => i.desc).join(', ') : '') + '. ¿Lo aprobás así lo reparamos?';
+      case 'Esperando repuesto': return 'Hola ' + nom + ', tu ' + eq + num + ' está esperando un repuesto. Te avisamos apenas llegue.';
+      case 'Listo para retirar': return 'Hola ' + nom + ', ¡tu ' + eq + num + ' ya está listo para retirar!' + (saldo > 0 && D.rol !== 'tecnico' ? ' Saldo a pagar: ' + plata(saldo) + '.' : '') + (D.conf.domicilio ? ' Te esperamos en ' + D.conf.domicilio + '.' : '') + (D.conf.plazoRetiroDias ? ' Tenés ' + D.conf.plazoRetiroDias + ' días para retirarlo.' : '');
+      case 'Entregado': return 'Hola ' + nom + ', gracias por confiar en nosotros. Tu ' + eq + num + ' tiene garantía' + (o.venceGarantia ? ' hasta el ' + o.venceGarantia : '') + '. Cualquier cosa, escribinos.';
+      default: return 'Hola ' + nom + ', te escribimos por tu ' + eq + num + '. Estado: ' + o.estado + '.';
+    }
+  }
+
+  /* ───────── presupuesto ───────── */
+  function bloquePresupuesto(o) {
+    const p = o.presupuesto, cerrada = ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0;
+    return '<h4>Presupuesto</h4>' + (p && p.items ? '<table class="st-pres"><tbody>' + p.items.map(i => '<tr><td>' + (i.tipo === 'repuesto' ? '🔩 ' : '🛠 ') + esc(i.desc) + (i.cant > 1 ? ' × ' + i.cant : '') + (i.stockId ? ' <small>(stock)</small>' : '') + '</td><td class="r">' + plata(i.cant * i.precio) + '</td></tr>').join('') +
+      '<tr><td><b>Total</b></td><td class="r"><b>' + plata(p.total) + '</b></td></tr></tbody></table><p class="st-nota">Cargado por ' + esc(p.por) + ' · ' + esc(p.fecha) + (p.nota ? ' · ' + esc(p.nota) : '') + '</p>' : '<p class="st-nota">Todavía no tiene presupuesto.</p>') +
+      (cerrada ? '' : '<button class="btn-sec" id="st-pres-editar">' + (p ? 'Editar presupuesto' : 'Cargar presupuesto') + '</button><div id="st-pres-form"></div>');
+  }
+  function filaItem(i) {
+    const opciones = (D.stock || []).map(s => '<option value="' + esc(s.id) + '"' + (s.id === i.stockId ? ' selected' : '') + ' data-precio="' + s.precio + '" data-nombre="' + esc(s.nombre) + '">' + esc(s.nombre) + ' (' + s.cantidad + ')</option>').join('');
+    return '<div class="st-item st-grid"><label class="campo">Tipo<select class="i-tipo"><option value="mano"' + (i.tipo !== 'repuesto' ? ' selected' : '') + '>Mano de obra</option><option value="repuesto"' + (i.tipo === 'repuesto' ? ' selected' : '') + '>Repuesto</option></select></label>' +
+      (D.rol !== 'tecnico' && opciones ? '<label class="campo i-stock-c"' + (i.tipo === 'repuesto' ? '' : ' hidden') + '>Del stock<select class="i-stock"><option value="">No (repuesto suelto)</option>' + opciones + '</select></label>' : '') +
+      '<label class="campo">Descripción<input class="i-desc" maxlength="120" value="' + esc(i.desc || '') + '"></label>' +
+      '<label class="campo">Cant.<input class="i-cant" type="number" min="1" max="99" value="' + esc(i.cant || 1) + '"></label>' +
+      '<label class="campo">Precio unitario<input class="i-precio" type="number" min="0" step="0.01" value="' + esc(i.precio === undefined ? '' : i.precio) + '"></label>' +
+      '<button class="btn-sec" type="button" data-quitar-item>Quitar</button></div>';
+  }
+  function activarPresupuesto(o) {
+    const b = $('st-pres-editar'); if (!b) return;
+    b.addEventListener('click', () => {
+      const items = (o.presupuesto && o.presupuesto.items) || [{ tipo: 'mano', desc: '', cant: 1 }];
+      $('st-pres-form').innerHTML = '<form id="st-pres" class="st-form"><div id="st-items">' + items.map(filaItem).join('') + '</div>' +
+        '<button class="btn-sec" type="button" id="st-item-mas">+ Agregar ítem</button><label class="campo">Nota para el cliente<input name="nota" maxlength="300" value="' + esc((o.presupuesto && o.presupuesto.nota) || '') + '"></label>' +
+        '<p><b>Total: <span id="st-pres-total"></span></b></p><button class="btn" type="submit">Guardar presupuesto</button></form>';
+      b.hidden = true;
+      const f = $('st-pres'), total = () => { $('st-pres-total').textContent = plata(leerItems().reduce((s, i) => s + i.cant * i.precio, 0)); };
+      const leerItems = () => [...f.querySelectorAll('.st-item')].map(x => ({ tipo: x.querySelector('.i-tipo').value, stockId: x.querySelector('.i-stock') && x.querySelector('.i-tipo').value === 'repuesto' ? x.querySelector('.i-stock').value : '',
+        desc: x.querySelector('.i-desc').value, cant: Number(x.querySelector('.i-cant').value) || 1, precio: Number(x.querySelector('.i-precio').value) || 0 }));
+      f.addEventListener('input', total);
+      f.addEventListener('change', e => {
+        const it = e.target.closest('.st-item'); if (!it) return;
+        if (e.target.classList.contains('i-tipo')) { const c = it.querySelector('.i-stock-c'); if (c) c.hidden = e.target.value !== 'repuesto'; }
+        if (e.target.classList.contains('i-stock') && e.target.value) { const op = e.target.selectedOptions[0]; it.querySelector('.i-desc').value = op.dataset.nombre; it.querySelector('.i-precio').value = op.dataset.precio; }
+        total();
+      });
+      f.addEventListener('click', e => { if (e.target.closest('[data-quitar-item]')) { e.target.closest('.st-item').remove(); total(); } });
+      $('st-item-mas').addEventListener('click', () => { $('st-items').insertAdjacentHTML('beforeend', filaItem({ tipo: 'repuesto', cant: 1 })); });
+      total();
+      f.addEventListener('submit', async e => {
+        e.preventDefault(); const btn = f.querySelector('[type=submit]'); btn.disabled = true;
+        try { D = await ST_API.llamar({ accion: 'stPresupuesto', id: o.id, items: leerItems(), nota: f.nota.value }); ST_API.avisar('Presupuesto guardado'); abrirOrden(o.id); }
+        catch (err) { ST_API.avisar(err.message); btn.disabled = false; }
+      });
+    });
+  }
+
+  /* ───────── cobros y entrega (solo dueño) ───────── */
+  function bloqueCobros(o) {
+    if (D.rol === 'tecnico') return '';
+    const cerrada = ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0, pg = pagado(o), saldo = Math.max(0, Number(o.total || 0) - pg);
+    const medios = (D.medios || ['Efectivo']).map(m => '<option>' + esc(m) + '</option>').join('');
+    return '<h4>Cobros</h4><p>Total ' + plata(o.total) + ' · pagado ' + plata(pg) + ' · <b>saldo ' + plata(Number(o.total || 0) - pg) + '</b></p>' +
+      ((o.pagos || []).length ? '<ul class="st-pagos">' + o.pagos.map(p => '<li>' + esc(p.fecha) + ' · ' + esc(p.tipo) + ' · ' + plata(p.monto) + ' (' + esc(p.medio) + ')</li>').join('') + '</ul>' : '') +
+      (cerrada ? (o.venceGarantia ? '<p>🛡 Garantía hasta el <b>' + esc(o.venceGarantia) + '</b> (' + esc(o.garantiaDias) + ' días)</p>' : '') :
+      '<div class="st-cobros"><form id="st-sena" class="st-grid"><label class="campo">Seña / pago a cuenta<input name="monto" type="number" min="1" step="0.01" required></label><label class="campo">Medio<select name="medio">' + medios + '</select></label><button class="btn-sec">Registrar seña</button></form>' +
+      '<form id="st-entrega" class="st-grid"><label class="campo">Cobra al entregar<input name="cobro" type="number" min="0" step="0.01" value="' + saldo + '"></label><label class="campo">Medio<select name="medio">' + medios + '</select></label>' +
+      '<label class="campo">Garantía (días)<input name="garantiaDias" type="number" min="0" max="730" value="' + esc(D.conf.garantiaDias) + '"></label><button class="btn">Entregar equipo</button></form>' +
+      '<form id="st-sinrep" class="st-grid"><label class="campo">Cargo por revisión<input name="cargo" type="number" min="0" step="0.01" value="0"></label><label class="campo">Medio<select name="medio">' + medios + '</select></label><button class="btn-sec">Devolver sin reparar</button></form></div>' +
+      '<p class="st-nota">Al entregar se descuentan del stock los repuestos del presupuesto. Los cobros necesitan internet.</p>');
+  }
+  function activarCobros(o) {
+    const confirmar = b => { if (b.dataset.ok) return true; b.dataset.ok = '1'; const t = b.textContent; b.textContent = '¿Confirmás? Tocá de nuevo'; setTimeout(() => { delete b.dataset.ok; b.textContent = t; }, 4000); return false; };
+    const enviar = async (f, accion, datos, msj) => {
+      const b = f.querySelector('button'); if (!confirmar(b)) return; b.disabled = true;
+      try { const r = await ST_API.llamar(Object.assign({ accion: accion, id: o.id }, { datos: datos })); D = r; ST_API.avisar(msj + ((r.avisosStock || []).length ? ' · Stock: ' + r.avisosStock.join('; ') : '')); abrirOrden(o.id); }
+      catch (err) { ST_API.avisar(err.message); b.disabled = false; }
+    };
+    const s = $('st-sena'); if (s) s.addEventListener('submit', e => { e.preventDefault(); enviar(s, 'stCobrar', { monto: s.monto.value, medio: s.medio.value, idPago: s.dataset.id || (s.dataset.id = idUnico('p')) }, 'Seña registrada'); });
+    const en = $('st-entrega'); if (en) en.addEventListener('submit', e => { e.preventDefault(); enviar(en, 'stEntregar', { cobro: en.cobro.value, medio: en.medio.value, garantiaDias: en.garantiaDias.value, idPago: en.dataset.id || (en.dataset.id = idUnico('e')) }, 'Equipo entregado'); });
+    const sr = $('st-sinrep'); if (sr) sr.addEventListener('submit', e => { e.preventDefault(); enviar(sr, 'stEntregar', { sinReparar: true, cargo: sr.cargo.value, medio: sr.medio.value, idPago: sr.dataset.id || (sr.dataset.id = idUnico('d')) }, 'Devuelto sin reparar'); });
+  }
+
+  /* ───────── comprobantes (ticket 58/80 mm o A4) ───────── */
+  function imprimir(o, tipo) {
+    const fmt = $('st-formato').value, ancho = fmt === 'a4' ? '190mm' : fmt + 'mm', chico = fmt !== 'a4';
+    const negocio = (window.ST_API && ST_API.negocio) || document.title.replace(/·.*$/, '').trim();
+    const p = o.presupuesto, pg = pagado(o), c = D.conf;
+    const filas = (p && p.items ? p.items : []).map(i => '<tr><td>' + esc(i.desc) + (i.cant > 1 ? ' × ' + i.cant : '') + '</td><td class="r">' + plata(i.cant * i.precio) + '</td></tr>').join('');
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Orden ' + esc(o.numero) + '</title><style>@page{size:' + (chico ? ancho + ' auto' : 'A4') + ';margin:' + (chico ? '2mm' : '12mm') + '}' +
+      'body{font:' + (fmt === '58' ? '11px' : chico ? '12px' : '13px') + '/1.35 system-ui,Arial,sans-serif;width:' + ancho + ';margin:0 auto;color:#000}h1{font-size:1.3em;margin:0 0 4px}h2{font-size:1.05em;margin:10px 0 4px;border-bottom:1px solid #000}' +
+      'table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.r{text-align:right}.mut{color:#333;font-size:.9em}.firma{margin-top:28px;border-top:1px solid #000;padding-top:2px;width:70%}</style></head><body>' +
+      '<h1>' + esc(negocio) + '</h1>' + (c.domicilio ? '<div class="mut">' + esc(c.domicilio) + '</div>' : '') +
+      '<h2>' + (tipo === 'ingreso' ? 'Orden de ingreso' : 'Comprobante de entrega') + ' #' + esc(o.numero || '') + '</h2>' +
+      '<table><tr><td>Fecha</td><td class="r">' + esc(tipo === 'ingreso' ? o.fecha : o.entregado) + '</td></tr><tr><td>Cliente</td><td class="r">' + esc(o.cliente) + '</td></tr><tr><td>Teléfono</td><td class="r">' + esc(o.telefono) + '</td></tr>' + (o.dni ? '<tr><td>DNI</td><td class="r">' + esc(o.dni) + '</td></tr>' : '') + '</table>' +
+      '<h2>Equipo</h2><div>' + esc(o.tipo + ' ' + o.marca + ' ' + o.modelo + (o.color ? ' · ' + o.color : '')) + '</div><div>' + (o.imei ? 'IMEI ' + esc(o.imei) : 'Serie ' + esc(o.serie || '—')) + '</div>' +
+      (tipo === 'ingreso' ? '<div><b>Falla:</b> ' + esc(o.falla) + '</div>' + ((o.accesorios || []).length ? '<div><b>Deja:</b> ' + esc(o.accesorios.join(', ')) + '</div>' : '') + ((o.estadoFisico || []).length ? '<div><b>Estado:</b> ' + esc(o.estadoFisico.join(', ')) + '</div>' : '') + (o.fechaEstimada ? '<div>Fecha estimada: ' + esc(o.fechaEstimada) + '</div>' : '') : '') +
+      (filas ? '<h2>' + (tipo === 'ingreso' ? 'Presupuesto' : 'Detalle') + '</h2><table>' + filas + '<tr><td><b>Total</b></td><td class="r"><b>' + plata(o.total) + '</b></td></tr>' + (pg ? '<tr><td>Pagado</td><td class="r">' + plata(pg) + '</td></tr><tr><td>Saldo</td><td class="r">' + plata(Number(o.total || 0) - pg) + '</td></tr>' : '') + '</table>' : '') +
+      (tipo === 'entrega' ? (o.venceGarantia ? '<h2>Garantía</h2><div>' + esc(o.garantiaDias) + ' días, hasta el ' + esc(o.venceGarantia) + '. Cubre la reparación realizada; no cubre golpes, humedad ni intervención de terceros.</div>' : '<div>Equipo devuelto sin reparar.</div>') : '') +
+      (tipo === 'ingreso' && c.condiciones ? '<h2>Condiciones</h2><div class="mut">' + esc(c.condiciones).replace(/\n/g, '<br>') + '</div>' : '') +
+      (tipo === 'ingreso' && c.plazoRetiroDias ? '<div class="mut">Plazo para retirar: ' + esc(c.plazoRetiroDias) + ' días desde el aviso.</div>' : '') +
+      '<div class="firma">Firma del cliente</div></body></html>';
+    let fr = document.getElementById('st-print'); if (fr) fr.remove();
+    fr = document.createElement('iframe'); fr.id = 'st-print'; fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(fr);
+    fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { ST_API.avisar('No se pudo abrir la impresión'); } };
+    fr.srcdoc = html;
+  }
+
+  /* ───────── caja del servicio técnico (solo dueño) ───────── */
+  async function pintarCaja() {
+    const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+    const desde = ($('st-caja-desde') || {}).value || hoy, hasta = ($('st-caja-hasta') || {}).value || desde;
+    $('st-cuerpo').innerHTML = '<div class="vacio">Cargando caja…</div>';
+    try {
+      const r = await ST_API.llamar({ accion: 'stCaja', desde: desde, hasta: hasta });
+      $('st-cuerpo').innerHTML = '<div class="st-form"><h3>Caja del servicio técnico</h3><div class="st-grid"><label class="campo">Desde<input type="date" id="st-caja-desde" value="' + esc(r.desde) + '"></label><label class="campo">Hasta<input type="date" id="st-caja-hasta" value="' + esc(r.hasta) + '"></label></div>' +
+        '<p><b>Total cobrado: ' + plata(r.total) + '</b>' + Object.keys(r.porMedio).map(k => ' · ' + esc(k) + ' ' + plata(r.porMedio[k])).join('') + '</p>' +
+        (r.movimientos.length ? '<table class="st-pres"><tbody>' + r.movimientos.map(m => '<tr><td>' + esc(m.fecha) + ' · #' + esc(m.numero) + ' ' + esc(m.cliente) + '<br><small>' + esc(m.equipo) + ' · ' + esc(m.tipo) + ' · ' + esc(m.medio) + '</small></td><td class="r">' + plata(m.monto) + '</td></tr>').join('') + '</tbody></table>' : '<p class="st-nota">Sin cobros en esas fechas.</p>') +
+        '<h4>Saldos pendientes</h4>' + (r.saldos.length ? '<table class="st-pres"><tbody>' + r.saldos.map(x => '<tr><td>#' + esc(x.numero) + ' ' + esc(x.cliente) + ' <small>(' + esc(x.estado) + ')</small></td><td class="r">' + plata(x.saldo) + '</td></tr>').join('') + '</tbody></table>' : '<p class="st-nota">Nadie debe nada.</p>') + '</div>';
+      ['st-caja-desde', 'st-caja-hasta'].forEach(id => $(id).addEventListener('change', pintarCaja));
+    } catch (e) { $('st-cuerpo').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }
   }
 
   /* ───────── ajustes (solo dueño) ───────── */
