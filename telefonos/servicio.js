@@ -14,6 +14,8 @@
   const plata = n => '$ ' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
   const pagado = o => (o.pagos || []).reduce((s, p) => s + (Number(p.monto) || 0), 0);
   const idUnico = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const linkConsulta = o => o.token ? location.origin + '/telefonos/orden.html?n=' + encodeURIComponent(NEGOCIO) + '&t=' + o.token : '';
+  const diasDesde = f => f ? Math.floor((Date.now() - new Date(f + 'T12:00:00').getTime()) / 864e5) : 0;
 
   /* ───────── IMEI (mismo algoritmo que el servidor) ───────── */
   function imeiValido(imei) {
@@ -53,6 +55,7 @@
     document.querySelectorAll('#st-sub button[data-st]').forEach(b => b.classList.toggle('activa', b.dataset.st === vista));
     $('st-ajustes-btn').hidden = D.rol === 'tecnico';
     const bc = $('st-caja-btn'); if (bc) bc.hidden = D.rol === 'tecnico';
+    const br = $('st-registro-btn'); if (br) br.hidden = D.rol === 'tecnico';
     $('st-filtros').hidden = !(vista === 'lista' || vista === 'tablero');
     // filtro de técnicos
     const ft = $('st-f-tecnico'), val = ft.value;
@@ -63,6 +66,7 @@
     else if (vista === 'nueva') pintarFormulario(null);
     else if (vista === 'ajustes') pintarAjustes();
     else if (vista === 'caja') pintarCaja();
+    else if (vista === 'registro') pintarRegistro();
   }
   function filtradas() {
     const q = $('st-buscar').value.trim().toLowerCase(), e = $('st-f-estado').value, t = $('st-f-tecnico').value;
@@ -78,9 +82,20 @@
       '<div class="st-card-eq">' + esc(o.marca + ' ' + o.modelo) + '</div><div class="st-card-cli">' + esc(o.cliente) + '</div>' +
       (o.tecnico ? '<div class="st-card-tec">🔧 ' + esc(o.tecnico) + '</div>' : '') + (o.garantia ? '<span class="chip c-warn">Garantía</span>' : '') + '</button>';
   }
+  function bloqueSinRetirar() {
+    const plazo = Number(D.conf.plazoRetiroDias) || 30;
+    const l = D.ordenes.filter(o => o.estado === 'Listo para retirar' && diasDesde(o.listoDesde) >= 30).sort((a, b) => diasDesde(b.listoDesde) - diasDesde(a.listoDesde));
+    if (!l.length) return '';
+    const n = d => l.filter(o => diasDesde(o.listoDesde) >= d).length;
+    return '<details class="st-alerta st-sinretirar"><summary>⏰ <b>' + l.length + ' equipo(s) sin retirar</b> hace más de 30 días' + (n(60) ? ' · ' + n(60) + ' con más de 60' : '') + (n(90) ? ' · <b>' + n(90) + ' con más de 90</b>' : '') + ' (tu plazo: ' + plazo + ' días)</summary>' +
+      l.map(o => { const tel = String(o.telefono || '').replace(/\D/g, ''), d = diasDesde(o.listoDesde);
+        const msj = 'Hola ' + String(o.cliente).split(' ')[0] + ', tu ' + o.marca + ' ' + o.modelo + ' (orden #' + o.numero + ') está listo desde hace ' + d + ' días. Recordá que el plazo para retirarlo es de ' + plazo + ' días. ' + linkConsulta(o);
+        return '<div class="st-sr-fila"><button class="st-link" data-orden="' + esc(o.id) + '">#' + esc(o.numero) + ' ' + esc(o.marca + ' ' + o.modelo) + ' · ' + esc(o.cliente) + '</button> <span class="chip' + (d >= 90 ? ' c-mal' : d >= 60 ? ' c-warn' : '') + '">' + d + ' días</span> ' +
+          '<a class="btn-sec" target="_blank" rel="noopener" href="https://wa.me/' + (tel.length === 10 ? '549' + tel : tel) + '?text=' + encodeURIComponent(msj) + '">💬 Recordar</a></div>'; }).join('') + '</details>';
+  }
   function pintarTablero() {
     const l = filtradas();
-    $('st-cuerpo').innerHTML = '<div class="st-tablero">' + ABIERTOS.map(e => {
+    $('st-cuerpo').innerHTML = bloqueSinRetirar() + '<div class="st-tablero">' + ABIERTOS.map(e => {
       const de = l.filter(o => o.estado === e);
       return '<div class="st-col"><h4><span class="st-punto" style="background:' + COLOR[e] + '"></span>' + esc(e) + ' <small>' + de.length + '</small></h4>' + (de.map(tarjeta).join('') || '<div class="st-vacio">—</div>') + '</div>';
     }).join('') + '</div>';
@@ -197,7 +212,7 @@
       '<div><h4>Falla</h4><p>' + esc(o.falla) + '</p>' + ((o.accesorios || []).length ? '<p><b>Deja:</b> ' + esc(o.accesorios.join(', ')) + '</p>' : '') + ((o.estadoFisico || []).length ? '<p><b>Estado:</b> ' + esc(o.estadoFisico.join(', ')) + '</p>' : '') + '</div>' +
       '<div><h4>Taller</h4><p>Ingresó ' + esc(o.fecha) + (o.tecnico ? '<br>Técnico: ' + esc(o.tecnico) : '<br>Sin técnico asignado') + (o.fechaEstimada ? '<br>Estimado: ' + esc(o.fechaEstimada) : '') + '</p></div></div>' +
       ((o.fotos || []).length ? '<div class="st-fotos">' + o.fotos.map(u => '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="Foto del equipo"></a>').join('') + '</div>' : '') +
-      bloquePresupuesto(o) + bloqueCobros(o) +
+      bloquePresupuesto(o) + bloqueCobros(o) + bloqueFactura(o) +
       (cerrada ? '' : '<h4>Cambiar estado</h4>') + '<div class="st-estados">' + siguientes.map(e => '<button class="btn-sec" data-estado="' + esc(e) + '" style="border-color:' + COLOR[e] + ';color:' + COLOR[e] + '">' + esc(e) + '</button>').join('') + '</div>' +
       '<div class="st-acciones"><a class="btn" href="' + esc(wa) + '" target="_blank" rel="noopener">💬 Avisar por WhatsApp</a> <button class="btn-sec" id="st-editar">Editar datos</button>' +
       (D.rol !== 'tecnico' && ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0 ? ' <button class="btn-sec" id="st-garantia">Reingreso por garantía</button>' : '') + '</div>' +
@@ -208,7 +223,7 @@
     $('st-volver').addEventListener('click', () => { vista = 'tablero'; pintar(); });
     $('st-editar').addEventListener('click', () => { vista = 'nueva'; pintarFormulario(o); });
     const g = $('st-garantia'); if (g) g.addEventListener('click', () => { vista = 'nueva'; pintarFormulario(Object.assign({}, o, { id: '', numero: '', fotos: [], falla: '', ordenOriginal: o.id })); $('st-form').dataset.original = o.id; });
-    activarPresupuesto(o); activarCobros(o);
+    activarPresupuesto(o); activarCobros(o); activarFactura(o);
     try { const fmt = localStorage.getItem('st_formato'); if (fmt) $('st-formato').value = fmt; } catch (e) {}
     $('st-formato').addEventListener('change', e => { try { localStorage.setItem('st_formato', e.target.value); } catch (er) {} });
     $('st-imp-ingreso').addEventListener('click', () => imprimir(o, 'ingreso'));
@@ -227,6 +242,11 @@
 
   /* ───────── mensajes de WhatsApp según el estado ───────── */
   function mensajeWhatsapp(o) {
+    const link = linkConsulta(o), base = mensajeBase(o);
+    if (!link) return base;
+    return base + (o.estado === 'Presupuestado' ? ' Podés verlo y aprobarlo acá: ' : ' Seguí tu orden acá: ') + link;
+  }
+  function mensajeBase(o) {
     const nom = String(o.cliente || '').split(' ')[0], eq = o.marca + ' ' + o.modelo, num = o.numero ? ' (orden #' + o.numero + ')' : '';
     const saldo = Number(o.total || 0) - pagado(o);
     switch (o.estado) {
@@ -293,7 +313,9 @@
       (cerrada ? (o.venceGarantia ? '<p>🛡 Garantía hasta el <b>' + esc(o.venceGarantia) + '</b> (' + esc(o.garantiaDias) + ' días)</p>' : '') :
       '<div class="st-cobros"><form id="st-sena" class="st-grid"><label class="campo">Seña / pago a cuenta<input name="monto" type="number" min="1" step="0.01" required></label><label class="campo">Medio<select name="medio">' + medios + '</select></label><button class="btn-sec">Registrar seña</button></form>' +
       '<form id="st-entrega" class="st-grid"><label class="campo">Cobra al entregar<input name="cobro" type="number" min="0" step="0.01" value="' + saldo + '"></label><label class="campo">Medio<select name="medio">' + medios + '</select></label>' +
-      '<label class="campo">Garantía (días)<input name="garantiaDias" type="number" min="0" max="730" value="' + esc(D.conf.garantiaDias) + '"></label><button class="btn">Entregar equipo</button></form>' +
+      '<label class="campo">Garantía (días)<input name="garantiaDias" type="number" min="0" max="730" value="' + esc(D.conf.garantiaDias) + '"></label>' +
+      (D.arca && D.arca.configurada ? '<label class="st-chk"><input type="checkbox" name="facturar"' + (D.arca.automatica ? ' checked' : '') + '> Emitir factura ' + esc(D.arca.tipo) + '</label><label class="campo">DNI o CUIT (vacío = consumidor final)<input name="docNro" inputmode="numeric" maxlength="13" value="' + esc(o.dni || '') + '"></label>' : '') +
+      '<button class="btn">Entregar equipo</button></form>' +
       '<form id="st-sinrep" class="st-grid"><label class="campo">Cargo por revisión<input name="cargo" type="number" min="0" step="0.01" value="0"></label><label class="campo">Medio<select name="medio">' + medios + '</select></label><button class="btn-sec">Devolver sin reparar</button></form></div>' +
       '<p class="st-nota">Al entregar se descuentan del stock los repuestos del presupuesto. Los cobros necesitan internet.</p>');
   }
@@ -301,13 +323,144 @@
     const confirmar = b => { if (b.dataset.ok) return true; b.dataset.ok = '1'; const t = b.textContent; b.textContent = '¿Confirmás? Tocá de nuevo'; setTimeout(() => { delete b.dataset.ok; b.textContent = t; }, 4000); return false; };
     const enviar = async (f, accion, datos, msj) => {
       const b = f.querySelector('button'); if (!confirmar(b)) return; b.disabled = true;
-      try { const r = await ST_API.llamar(Object.assign({ accion: accion, id: o.id }, { datos: datos })); D = r; ST_API.avisar(msj + ((r.avisosStock || []).length ? ' · Stock: ' + r.avisosStock.join('; ') : '')); abrirOrden(o.id); }
+      try { const r = await ST_API.llamar(Object.assign({ accion: accion, id: o.id }, { datos: datos })); D = r; ST_API.avisar(msj + (r.factura ? ' · Factura ' + r.factura.letra + ' ' + r.factura.numero : '') + (r.avisoFactura ? ' · ' + r.avisoFactura : '') + ((r.avisosStock || []).length ? ' · Stock: ' + r.avisosStock.join('; ') : '')); abrirOrden(o.id); }
       catch (err) { ST_API.avisar(err.message); b.disabled = false; }
     };
     const s = $('st-sena'); if (s) s.addEventListener('submit', e => { e.preventDefault(); enviar(s, 'stCobrar', { monto: s.monto.value, medio: s.medio.value, idPago: s.dataset.id || (s.dataset.id = idUnico('p')) }, 'Seña registrada'); });
-    const en = $('st-entrega'); if (en) en.addEventListener('submit', e => { e.preventDefault(); enviar(en, 'stEntregar', { cobro: en.cobro.value, medio: en.medio.value, garantiaDias: en.garantiaDias.value, idPago: en.dataset.id || (en.dataset.id = idUnico('e')) }, 'Equipo entregado'); });
+    const en = $('st-entrega'); if (en) en.addEventListener('submit', e => { e.preventDefault(); enviar(en, 'stEntregar', { cobro: en.cobro.value, medio: en.medio.value, garantiaDias: en.garantiaDias.value, idPago: en.dataset.id || (en.dataset.id = idUnico('e')),
+      facturar: !!(en.facturar && en.facturar.checked), docNro: en.docNro ? en.docNro.value : '' }, 'Equipo entregado'); });
     const sr = $('st-sinrep'); if (sr) sr.addEventListener('submit', e => { e.preventDefault(); enviar(sr, 'stEntregar', { sinReparar: true, cargo: sr.cargo.value, medio: sr.medio.value, idPago: sr.dataset.id || (sr.dataset.id = idUnico('d')) }, 'Devuelto sin reparar'); });
   }
+
+  function qrSvg(texto) { try { if (!window.qrcode) return ''; const q = qrcode(0, 'M'); q.addData(texto); q.make(); return q.createSvgTag({ cellSize: 2, margin: 0 }); } catch (e) { return ''; } }
+
+  /* ───────── factura electrónica (ARCA) ───────── */
+  function emisorArca() { const a = D.arca || {}; return { razonSocial: a.razonSocial, cuit: a.cuit, domicilio: a.domicilio, condicionIva: a.tipo === 'B' ? 'Responsable inscripto' : 'Monotributo', inicioActividades: a.inicioActividades, nombre: (window.ST_API && ST_API.negocio) || '' }; }
+  function itemsFactura(o, total) {
+    const p = o.presupuesto, its = p && p.items ? p.items.map(i => ({ producto: i.desc, cantidad: i.cant, precio: i.precio })) : [];
+    const suma = its.reduce((s, i) => s + i.cantidad * i.precio, 0);
+    return its.length && Math.abs(suma - total) < 0.01 ? its : [{ producto: 'Reparación ' + o.marca + ' ' + o.modelo + ' (orden #' + o.numero + ')', cantidad: 1, precio: total }];
+  }
+  function bloqueFactura(o) {
+    if (D.rol === 'tecnico' || !D.arca) return '';
+    const cerrada = ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0;
+    if (o.factura && o.factura.cae) return '<h4>Factura</h4><p>Factura ' + esc(o.facturaId || o.factura.letra + ' ' + o.factura.numero) + ' · CAE ' + esc(o.factura.cae) + ' · ' + plata(o.factura.total) + (o.factura.ambiente === 'Pruebas' ? ' <span class="chip c-warn">pruebas</span>' : '') + '</p>' +
+      '<div class="st-acciones"><button class="btn-sec" id="st-fac-imp">🧾 Imprimir factura</button>' + (o.notaCredito && o.notaCredito.cae ? ' <button class="btn-sec" id="st-nc-imp">Imprimir nota de crédito</button>' : ' <button class="btn-sec" id="st-nc">Anular con nota de crédito</button>') + '</div>';
+    if (!cerrada || !pagado(o)) return '';
+    if (!D.arca.configurada) return '<p class="st-nota">Para facturar, configurá ARCA en Servicio técnico › Ajustes.</p>';
+    return '<h4>Factura</h4><form id="st-fac" class="st-grid"><label class="campo">DNI o CUIT (vacío = consumidor final)<input name="docNro" inputmode="numeric" maxlength="13" value="' + esc(o.dni || '') + '"></label><button class="btn-sec">Emitir factura ' + esc(D.arca.tipo) + ' por ' + plata(pagado(o)) + '</button></form>';
+  }
+  function activarFactura(o) {
+    const f = $('st-fac');
+    if (f) f.addEventListener('submit', async e => {
+      e.preventDefault(); const b = f.querySelector('button'); b.disabled = true; ST_API.avisar('Pidiendo CAE a ARCA…');
+      try { const r = await ST_API.llamar({ accion: 'stFacturar', id: o.id, datos: { docNro: f.docNro.value } }); D = r.datos; ST_API.avisar('Factura ' + r.factura.letra + ' ' + r.factura.numero + ' emitida'); abrirOrden(o.id); imprimirFactura(D.ordenes.find(x => x.id === o.id), 'factura'); }
+      catch (err) { ST_API.avisar('No se pudo facturar: ' + err.message); b.disabled = false; }
+    });
+    const fi = $('st-fac-imp'); if (fi) fi.addEventListener('click', () => imprimirFactura(o, 'factura'));
+    const ni = $('st-nc-imp'); if (ni) ni.addEventListener('click', () => imprimirFactura(o, 'nc'));
+    const nc = $('st-nc');
+    if (nc) nc.addEventListener('click', async () => {
+      if (!nc.dataset.ok) { nc.dataset.ok = '1'; nc.textContent = '¿Seguro? Tocá de nuevo'; setTimeout(() => { delete nc.dataset.ok; nc.textContent = 'Anular con nota de crédito'; }, 4000); return; }
+      nc.disabled = true;
+      try { const r = await ST_API.llamar({ accion: 'stNotaCredito', id: o.id }); D = r.datos; ST_API.avisar('Nota de crédito emitida'); abrirOrden(o.id); }
+      catch (err) { ST_API.avisar(err.message); nc.disabled = false; }
+    });
+  }
+  function imprimirFactura(o, cual) {
+    if (!window.ArcaCliente) { ST_API.avisar('No se pudo cargar el módulo de facturas'); return; }
+    const f = cual === 'nc' ? o.notaCredito : o.factura;
+    ArcaCliente.imprimir(Object.assign({}, f, { items: itemsFactura(o, Number(f.total)), nombreCliente: o.cliente }), emisorArca());
+  }
+  function panelArca() {
+    const c = D.arca || {};
+    return '<form id="st-arca" class="st-form"><h3>🧾 Factura electrónica (ARCA)</h3><p class="st-nota">Factura C (monotributo) o B (responsable inscripto) con CAE y QR, directo con ARCA y sin costo. Si ya la configuraste en otra app, igual hay que hacerlo acá (cada app usa su certificado).</p><div class="st-grid">' +
+      '<label class="campo">CUIT<input name="cuit" inputmode="numeric" maxlength="13" value="' + esc(c.cuit || '') + '"></label>' +
+      '<label class="campo">Razón social<input name="razonSocial" maxlength="80" value="' + esc(c.razonSocial || '') + '"></label>' +
+      '<label class="campo">Domicilio comercial<input name="domicilio" maxlength="120" value="' + esc(c.domicilio || '') + '"></label>' +
+      '<label class="campo">Condición<select name="tipo"><option value="C">Monotributo (Factura C)</option><option value="B"' + (c.tipo === 'B' ? ' selected' : '') + '>Responsable inscripto (Factura B)</option></select></label>' +
+      '<label class="campo">Punto de venta<input name="puntoVenta" type="number" min="1" value="' + esc(c.puntoVenta || 1) + '"></label>' +
+      '<label class="campo">Ambiente<select name="produccion"><option value="">Pruebas (homologación)</option><option value="1"' + (c.produccion ? ' selected' : '') + '>Producción</option></select></label>' +
+      '<label class="campo">Inicio de actividades<input name="inicioActividades" type="date" value="' + esc(c.inicioActividades || '') + '"></label></div>' +
+      '<label class="st-chk"><input type="checkbox" name="automatica"' + (c.automatica ? ' checked' : '') + '> Marcar "Emitir factura" por defecto al entregar</label>' +
+      '<button class="btn" type="submit">Guardar datos</button>' +
+      '<ol class="st-pasos"><li><b>Generá el pedido de certificado</b> (se crea en este equipo): <button class="btn-sec" type="button" id="st-arca-csr">Generar y descargar .csr</button></li>' +
+      '<li>En <a href="https://auth.afip.gob.ar/contribuyente_/login.xhtml" target="_blank" rel="noopener">ARCA</a> › Administración de certificados digitales › agregá el alias <b>tuappdenegocio' + esc(String(c.cuit || '').slice(-4)) + '</b>, subí el .csr y descargá el .crt.</li>' +
+      '<li>ARCA › Administrador de relaciones › Nueva relación › <b>Facturación electrónica</b> para ese alias. Creá el punto de venta tipo <b>Web Services</b>.</li>' +
+      '<li><b>Subí el certificado:</b> <input type="file" id="st-arca-crt" accept=".crt,.pem,.cer"></li>' +
+      '<li><button class="btn-sec" type="button" id="st-arca-probar">Probar conexión</button> <span id="st-arca-estado">' + (c.configurada ? '✓ Certificado cargado, vence ' + esc(c.certVence) + ' · ' + (c.produccion ? 'Producción' : 'Pruebas') : c.tieneClave ? 'Falta subir el certificado' : 'Sin configurar') + '</span></li></ol></form>';
+  }
+  function activarArca() {
+    const f = $('st-arca'); if (!f) return;
+    const datos = () => ({ cuit: f.cuit.value, razonSocial: f.razonSocial.value, domicilio: f.domicilio.value, tipo: f.tipo.value, puntoVenta: Number(f.puntoVenta.value) || 1, produccion: f.produccion.value === '1', inicioActividades: f.inicioActividades.value, automatica: f.automatica.checked });
+    const guardar = async extra => { const r = await ST_API.llamar({ accion: 'arcaGuardar', datos: Object.assign(datos(), extra || {}) }); D.arca = r.arca; pintarAjustes(); };
+    f.addEventListener('submit', async e => { e.preventDefault(); try { await guardar(); ST_API.avisar('Datos de facturación guardados'); } catch (err) { ST_API.avisar(err.message); } });
+    $('st-arca-csr').addEventListener('click', async ev => {
+      const b = ev.target, d = datos(); if (!d.razonSocial || !d.cuit) { ST_API.avisar('Completá CUIT y razón social'); return; }
+      if (D.arca && D.arca.tieneClave && !b.dataset.ok) { b.dataset.ok = '1'; b.textContent = 'El certificado anterior dejará de servir. Tocá de nuevo'; return; }
+      try { const p = await ArcaCliente.generarPedido(d); await guardar({ clave: p.clavePem }); ArcaCliente.descargar('pedido-arca-' + d.cuit.replace(/\D/g, '') + '.csr', p.csrPem); ST_API.avisar('Pedido descargado: seguí en ARCA'); }
+      catch (err) { ST_API.avisar(err.message); }
+    });
+    $('st-arca-crt').addEventListener('change', async ev => {
+      const a = ev.target.files[0]; ev.target.value = ''; if (!a) return;
+      const texto = await a.text(); if (!/BEGIN CERTIFICATE/.test(texto)) { ST_API.avisar('Ese archivo no es un certificado .crt de ARCA'); return; }
+      try { await guardar({ cert: texto }); ST_API.avisar('Certificado cargado'); } catch (err) { ST_API.avisar(err.message); }
+    });
+    $('st-arca-probar').addEventListener('click', async () => {
+      $('st-arca-estado').textContent = 'Conectando…';
+      try { const r = await ST_API.llamar({ accion: 'arcaProbar' }); $('st-arca-estado').textContent = '✓ Conectado (' + r.ambiente + '). Último comprobante: ' + r.ultimo; }
+      catch (err) { $('st-arca-estado').textContent = err.message; }
+    });
+  }
+
+  /* ───────── registro para la Ley 6.009 (CABA) ───────── */
+  const COLS_REGISTRO = [['numero', 'Orden'], ['fecha', 'Fecha de recepción'], ['hora', 'Hora'], ['operacion', 'Operación'], ['cliente', 'Entrega el equipo'], ['dni', 'DNI'], ['telefono', 'Teléfono'],
+    ['tipo', 'Tipo'], ['marca', 'Marca'], ['modelo', 'Modelo'], ['color', 'Color'], ['imei', 'IMEI'], ['serie', 'N.º de serie'], ['estadoFisico', 'Estado y signos'], ['accesorios', 'Accesorios'],
+    ['falla', 'Falla declarada'], ['repuestos', 'Repuestos usados'], ['estado', 'Estado'], ['egreso', 'Fecha de egreso'], ['consultaEnacom', 'Consulta ENACOM'], ['registroAgc', 'Cargado en AGC'], ['tecnico', 'Técnico']];
+  function filasRegistro(desde, hasta) {
+    return D.ordenes.filter(o => o.numero && (!desde || o.fecha >= desde) && (!hasta || o.fecha <= hasta)).sort((a, b) => Number(a.numero) - Number(b.numero)).map(o => ({
+      numero: o.numero, fecha: o.fecha, hora: o.creado ? new Date(Number(o.creado)).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '', operacion: o.garantia ? 'Reparación (garantía)' : 'Reparación',
+      cliente: o.cliente, dni: o.dni, telefono: o.telefono, tipo: o.tipo, marca: o.marca, modelo: o.modelo, color: o.color, imei: o.imei, serie: o.serie,
+      estadoFisico: (o.estadoFisico || []).join(', '), accesorios: (o.accesorios || []).join(', '), falla: o.falla,
+      repuestos: ((o.presupuesto && o.presupuesto.items) || []).filter(i => i.tipo === 'repuesto').map(i => i.desc + (i.cant > 1 ? ' x' + i.cant : '')).join(', '),
+      estado: o.estado, egreso: o.entregado || '', consultaEnacom: o.consultaEnacom ? 'Sí' : 'No', registroAgc: o.registroAgc ? 'Sí' : 'No', tecnico: o.tecnico || '' }));
+  }
+  function pintarRegistro() {
+    const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), mes = hoy.slice(0, 8) + '01';
+    const desde = ($('st-reg-desde') || {}).value || mes, hasta = ($('st-reg-hasta') || {}).value || hoy;
+    const filas = filasRegistro(desde, hasta), faltan = filas.filter(f => f.registroAgc === 'No').length;
+    $('st-cuerpo').innerHTML = '<div class="st-form"><h3>Registro de equipos recibidos</h3><p class="st-nota">Libro con los datos que pide la Ley 6.009 de CABA (art. 20): identificación del equipo, de quien lo entrega, fechas de recepción y egreso, y repuestos usados. ' +
+      '<b>No reemplaza la carga en el registro oficial de la AGC</b>: te lo deja armado para cargarlo o presentarlo.</p><div class="st-grid">' +
+      '<label class="campo">Desde<input type="date" id="st-reg-desde" value="' + esc(desde) + '"></label><label class="campo">Hasta<input type="date" id="st-reg-hasta" value="' + esc(hasta) + '"></label></div>' +
+      '<p><b>' + filas.length + '</b> equipo(s)' + (faltan ? ' · <span class="chip c-warn">' + faltan + ' sin marcar como cargado en AGC</span>' : '') + '</p>' +
+      '<div class="st-acciones"><button class="btn" id="st-reg-xlsx">Descargar Excel</button> <button class="btn-sec" id="st-reg-csv">Descargar CSV</button> <button class="btn-sec" id="st-reg-pdf">Imprimir / PDF</button></div>' +
+      (filas.length ? '<div class="st-reg-tabla"><table class="st-pres"><thead><tr><th>Orden</th><th>Fecha</th><th>Equipo</th><th>IMEI / serie</th><th>Entrega</th><th>Egreso</th><th>AGC</th></tr></thead><tbody>' +
+        filas.map(f => '<tr><td>#' + esc(f.numero) + '</td><td>' + esc(f.fecha) + '</td><td>' + esc(f.marca + ' ' + f.modelo) + '</td><td>' + esc(f.imei || f.serie) + '</td><td>' + esc(f.cliente) + (f.dni ? '<br><small>DNI ' + esc(f.dni) + '</small>' : '') + '</td><td>' + esc(f.egreso || '—') + '</td><td>' + esc(f.registroAgc) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="st-nota">No hay equipos recibidos en esas fechas.</p>') + '</div>';
+    ['st-reg-desde', 'st-reg-hasta'].forEach(id => $(id).addEventListener('change', pintarRegistro));
+    const nombre = 'registro-equipos-' + desde + '-a-' + hasta;
+    $('st-reg-csv').addEventListener('click', () => {
+      const celda = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+      const csv = '\ufeff' + [COLS_REGISTRO.map(c => celda(c[1])).join(';')].concat(filas.map(f => COLS_REGISTRO.map(c => celda(f[c[0]])).join(';'))).join('\r\n');
+      descargarArchivo(nombre + '.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    });
+    $('st-reg-xlsx').addEventListener('click', async () => {
+      try {
+        if (!window.XLSX) await new Promise((ok, mal) => { const sc = document.createElement('script'); sc.src = '/vendor/xlsx-0.20.3.full.min.js'; sc.onload = ok; sc.onerror = () => mal(new Error('No se pudo cargar Excel (¿sin internet?)')); document.head.appendChild(sc); });
+        const hoja = XLSX.utils.aoa_to_sheet([COLS_REGISTRO.map(c => c[1])].concat(filas.map(f => COLS_REGISTRO.map(c => String(f[c[0]] ?? '')))));
+        const libro = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(libro, hoja, 'Registro'); XLSX.writeFile(libro, nombre + '.xlsx');
+      } catch (err) { ST_API.avisar(err.message); }
+    });
+    $('st-reg-pdf').addEventListener('click', () => {
+      const negocio = (window.ST_API && ST_API.negocio) || '';
+      const html = '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(nombre) + '</title><style>@page{size:A4 landscape;margin:10mm}body{font:9px/1.3 system-ui,Arial,sans-serif}h1{font-size:14px;margin:0}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #999;padding:3px;vertical-align:top;text-align:left}th{background:#eee}</style></head><body>' +
+        '<h1>Registro de equipos recibidos para reparación — ' + esc(negocio) + '</h1><div>' + esc(D.conf.domicilio || '') + ' · Período ' + esc(desde) + ' a ' + esc(hasta) + ' · Ley 6.009 CABA (art. 20)</div>' +
+        '<table><thead><tr>' + COLS_REGISTRO.map(c => '<th>' + esc(c[1]) + '</th>').join('') + '</tr></thead><tbody>' + filas.map(f => '<tr>' + COLS_REGISTRO.map(c => '<td>' + esc(f[c[0]]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></body></html>';
+      let fr = document.getElementById('st-print'); if (fr) fr.remove();
+      fr = document.createElement('iframe'); fr.id = 'st-print'; fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(fr);
+      fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) {} }; fr.srcdoc = html;
+    });
+  }
+  function descargarArchivo(nombre, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 
   /* ───────── comprobantes (ticket 58/80 mm o A4) ───────── */
   function imprimir(o, tipo) {
@@ -327,6 +480,7 @@
       (tipo === 'entrega' ? (o.venceGarantia ? '<h2>Garantía</h2><div>' + esc(o.garantiaDias) + ' días, hasta el ' + esc(o.venceGarantia) + '. Cubre la reparación realizada; no cubre golpes, humedad ni intervención de terceros.</div>' : '<div>Equipo devuelto sin reparar.</div>') : '') +
       (tipo === 'ingreso' && c.condiciones ? '<h2>Condiciones</h2><div class="mut">' + esc(c.condiciones).replace(/\n/g, '<br>') + '</div>' : '') +
       (tipo === 'ingreso' && c.plazoRetiroDias ? '<div class="mut">Plazo para retirar: ' + esc(c.plazoRetiroDias) + ' días desde el aviso.</div>' : '') +
+      (tipo === 'ingreso' && linkConsulta(o) ? '<h2>Seguí tu reparación</h2><div style="display:flex;gap:8px;align-items:center">' + qrSvg(linkConsulta(o)) + '<div class="mut">Escaneá el código o entrá a tuappdenegocio.com.ar/telefonos/orden.html con tu número de orden y los últimos 4 de tu teléfono.</div></div>' : '') +
       '<div class="firma">Firma del cliente</div></body></html>';
     let fr = document.getElementById('st-print'); if (fr) fr.remove();
     fr = document.createElement('iframe'); fr.id = 'st-print'; fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(fr);
@@ -360,7 +514,7 @@
       '<label class="campo">Condiciones que salen en el comprobante<textarea name="condiciones" rows="4" maxlength="1200">' + esc(c.condiciones) + '</textarea></label>' +
       '<button class="btn" type="submit">Guardar</button></form>' +
       '<form id="st-tec" class="st-form"><h3>Técnicos</h3><p class="st-nota">Cada técnico entra al panel con su propia clave y solo ve sus órdenes (no ve caja, stock ni reportes de ingresos).</p><div id="st-tec-lista">' +
-      D.tecnicos.map(t => filaTecnico(t)).join('') + '</div><button class="btn-sec" type="button" id="st-tec-mas">+ Agregar técnico</button> <button class="btn" type="submit">Guardar técnicos</button></form>';
+      D.tecnicos.map(t => filaTecnico(t)).join('') + '</div><button class="btn-sec" type="button" id="st-tec-mas">+ Agregar técnico</button> <button class="btn" type="submit">Guardar técnicos</button></form>' + panelArca();
     $('st-conf').addEventListener('submit', async e => {
       e.preventDefault(); const f = e.target;
       try { const r = await ST_API.llamar({ accion: 'stConf', datos: { domicilio: f.domicilio.value, garantiaDias: f.garantiaDias.value, plazoRetiroDias: f.plazoRetiroDias.value, caba: f.caba.checked, condiciones: f.condiciones.value } }); D.conf = r.conf; ST_API.avisar('Datos del local guardados'); }
@@ -374,6 +528,7 @@
       catch (err) { ST_API.avisar(err.message); }
     });
     document.getElementById('st-tec-lista').addEventListener('click', e => { const b = e.target.closest('[data-quitar]'); if (b) b.closest('.st-tec-fila').remove(); });
+    activarArca();
   }
   function filaTecnico(t) {
     return '<div class="st-tec-fila st-grid" data-id="' + esc(t.id) + '"><label class="campo">Nombre<input class="t-nombre" maxlength="40" value="' + esc(t.nombre) + '"></label>' +

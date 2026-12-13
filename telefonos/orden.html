@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Estado de tu reparación</title>
+<meta name="theme-color" content="#111827">
+<style>
+:root{--c:#2563eb;--bg:#f4f6fb;--card:#fff;--ink:#111827;--mut:#5b6474;--line:#e5e7eb;--ok:#15803d;--mal:#b91c1c}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+.top{display:flex;align-items:center;gap:12px;margin:8px 0 16px}.top img{width:48px;height:48px;border-radius:12px;object-fit:cover;background:#fff}.top b{font-size:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:0 0 10px}.mut{color:var(--mut)}
+.estado{display:inline-block;padding:4px 12px;border-radius:999px;font-weight:700;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c)}
+.pasos{list-style:none;padding:0;margin:12px 0 0}.pasos li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;color:var(--mut)}.pasos li.hecho{color:var(--ink)}
+.pasos li::before{content:"";flex:none;width:14px;height:14px;margin-top:5px;border-radius:50%;border:2px solid var(--line)}.pasos li.hecho::before{background:var(--c);border-color:var(--c)}
+table{width:100%;border-collapse:collapse}td{padding:6px 0;border-bottom:1px solid var(--line)}.r{text-align:right;white-space:nowrap}
+label{display:block;font-weight:600;font-size:14px;margin-bottom:10px}input{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;margin-top:4px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 18px;border-radius:12px;border:1px solid var(--c);background:var(--c);color:#fff;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+.btn.sec{background:#fff;color:var(--c)}.btn.rojo{background:#fff;color:var(--mal);border-color:var(--mal)}.botones{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.error{color:var(--mal);min-height:1.4em}.ok{color:var(--ok);font-weight:700}
+footer{text-align:center;color:var(--mut);font-size:13px;margin:20px 0}
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+<main>
+  <div class="top" id="marca"></div>
+  <section id="buscar" class="card" hidden>
+    <h1>Consultá tu reparación</h1>
+    <p class="mut">Escribí el número de orden que figura en tu comprobante y los últimos 4 números de tu teléfono.</p>
+    <form id="fBuscar">
+      <label>Número de orden<input name="orden" inputmode="numeric" required maxlength="8"></label>
+      <label>Últimos 4 de tu teléfono<input name="tel" inputmode="numeric" required maxlength="4" minlength="4"></label>
+      <button class="btn">Consultar</button>
+      <p class="error" id="eBuscar"></p>
+    </form>
+  </section>
+  <section id="resultado"></section>
+  <footer>Hecho con Tu App de Negocio</footer>
+</main>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const plata = n => '$ ' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+  const q = new URLSearchParams(location.search), token = (q.get('t') || '').replace(/[^a-f0-9]/gi, '');
+  const PASOS = ['Ingresado', 'En diagnóstico', 'Presupuestado', 'Aprobado', 'En reparación', 'Listo para retirar', 'Entregado'];
+  async function llamar(d) {
+    const r = await fetch(URL_SCRIPT, { method: 'POST', body: JSON.stringify(Object.assign({ negocio: NEGOCIO }, d)) });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error || 'No se pudo consultar'); return j;
+  }
+  function pintar(r, aviso) {
+    const n = r.negocio || {}, o = r.orden;
+    if (/^#[0-9a-f]{6}$/i.test(n.colorPrincipal || '')) document.documentElement.style.setProperty('--c', n.colorPrincipal);
+    $('marca').innerHTML = (n.logo ? '<img src="' + esc(n.logo) + '" alt="">' : '') + '<b>' + esc(n.nombre || 'Servicio técnico') + '</b>';
+    document.title = 'Orden #' + o.numero + ' · ' + (n.nombre || 'Servicio técnico');
+    $('buscar').hidden = true;
+    const idx = PASOS.indexOf(o.estado), wa = n.whatsapp ? 'https://wa.me/' + n.whatsapp + '?text=' + encodeURIComponent('Hola, consulto por mi orden #' + o.numero + ' (' + o.equipo + ').') : '';
+    const p = o.presupuesto;
+    $('resultado').innerHTML =
+      '<div class="card"><p class="mut" style="margin:0">Hola ' + esc(o.cliente) + ', esta es tu orden</p><h1>#' + esc(o.numero) + ' · ' + esc(o.equipo) + '</h1>' +
+      (o.imei ? '<p class="mut" style="margin:0">IMEI terminado en ' + esc(o.imei.replace('…', '')) + '</p>' : '') +
+      '<p style="margin:10px 0 0"><span class="estado">' + esc(o.estado) + '</span></p>' + (aviso ? '<p class="ok">' + esc(aviso) + '</p>' : '') +
+      (o.estado === 'Rechazado' || o.estado === 'Devuelto sin reparar' ? '' : '<ul class="pasos">' + PASOS.map((s, i) => '<li class="' + (i <= idx ? 'hecho' : '') + '">' + esc(s) + '</li>').join('') + '</ul>') +
+      '<p class="mut">Ingresó el ' + esc(o.fecha) + (o.fechaEstimada && idx < 5 ? ' · fecha estimada ' + esc(o.fechaEstimada) : '') + '</p></div>' +
+      (p ? '<div class="card"><h2>Presupuesto</h2><table>' + p.items.map(i => '<tr><td>' + esc(i.desc) + (i.cant > 1 ? ' × ' + i.cant : '') + '</td><td class="r">' + plata(i.importe) + '</td></tr>').join('') +
+        '<tr><td><b>Total</b></td><td class="r"><b>' + plata(p.total) + '</b></td></tr>' + (o.pagado ? '<tr><td>Pagado</td><td class="r">' + plata(o.pagado) + '</td></tr><tr><td><b>Saldo</b></td><td class="r"><b>' + plata(o.saldo) + '</b></td></tr>' : '') + '</table>' +
+        (p.nota ? '<p class="mut">' + esc(p.nota) + '</p>' : '') +
+        (o.puedeAprobar && token ? '<div class="botones"><button class="btn" id="bAprobar">Aprobar presupuesto</button><button class="btn rojo" id="bRechazar">No, gracias</button></div><p class="error" id="eResp"></p>' : '') + '</div>' : '') +
+      (o.estado === 'Listo para retirar' ? '<div class="card"><h2>¡Ya podés retirarlo!</h2><p>' + (n.direccion ? 'Te esperamos en <b>' + esc(n.direccion) + '</b>' : '') + (n.horario ? ' · ' + esc(n.horario) : '') + '.</p>' + (o.saldo ? '<p>Saldo a pagar: <b>' + plata(o.saldo) + '</b></p>' : '') + (n.plazoRetiroDias ? '<p class="mut">Tenés ' + esc(n.plazoRetiroDias) + ' días para retirarlo.</p>' : '') + '</div>' : '') +
+      (o.venceGarantia ? '<div class="card"><h2>Garantía</h2><p>Tu reparación tiene garantía hasta el <b>' + esc(o.venceGarantia) + '</b>.</p></div>' : '') +
+      (wa ? '<div class="card"><a class="btn sec" href="' + esc(wa) + '" target="_blank" rel="noopener">💬 Escribirnos por WhatsApp</a></div>' : '');
+    const resp = async (respuesta, b) => {
+      if (!b.dataset.ok) { b.dataset.ok = '1'; const t = b.textContent; b.textContent = '¿Confirmás? Tocá de nuevo'; setTimeout(() => { delete b.dataset.ok; b.textContent = t; }, 4000); return; }
+      b.disabled = true;
+      try { const j = await llamar({ accion: 'stConsultaResponder', t: token, respuesta }); pintar(j, respuesta === 'aprobar' ? '¡Gracias! Avisamos al taller que aprobaste el presupuesto.' : 'Listo, avisamos al taller.'); }
+      catch (e) { $('eResp').textContent = e.message; b.disabled = false; }
+    };
+    const a = $('bAprobar'); if (a) a.addEventListener('click', () => resp('aprobar', a));
+    const rz = $('bRechazar'); if (rz) rz.addEventListener('click', () => resp('rechazar', rz));
+  }
+  $('fBuscar').addEventListener('submit', async e => {
+    e.preventDefault(); $('eBuscar').textContent = '';
+    try { pintar(await llamar({ accion: 'stConsulta', orden: e.target.orden.value, tel: e.target.tel.value })); }
+    catch (err) { $('eBuscar').textContent = err.message; }
+  });
+  if (!NEGOCIO) { $('resultado').innerHTML = '<div class="card"><h1>Link incompleto</h1><p>Pedile al local el link de tu orden.</p></div>'; return; }
+  if (token) llamar({ accion: 'stConsulta', t: token }).then(r => pintar(r)).catch(e => { $('buscar').hidden = false; $('eBuscar').textContent = e.message; });
+  else $('buscar').hidden = false;
+})();
+</script>
+</body>
+</html>

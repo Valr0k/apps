@@ -1,0 +1,42 @@
+// ST: factura ARCA (simulada), consulta pública con límites y respuesta del cliente
+const vm = require('vm');
+const { crear } = require('./sim_tec');
+const S = crear(); S.alta('taller', 'clave-dueno-1');
+let n = 0, m = 0; const c = (t, v, x) => { v ? n++ : (m++, console.log('✘', t, x === undefined ? '' : JSON.stringify(x).slice(0, 300))); };
+vm.runInContext(`var FACTURAS_SIM = 0;
+  leerStock = () => []; editarEquipo = () => ({ ok: true });
+  stArcaConf_ = () => ({ cuit: '20111111112', cert: 'x', clave: 'y', tipo: 'C', puntoVenta: 2, produccion: false, razonSocial: 'Taller SRL' });
+  arcaFacturar = (conf, store, v) => { FACTURAS_SIM++; return { letra: v.asociado ? 'NC C' : 'C', tipo: v.asociado ? 13 : 11, puntoVenta: 2, numero: FACTURAS_SIM, cae: '7' + FACTURAS_SIM, venceCae: '2026-12-23', fecha: v.fecha, total: v.total, neto: v.total, iva: 0, docTipo: v.docTipo, docNro: String(v.docNro || 0), qr: 'https://www.arca.gob.ar/fe/qr/?p=x' }; };`, S.ctx);
+const P = o => S.post(Object.assign({ negocio: 'taller', equipo: 'pc' }, o));
+const D = P({ accion: 'ingresar', clave: 'clave-dueno-1' }).sesion;
+let r = P({ accion: 'stGuardarOrden', clave: D, datos: { cliente: 'Carla Pérez', telefono: '11 5555-1234', dni: '30111222', tipo: 'Celular', marca: 'Samsung', modelo: 'A54', imei: '490154203237518', falla: 'Pantalla rota' } });
+const o = r.ordenes[0];
+c('sin cobro no factura', !P({ accion: 'stFacturar', clave: D, id: o.id }).ok);
+P({ accion: 'stPresupuesto', clave: D, id: o.id, items: [{ tipo: 'mano', desc: 'Módulo', cant: 1, precio: 45000 }] });
+// consulta pública
+const Q = o2 => S.post(Object.assign({ negocio: 'taller' }, o2));
+r = Q({ accion: 'stConsulta', t: o.token });
+c('consulta por token muestra estado y presupuesto', r.ok && r.orden.estado === 'Presupuestado' && r.orden.presupuesto.total === 45000 && r.orden.puedeAprobar, r);
+c('no muestra DNI, apellido, IMEI completo ni notas', !JSON.stringify(r).includes('30111222') && !JSON.stringify(r).includes('Pérez') && !JSON.stringify(r).includes('490154203237518') && r.orden.imei === '…7518');
+c('consulta por número + 4 dígitos', Q({ accion: 'stConsulta', orden: String(o.numero), tel: '1234' }).ok);
+for (let i = 0; i < 5; i++) Q({ accion: 'stConsulta', orden: String(o.numero), tel: '9999' });
+c('después de 5 fallos bloquea esa orden', /Demasiados intentos/.test(Q({ accion: 'stConsulta', orden: String(o.numero), tel: '1234' }).error));
+c('token falso no encuentra', !Q({ accion: 'stConsulta', t: 'abcdef1234567890abcdef1234567890' }).ok);
+c('negocio inexistente', !S.post({ accion: 'stConsulta', negocio: 'nada', t: o.token }).ok);
+c('responder sin token no se puede', !Q({ accion: 'stConsultaResponder', orden: String(o.numero), tel: '1234', respuesta: 'aprobar' }).ok);
+r = Q({ accion: 'stConsultaResponder', t: o.token, respuesta: 'aprobar' });
+c('el cliente aprueba desde el link', r.ok && r.respondido === 'Aprobado' && P({ accion: 'stDatos', clave: D }).ordenes[0].estado === 'Aprobado', r);
+c('queda en el historial como cliente', P({ accion: 'stDatos', clave: D }).historial.some(h => /aprobó el presupuesto/.test(h.nota) && /Cliente/.test(h.usuario)));
+c('no se puede responder dos veces', !Q({ accion: 'stConsultaResponder', t: o.token, respuesta: 'rechazar' }).ok);
+// entrega con factura automática
+P({ accion: 'stCobrar', clave: D, id: o.id, datos: { monto: 20000, medio: 'Efectivo' } });
+r = P({ accion: 'stEntregar', clave: D, id: o.id, datos: { medio: 'Efectivo', facturar: true, docNro: '30111222' } });
+c('entrega con factura C por lo cobrado (45.000) con DNI', r.ok && r.factura && r.factura.total === 45000 && r.factura.docTipo === 96 && r.ordenes[0].facturaId === 'C 0002-00000001', r.factura);
+c('no factura dos veces', P({ accion: 'stFacturar', clave: D, id: o.id }).yaEmitida === true && vm.runInContext('FACTURAS_SIM', S.ctx) === 1);
+r = P({ accion: 'stNotaCredito', clave: D, id: o.id });
+c('nota de crédito asociada', r.ok && r.factura.letra === 'NC C' && P({ accion: 'stDatos', clave: D }).ordenes[0].notaCredito.cae);
+P({ accion: 'stTecnicos', clave: D, lista: [{ nombre: 'Lean', clave: 'tecnico-123' }] });
+const T = P({ accion: 'ingresar', clave: 'tecnico-123', equipo: 't' }).sesion;
+c('el técnico no puede facturar ni configurar ARCA', !P({ accion: 'stFacturar', clave: T, id: o.id }).ok && !P({ accion: 'arcaGuardar', clave: T, datos: {} }).ok);
+c('consulta de orden entregada muestra garantía', !!Q({ accion: 'stConsulta', t: o.token }).orden.venceGarantia);
+console.log(`\n${n} ok, ${m} mal`);

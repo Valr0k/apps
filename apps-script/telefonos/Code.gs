@@ -207,6 +207,13 @@ function doPost(e) {
     const pedido = JSON.parse(e.postData.contents);
     const accion = String(pedido.accion || '');
     if (accion === 'hub') return responderJson(puenteHub(pedido));
+    // ---- Consulta pública del estado de una orden de servicio técnico (sin clave) ----
+    if (accion === 'stConsulta' || accion === 'stConsultaResponder') {
+      const nc = leerNegocios().find(x => String(x.slug).toLowerCase() === String(pedido.negocio || '').toLowerCase().trim().slice(0, 60));
+      if (!nc || !negocioActivo(nc)) return responderJson({ ok: false, error: 'Este servicio no está disponible.' });
+      seleccionarNegocio(nc);
+      return responderJson(stConsultaPublica(nc, pedido));
+    }
     // ---- Panel de cada negocio ----
     // La página manda un pase de sesión (en el campo "clave") o, al entrar, la clave real
     const credencial = String(pedido.clave || ''), equipo = String(pedido.equipo || '');
@@ -250,6 +257,10 @@ function doPost(e) {
       case 'stCobrar': return responderJson(stCobrar(n.slug, pedido.id, pedido.datos || {}));
       case 'stEntregar': return responderJson(stEntregar(n.slug, pedido.id, pedido.datos || {}));
       case 'stCaja': return responderJson(stCaja(pedido.desde, pedido.hasta));
+      case 'arcaGuardar': if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se puede configurar la factura.' }); return responderJson({ ok: true, arca: stArcaGuardar(n.slug, pedido.datos || {}) });
+      case 'arcaProbar': return responderJson(Object.assign({ ok: true }, stArcaProbar(n.slug)));
+      case 'stFacturar': if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se emiten facturas.' }); return responderJson(stFacturar(n.slug, pedido.id, pedido.datos || {}));
+      case 'stNotaCredito': if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se emiten notas de crédito.' }); return responderJson(stNotaCredito(n.slug, pedido.id));
       case 'stConf': return responderJson({ ok: true, conf: stGuardarConf(n.slug, pedido.datos || {}) });
       case 'stTecnicos':
         if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se pueden crear técnicos.' });

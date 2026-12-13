@@ -38,7 +38,7 @@ function crear() {
     UrlFetchApp: { fetch: () => ({ getResponseCode: () => 200, getContentText: () => '{}' }) } };
   vm.createContext(ctx);
   const dir = __dirname + '/../apps-script/telefonos/';
-  vm.runInContext(fs.readFileSync(dir + 'Code.gs', 'utf8') + '\n' + fs.readFileSync(dir + 'ServicioTecnico.gs', 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(dir + 'Code.gs', 'utf8') + '\n' + fs.readFileSync(dir + 'ServicioTecnico.gs', 'utf8') + '\n' + fs.readFileSync(dir + '../Arca.gs', 'utf8'), ctx);
   vm.runInContext("leerConfig = () => ({ MONEDA: 'US$' });", ctx);
   const post = o => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } }).t);
   const alta = (slug, clave) => { neg.appendRow([slug, slug, 'PL_' + slug, 'ACTIVO', '', ctx.hashGuardar(clave), '', '', '', '']); };

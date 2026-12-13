@@ -13,8 +13,8 @@ const ST_FISICO = ['Pantalla rota', 'Rayones', 'Humedad', 'Tapa dañada'];
 const ST_COLS = ['id', 'numero', 'token', 'fecha', 'tecnicoId', 'tecnico', 'clienteId', 'cliente', 'telefono', 'dni',
   'tipo', 'marca', 'modelo', 'color', 'imei', 'serie', 'sinImei', 'falla', 'accesorios', 'estadoFisico', 'fotos',
   'estado', 'presupuesto', 'sena', 'total', 'fechaEstimada', 'entregado', 'garantiaDias', 'venceGarantia',
-  'ordenOriginal', 'garantia', 'facturaId', 'registroAgc', 'consultaEnacom', 'notas', 'creado', 'actualizado', 'listoDesde', 'pagos', 'stockDescontado'];
-const ST_JSON = ['accesorios', 'estadoFisico', 'fotos', 'presupuesto', 'pagos'];
+  'ordenOriginal', 'garantia', 'facturaId', 'registroAgc', 'consultaEnacom', 'notas', 'creado', 'actualizado', 'listoDesde', 'pagos', 'stockDescontado', 'factura', 'notaCredito'];
+const ST_JSON = ['accesorios', 'estadoFisico', 'fotos', 'presupuesto', 'pagos', 'factura', 'notaCredito'];
 const ST_MEDIOS = ['Efectivo', 'Mercado Pago', 'Transferencia', 'Débito', 'Crédito', 'Otro'];
 const ST_HIST_COLS = ['orden', 'fecha', 'usuario', 'desde', 'hacia', 'nota'];
 const CLI_COLS = ['id', 'nombre', 'telefono', 'dni', 'notas', 'creado'];
@@ -136,7 +136,7 @@ function stTelefono_(t) { return String(t || '').replace(/[^\d+]/g, '').slice(0,
 function stVisible_(o) { return USUARIO_ACTUAL.rol !== 'tecnico' || o.tecnicoId === USUARIO_ACTUAL.id; }
 function stLimpiarParaPantalla_(o) {
   const x = Object.assign({}, o); delete x._fila;
-  if (USUARIO_ACTUAL.rol === 'tecnico') { delete x.sena; delete x.pagos; }   // el técnico no ve la plata cobrada
+  if (USUARIO_ACTUAL.rol === 'tecnico') { delete x.sena; delete x.pagos; delete x.factura; delete x.notaCredito; }   // el técnico no ve la plata cobrada
   return x;
 }
 function stDatos(slug) {
@@ -150,7 +150,8 @@ function stDatos(slug) {
     tecnicos: stTecnicosPublicos(slug), conf: stConf(slug),
     estados: ST_ESTADOS, tipos: ST_TIPOS, accesorios: ST_ACCESORIOS, fisico: ST_FISICO, medios: ST_MEDIOS,
     // repuestos del stock (solo el dueño: el técnico no ve stock ni precios de costo)
-    stock: USUARIO_ACTUAL.rol === 'tecnico' ? [] : stStockParaRepuestos_()
+    stock: USUARIO_ACTUAL.rol === 'tecnico' ? [] : stStockParaRepuestos_(),
+    arca: USUARIO_ACTUAL.rol === 'tecnico' ? null : arcaConfPublica(stArcaConf_(slug))
   };
 }
 
@@ -360,7 +361,12 @@ function stEntregar(slug, id, d) {
       editarEquipo(eq.id, { cantidad: Math.max(0, Number(eq.cantidad) - it.cant) });
     } catch (e) { avisos.push(it.desc + ': ' + e.message); }
   });
-  return Object.assign(stDatos(slug), { avisosStock: avisos });
+  let factura = null, avisoFactura = '';
+  if (d.facturar === true && !sinReparar) {
+    try { factura = stFacturar(slug, id, { docTipo: d.docTipo, docNro: d.docNro }).factura; }
+    catch (e) { avisoFactura = 'El equipo se entregó, pero la factura no salió: ' + e.message; }
+  }
+  return Object.assign(stDatos(slug), { avisosStock: avisos, factura: factura, avisoFactura: avisoFactura });
 }
 
 /** Caja del servicio técnico: lo cobrado en un rango de fechas, por medio de pago (solo dueño). */
@@ -374,4 +380,123 @@ function stCaja(desde, hasta) {
   const deben = stLeer_('ST Ordenes', ST_COLS).filter(o => Number(o.total) > 0 && stRedondear_(Number(o.total) - stPagado_(o)) > 0 && o.estado !== 'Rechazado')
     .map(o => ({ numero: o.numero, cliente: o.cliente, estado: o.estado, total: Number(o.total), pagado: stPagado_(o), saldo: stRedondear_(Number(o.total) - stPagado_(o)) }));
   return { ok: true, desde: d, hasta: h, movimientos: movs.sort((a, b) => a.fecha < b.fecha ? 1 : -1), porMedio: porMedio, total: stRedondear_(movs.reduce((s, m) => s + m.monto, 0)), saldos: deben };
+}
+
+
+/* ═════════════ ETAPA 2b: FACTURA ELECTRÓNICA ARCA (usa Arca.gs, el mismo de Kioscos e Indumentaria) ═════════════
+ * Configuración de cada negocio en el Baúl (arca_tec_<slug>). La clave privada nunca vuelve al navegador. */
+function stArcaConf_(slug) { try { return JSON.parse(baulLeer('arca_tec_' + slug) || 'null'); } catch (e) { return null; } }
+function stArcaGuardar(slug, d) {
+  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('Solo el dueño configura la factura');
+  const anterior = stArcaConf_(slug) || {};
+  const conf = arcaValidarConf(d || {}, anterior);
+  if (d.clave && d.clave !== anterior.clave) conf.cert = d.cert || '';   // pedido nuevo: el certificado viejo ya no sirve
+  baulGuardar('arca_tec_' + slug, JSON.stringify(conf));
+  return arcaConfPublica(conf);
+}
+function stArcaProbar(slug) {
+  const conf = stArcaConf_(slug);
+  if (!conf || !conf.cert || !conf.clave) throw new Error('Primero configurá la factura electrónica');
+  return arcaProbar(conf, PropertiesService.getScriptProperties());
+}
+/** Factura lo que pagó el cliente por la orden (consumidor final, DNI o CUIT). No se emite dos veces. */
+function stFacturar(slug, id, d) {
+  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('La factura la hace el dueño');
+  const conf = stArcaConf_(slug);
+  if (!conf || !conf.cert || !conf.clave) throw new Error('Primero configurá la factura electrónica en Servicio técnico › Ajustes');
+  const o = stOrden_(id);
+  if (o.factura && o.factura.cae) return { ok: true, yaEmitida: true, factura: o.factura, datos: stDatos(slug) };
+  const total = stPagado_(o) || Number(o.total) || 0;
+  if (!(total > 0)) throw new Error('La orden no tiene nada cobrado para facturar');
+  const nro = String((d && d.docNro) || '').replace(/\D/g, '');
+  const docTipo = !nro ? 99 : nro.length === 11 ? 80 : 96;
+  const f = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: total, fecha: stHoy_(), docTipo: docTipo, docNro: nro });
+  const reg = { letra: f.letra, tipo: f.tipo, puntoVenta: f.puntoVenta, numero: f.numero, cae: f.cae, venceCae: f.venceCae, fecha: f.fecha, total: f.total, neto: f.neto, iva: f.iva,
+    docTipo: f.docTipo, docNro: f.docNro, qr: f.qr, ambiente: conf.produccion ? 'Producción' : 'Pruebas' };
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const x = stOrden_(id); x.factura = reg; x.facturaId = reg.letra + ' ' + String(reg.puntoVenta).padStart(4, '0') + '-' + String(reg.numero).padStart(8, '0'); x.actualizado = Date.now();
+    stEscribir_('ST Ordenes', ST_COLS, x);
+    stHistorial_(x.id, x.estado, x.estado, 'Factura ' + x.facturaId + ' (CAE ' + reg.cae + ')');
+  } finally { candado.releaseLock(); }
+  return { ok: true, factura: reg, datos: stDatos(slug) };
+}
+/** Nota de crédito que anula la factura de la orden. */
+function stNotaCredito(slug, id) {
+  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('La nota de crédito la hace el dueño');
+  const conf = stArcaConf_(slug);
+  if (!conf || !conf.cert || !conf.clave) throw new Error('La factura electrónica no está configurada');
+  const o = stOrden_(id);
+  if (!o.factura || !o.factura.cae) throw new Error('Esa orden no tiene factura');
+  if (o.notaCredito && o.notaCredito.cae) return { ok: true, yaEmitida: true, factura: o.notaCredito, datos: stDatos(slug) };
+  const f = o.factura;
+  const r = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: Number(f.total), fecha: stHoy_(), docTipo: Number(f.docTipo) || 99, docNro: f.docNro,
+    asociado: { tipo: Number(f.tipo), puntoVenta: f.puntoVenta, numero: f.numero, fecha: String(f.fecha).slice(0, 10) } });
+  const reg = { letra: r.letra, tipo: r.tipo, puntoVenta: r.puntoVenta, numero: r.numero, cae: r.cae, venceCae: r.venceCae, fecha: r.fecha, total: r.total, neto: r.neto, iva: r.iva,
+    docTipo: r.docTipo, docNro: r.docNro, qr: r.qr, ambiente: conf.produccion ? 'Producción' : 'Pruebas' };
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try { const x = stOrden_(id); x.notaCredito = reg; x.actualizado = Date.now(); stEscribir_('ST Ordenes', ST_COLS, x); stHistorial_(x.id, x.estado, x.estado, 'Nota de crédito ' + reg.letra + ' ' + reg.numero); }
+  finally { candado.releaseLock(); }
+  return { ok: true, factura: reg, datos: stDatos(slug) };
+}
+
+/* ═════════════ ETAPA 3: CONSULTA PÚBLICA DEL ESTADO (sin clave) ═════════════
+ * Página /telefonos/orden.html?n=<negocio>&t=<token>  (o número de orden + últimos 4 del teléfono).
+ * Límites: 5 intentos fallidos por orden → 1 h; 300 consultas por negocio por hora. Muestra solo lo del equipo
+ * (nunca DNI, nombre completo, IMEI entero ni notas internas). Con el token el cliente puede aprobar o rechazar el presupuesto. */
+const ST_CONSULTA_MAX_FALLOS = 5, ST_CONSULTA_POR_HORA = 300;
+function stConsultaContar_(clave, max, seg) {
+  const cache = CacheService.getScriptCache(), n = Number(cache.get(clave) || 0);
+  if (n >= max) return false;
+  cache.put(clave, String(n + 1), seg); return true;
+}
+function stConsultaBuscar_(slug, p) {
+  const ordenes = stLeer_('ST Ordenes', ST_COLS);
+  const token = String(p.t || '').replace(/[^a-f0-9]/gi, '').slice(0, 40);
+  if (token) {
+    if (token.length < 24) return null;
+    return ordenes.find(o => String(o.token) === token) || null;
+  }
+  const numero = Math.round(Number(String(p.orden || '').replace(/\D/g, '')));
+  const ult4 = String(p.tel || '').replace(/\D/g, '').slice(-4);
+  if (!(numero > 0) || ult4.length !== 4) throw new Error('Escribí el número de orden y los últimos 4 números de tu teléfono');
+  const claveFallos = 'stcf_' + slug + '_' + numero, cache = CacheService.getScriptCache();
+  if (Number(cache.get(claveFallos) || 0) >= ST_CONSULTA_MAX_FALLOS) throw new Error('Demasiados intentos con esa orden. Probá de nuevo en una hora.');
+  const o = ordenes.find(x => Number(x.numero) === numero && String(x.telefono).replace(/\D/g, '').slice(-4) === ult4);
+  if (!o) { cache.put(claveFallos, String(Number(cache.get(claveFallos) || 0) + 1), 3600); return null; }
+  return o;
+}
+function stConsultaVista_(slug, o) {
+  const conf = stConf(slug), c = leerConfig(), t = tiendaPublica(c);
+  const pagos = stPagado_(o), p = o.presupuesto;
+  return {
+    negocio: { nombre: t.nombre, logo: t.logo, whatsapp: t.whatsapp, direccion: conf.domicilio || t.direccion, horario: t.horario, colorPrincipal: t.colorPrincipal, plazoRetiroDias: conf.plazoRetiroDias },
+    orden: { numero: o.numero, fecha: o.fecha, cliente: String(o.cliente || '').split(' ')[0], equipo: o.tipo + ' ' + o.marca + ' ' + o.modelo, imei: o.imei ? '…' + String(o.imei).slice(-4) : '',
+      falla: o.falla, estado: o.estado, fechaEstimada: o.fechaEstimada, listoDesde: o.listoDesde, entregado: o.entregado, venceGarantia: o.venceGarantia,
+      presupuesto: p && p.items ? { items: p.items.map(i => ({ desc: i.desc, cant: i.cant, importe: stRedondear_(i.cant * i.precio) })), total: p.total, nota: p.nota } : null,
+      pagado: pagos, saldo: stRedondear_(Math.max(0, Number(o.total || 0) - pagos)), puedeAprobar: o.estado === 'Presupuestado' },
+    historial: stLeer_('ST Historial', ST_HIST_COLS).filter(h => h.orden === o.id && h.hacia !== h.desde).map(h => ({ fecha: h.fecha, estado: h.hacia }))
+  };
+}
+/** Entrada pública: { accion:'stConsulta', negocio, t } o { negocio, orden, tel }; { accion:'stConsultaResponder', t, respuesta:'aprobar'|'rechazar' }. */
+function stConsultaPublica(n, p) {
+  if (!stConsultaContar_('stch_' + n.slug + '_' + Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyyMMddHH'), ST_CONSULTA_POR_HORA, 3600))
+    throw new Error('Hay muchas consultas en este momento. Probá en un rato.');
+  const o = stConsultaBuscar_(n.slug, p);
+  if (!o) throw new Error('No encontramos esa orden. Revisá el número y los últimos 4 de tu teléfono.');
+  if (p.accion === 'stConsultaResponder') {
+    if (!p.t) throw new Error('Para responder usá el link que te mandamos por WhatsApp');
+    const resp = p.respuesta === 'aprobar' ? 'Aprobado' : p.respuesta === 'rechazar' ? 'Rechazado' : '';
+    if (!resp) throw new Error('Respuesta inválida');
+    const candado = LockService.getScriptLock(); candado.waitLock(20000);
+    try {
+      USUARIO_ACTUAL = { rol: 'cliente', id: '', nombre: 'Cliente (desde la consulta)' };
+      const x = stLeer_('ST Ordenes', ST_COLS).find(y => y.id === o.id);
+      if (x.estado !== 'Presupuestado') throw new Error('Este presupuesto ya fue respondido');
+      x.estado = resp; x.actualizado = Date.now(); stEscribir_('ST Ordenes', ST_COLS, x);
+      stHistorial_(x.id, 'Presupuestado', resp, (resp === 'Aprobado' ? 'El cliente aprobó el presupuesto' : 'El cliente rechazó el presupuesto') + ' desde la consulta');
+      return Object.assign({ ok: true, respondido: resp }, stConsultaVista_(n.slug, x));
+    } finally { candado.releaseLock(); }
+  }
+  return Object.assign({ ok: true }, stConsultaVista_(n.slug, o));
 }

@@ -169,6 +169,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
 .st-chks{margin:8px 0}.st-alerta{background:#fef2f2;border:1px solid #fecaca;color:#7f1d1d;padding:10px 12px;border-radius:10px;margin:0 0 14px;font-size:14px}
 .st-fotos{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.st-fotos img{width:84px;height:84px;object-fit:cover;border-radius:8px;border:1px solid var(--linea)}
 .st-pres{width:100%;border-collapse:collapse;margin:6px 0}.st-pres td{padding:6px 4px;border-bottom:1px solid var(--borde,#e5e7eb)}.st-pres .r{text-align:right;white-space:nowrap}.st-item{align-items:end;border-bottom:1px dashed var(--borde,#e5e7eb);padding-bottom:8px;margin-bottom:8px}.st-cobros form{align-items:end;margin:8px 0}.st-pagos{margin:4px 0 8px;padding-left:18px}.st-imprimir select{width:auto}
+.st-sinretirar{margin:0 0 12px}.st-sinretirar summary{cursor:pointer}.st-sr-fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.st-link{background:none;border:0;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}.c-mal{background:#fee2e2;color:#991b1b}.st-pasos{line-height:1.7;padding-left:20px}.st-reg-tabla{overflow-x:auto}
 .st-subir{display:inline-flex;cursor:pointer}.st-nota{color:var(--suave);font-size:13px}
 .st-acciones{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.st-acciones a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .st-detalle h4{margin:16px 0 6px}.st-det-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.st-det-top h3{margin:0}
@@ -248,6 +249,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
         <button class="btn-sec" data-st="lista">Lista</button>
         <button class="btn" data-st="nueva">+ Nueva orden</button>
         <button class="btn-sec" data-st="caja" id="st-caja-btn">Caja</button>
+        <button class="btn-sec" data-st="registro" id="st-registro-btn">Registro CABA</button>
         <button class="btn-sec" data-st="ajustes" id="st-ajustes-btn">Ajustes</button>
       </div>
       <div class="st-filtros" id="st-filtros">
@@ -1369,6 +1371,8 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
 <script src="../importar.js"></script>
 <script src="../tiendanube.js"></script>
 <script src="../drive-cliente.js"></script>
+<script src="../vendor/qrcode-generator-1.4.4.js"></script>
+<script src="../arca-cliente.js"></script>
 <script src="servicio.js"></script>
 <script>if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 </body>
