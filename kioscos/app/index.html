@@ -299,6 +299,20 @@ window.addEventListener("load", function() {
   .e-neutra { background: #eef1f6; color: var(--suave); }
   .fila-filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 10px; }
   .fila-filtros label.crece { flex: 1 1 220px; }
+  /* ── Productos sugeridos: rubros con productos ── */
+  .sug-buscar { width: 100%; margin: 6px 0 8px; }
+  .sug-barra { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; font-weight: 600; }
+  .sug-rubros { border: 1px solid var(--borde); border-radius: 12px; max-height: 52vh; overflow: auto; }
+  .sug-grupo + .sug-grupo { border-top: 1px solid var(--borde); }
+  .sug-grupo summary { display: flex; align-items: center; gap: 10px; padding: 11px 12px; cursor: pointer; list-style: none; font-weight: 700; }
+  .sug-grupo summary::-webkit-details-marker { display: none; }
+  .sug-grupo summary::after { content: "▸"; margin-left: 4px; opacity: .6; transition: transform .15s; }
+  .sug-grupo[open] summary::after { transform: rotate(90deg); }
+  .sug-grupo summary input, .sug-chk input { width: 18px; height: 18px; flex: none; margin: 0; }
+  .sug-nom { flex: 1; } .sug-n { font-weight: 400; color: var(--suave); font-size: 13px; }
+  .sug-grupo ul { list-style: none; margin: 0; padding: 0 12px 8px 40px; }
+  .sug-chk { display: flex !important; flex-direction: row !important; gap: 10px; align-items: flex-start; text-align: left; font-weight: 400; padding: 6px 0; cursor: pointer; }
+  .sug-chk b { display: block; font-weight: 600; } .sug-chk small { color: var(--suave); font-size: 12.5px; }
   /* ── Stock: categorías + productos ── */
   .stock-dos { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 16px; align-items: start; }
   .stock-dos > .tarjeta { margin-bottom: 0; min-width: 0; }
@@ -2599,19 +2613,69 @@ async function abrirSugeridos() {
   const existentes = new Set(datos.productos.map(p => String(p.codigo || "").trim()).filter(Boolean));
   const nombres = new Set(datos.productos.map(p => normalizarNombre(p.nombre)));
   const nuevos = lista.filter(x => !existentes.has(x[0]) && !nombres.has(normalizarNombre(nombreSugerido(x))));
-  const rubros = {}; nuevos.forEach(x => { rubros[x[4]] = (rubros[x[4]] || 0) + 1; });
+  // Agrupados por rubro: se puede elegir el rubro entero o productos sueltos, con buscador
+  const rubros = {}; nuevos.forEach(x => { (rubros[x[4]] = rubros[x[4]] || []).push(x); });
+  Object.values(rubros).forEach(l => l.sort((a, b) => nombreSugerido(a).localeCompare(nombreSugerido(b), "es")));
+  const nombresRubros = Object.keys(rubros).sort((a, b) => a.localeCompare(b, "es"));
+  const elegidos = new Set();
+  caja.style.maxWidth = "640px";
   caja.innerHTML = `<h3 style="margin-top:0">🛒 Productos sugeridos</h3>
-    <p class="nota">Una lista de ${lista.length.toLocaleString("es-AR")} productos de kiosco con su código de barras. Elegí los rubros: se agregan a tu stock con stock 0 y después ajustás precios y cantidades. Los que ya tenés no se tocan.</p>
-    <div id="sugRubros" style="display:grid;gap:6px;margin:10px 0">${Object.keys(rubros).sort().map(k => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" value="${escapar(k)}" checked> ${escapar(k)} <span class="nota">(${rubros[k]})</span></label>`).join("") || '<p class="nota">Ya tenés todos los productos sugeridos.</p>'}</div>
-    <label style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="sugPrecio"> <span>Cargar un precio de referencia (el precio típico de supermercado, para que después lo ajustes). Si no lo marcás, quedan en $0.</span></label>
+    <p class="nota">${lista.length.toLocaleString("es-AR")} productos de kiosco con su código de barras. Marcá un rubro entero o abrilo y elegí productos sueltos. Se agregan con stock 0; los que ya tenés no se tocan.</p>
+    ${nuevos.length ? `<input type="search" id="sugBuscar" class="sug-buscar" placeholder="Buscar producto o marca (ej: alfajor, coca, beldent)">
+    <div class="sug-barra"><span id="sugCuenta">Ninguno elegido</span><span><button type="button" class="boton secundario chico" id="sugTodos">Elegir todo</button> <button type="button" class="boton secundario chico" id="sugNinguno">Ninguno</button></span></div>
+    <div id="sugRubros" class="sug-rubros"></div>` : '<p class="nota">Ya tenés todos los productos sugeridos.</p>'}
+    <label class="sug-chk" style="margin:10px 0"><input type="checkbox" id="sugPrecio"> <span>Cargar un precio de referencia (el típico de supermercado, para que después lo ajustes). Si no lo marcás, quedan en $0.</span></label>
     <p class="nota" style="font-size:12px">Fuente: Precios Claros – Base SEPA (datos.gob.ar), licencia CC BY 4.0.</p>
-    <div class="acciones"><button class="boton" type="button" id="sugCargar">Agregar a mi stock</button><button class="boton secundario" type="button" id="sugCerrar">Cerrar</button></div>`;
+    <div class="acciones"><button class="boton" type="button" id="sugCargar" disabled>Agregar a mi stock</button><button class="boton secundario" type="button" id="sugCerrar">Cerrar</button></div>`;
   caja.querySelector("#sugCerrar").onclick = cerrar;
+  if (!nuevos.length) return;
+  const cont = caja.querySelector("#sugRubros"), buscador = caja.querySelector("#sugBuscar");
+  const filtro = () => normalizarNombre(buscador.value.trim());
+  const visibles = r => { const f = filtro(); return f ? rubros[r].filter(x => normalizarNombre(nombreSugerido(x) + " " + x[2] + " " + x[0]).includes(f)) : rubros[r]; };
+  const detalle = x => [x[2], x[3]].filter(Boolean).join(" · ") + (x[5] > 0 ? " · ref. " + pesos(x[5]) : "");
+  const pintarFilas = (r, ul) => {
+    const l = visibles(r);
+    ul.innerHTML = l.slice(0, 400).map(x => `<li><label class="sug-chk"><input type="checkbox" data-cod="${escapar(x[0])}" ${elegidos.has(x[0]) ? "checked" : ""}><span><b>${escapar(nombreSugerido(x))}</b><small>${escapar(detalle(x))}</small></span></label></li>`).join("") +
+      (l.length > 400 ? `<li class="nota" style="padding:6px 4px">Y ${l.length - 400} más: buscá para encontrarlos, o marcá el rubro entero.</li>` : "");
+  };
+  const actualizar = () => {
+    cont.querySelectorAll(".sug-grupo").forEach(g => {
+      const r = g.dataset.rubro, l = visibles(r), n = l.filter(x => elegidos.has(x[0])).length, total = rubros[r].filter(x => elegidos.has(x[0])).length;
+      const cb = g.querySelector("summary input"); cb.checked = l.length > 0 && n === l.length; cb.indeterminate = n > 0 && n < l.length;
+      g.querySelector(".sug-n").textContent = total ? total + " de " + rubros[r].length : rubros[r].length + (rubros[r].length === 1 ? " producto" : " productos");
+      g.hidden = !l.length;
+    });
+    const k = elegidos.size;
+    caja.querySelector("#sugCuenta").textContent = k ? k.toLocaleString("es-AR") + " elegido" + (k === 1 ? "" : "s") : "Ninguno elegido";
+    const b = caja.querySelector("#sugCargar"); b.disabled = !k; b.textContent = k ? `Agregar ${k.toLocaleString("es-AR")} a mi stock` : "Agregar a mi stock";
+  };
+  cont.innerHTML = nombresRubros.map(r => `<details class="sug-grupo" data-rubro="${escapar(r)}"><summary><input type="checkbox" aria-label="Elegir todo ${escapar(r)}"><span class="sug-nom">${escapar(r)}</span><span class="sug-n"></span></summary><ul></ul></details>`).join("");
+  cont.querySelectorAll(".sug-grupo").forEach(g => g.addEventListener("toggle", () => { if (g.open) pintarFilas(g.dataset.rubro, g.querySelector("ul")); }));
+  cont.addEventListener("click", e => {
+    const cb = e.target.closest("summary input"); if (!cb) return;
+    e.stopPropagation();   // tildar el rubro no abre ni cierra la lista
+    const g = cb.closest(".sug-grupo"), l = visibles(g.dataset.rubro);
+    l.forEach(x => cb.checked ? elegidos.add(x[0]) : elegidos.delete(x[0]));
+    if (g.open) pintarFilas(g.dataset.rubro, g.querySelector("ul"));
+    actualizar();
+  });
+  cont.addEventListener("change", e => {
+    const cod = e.target.dataset && e.target.dataset.cod; if (!cod) return;
+    e.target.checked ? elegidos.add(cod) : elegidos.delete(cod); actualizar();
+  });
+  let espera;
+  buscador.addEventListener("input", () => { clearTimeout(espera); espera = setTimeout(() => {
+    const f = filtro();
+    cont.querySelectorAll(".sug-grupo").forEach(g => { if (f) g.open = visibles(g.dataset.rubro).length > 0 && visibles(g.dataset.rubro).length <= 400; if (g.open) pintarFilas(g.dataset.rubro, g.querySelector("ul")); });
+    actualizar();
+  }, 200); });
+  caja.querySelector("#sugTodos").onclick = () => { nombresRubros.forEach(r => visibles(r).forEach(x => elegidos.add(x[0]))); cont.querySelectorAll(".sug-grupo[open]").forEach(g => pintarFilas(g.dataset.rubro, g.querySelector("ul"))); actualizar(); };
+  caja.querySelector("#sugNinguno").onclick = () => { elegidos.clear(); cont.querySelectorAll(".sug-grupo[open]").forEach(g => pintarFilas(g.dataset.rubro, g.querySelector("ul"))); actualizar(); };
+  actualizar();
   caja.querySelector("#sugCargar").onclick = async ev => {
-    const elegidos = new Set([...caja.querySelectorAll("#sugRubros input:checked")].map(i => i.value));
     const conPrecio = caja.querySelector("#sugPrecio").checked;
-    const filas = nuevos.filter(x => elegidos.has(x[4])).map(x => ({ nombre: nombreSugerido(x), codigo: x[0], categoria: RUBRO_A_CATEGORIA[x[4]] || "VARIOS", precio: conPrecio && x[5] > 0 ? x[5] : "" }));
-    if (!filas.length) { mostrarAviso("Elegí al menos un rubro.", true); return; }
+    const filas = nuevos.filter(x => elegidos.has(x[0])).map(x => ({ nombre: nombreSugerido(x), codigo: x[0], categoria: RUBRO_A_CATEGORIA[x[4]] || "VARIOS", precio: conPrecio && x[5] > 0 ? x[5] : "" }));
+    if (!filas.length) { mostrarAviso("Elegí al menos un producto o un rubro.", true); return; }
     ev.target.disabled = true; ev.target.textContent = `Agregando ${filas.length} productos…`;
     try {
       let creados = 0;

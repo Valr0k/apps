@@ -1,0 +1,41 @@
+// Kioscos: productos sugeridos agrupados por rubro, con rubro entero o productos sueltos y buscador
+const { chromium } = require('playwright');
+const { crear } = require('./sim_kiosco');
+const RUTA = '/home/claude/kio/Codigo.gs';
+const S = crear(RUTA);
+const ALTA = (require('fs').readFileSync(RUTA, 'utf8').match(/CODIGO_DE_ALTA = '([^']*)'/) || [])[1] || '';
+S.ctx.__exp.inicializar(); S.props.URL_HUB = 'https://panel/exec'; S.props.SECRETO_PUENTE = 'x'.repeat(64);
+S.pedir({ accion: 'crearKiosco', datos: { negocio: 'Kiosco Ana', responsable: 'Ana', email: 'ana@k.com', telefono: '11', claveAdmin: 'clave-ana', codigoAlta: ALTA } });
+const BASE = [['7790895000997', 'Coca Cola', 'Coca-Cola', '500 ml', 'Bebidas', 1500], ['7790895000010', 'Sprite', 'Coca-Cola', '500 ml', 'Bebidas', 1400], ['7790040113402', 'Alfajor Jorgito', 'Jorgito', '50 g', 'Golosinas', 900],
+  ['7790580660000', 'Chicle Beldent menta', 'Beldent', '', 'Golosinas', 500], ['7790580660001', 'Chicle Beldent frutilla', 'Beldent', '', 'Golosinas', 500], ['7790310000001', 'Papas Lays', 'Lays', '80 g', 'Snacks', 1800]];
+(async () => {
+  const b = await chromium.launch(); let ok = 0, mal = 0; const errs = []; let importado = null;
+  const c = (t, v, x) => { if (v) { ok++; console.log('✔', t); } else { mal++; console.log('✘', t, x === undefined ? '' : JSON.stringify(x).slice(0, 300)); } };
+  const pg = await b.newPage({ viewport: { width: 390, height: 844 } }); pg.on('pageerror', e => errs.push(e.message));
+  await pg.route(/script\.google\.com/, async r => { const q = JSON.parse(r.request().postData() || '{}');
+    if (q.accion === 'catalogoBase') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, datos: BASE }) });
+    if (q.accion === 'importarProductos') importado = q.filas;
+    await r.fulfill({ contentType: 'application/json', body: JSON.stringify(S.pedir(q)) }); });
+  await pg.goto('http://localhost:8765/kioscos/app/?k=kiosco-ana'); await pg.waitForTimeout(1500);
+  await pg.fill('#pantallaIngreso input[type=password], #pantallaIngreso input', 'clave-ana'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1800);
+  await pg.evaluate(() => { localStorage.removeItem('kiosco_catbase'); document.querySelector('#pestanias [data-vista="stock"]').click(); }); await pg.waitForTimeout(400);
+  await pg.click('#botonSugeridos'); await pg.waitForTimeout(800);
+  const grupos = await pg.$$eval('.sug-grupo summary', s => s.map(x => x.textContent.replace(/\s+/g, ' ').trim()));
+  c('rubros agrupados con cantidad', grupos.length === 3 && /Bebidas\s*2 productos/.test(grupos[0]) && /Snacks\s*1 producto$/.test(grupos[2]), grupos);
+  await pg.click('.sug-grupo[data-rubro="Bebidas"] summary input'); await pg.waitForTimeout(200);
+  c('marcar el rubro entero elige sus productos', /2 elegidos/.test(await pg.textContent('#sugCuenta')) && /Agregar 2/.test(await pg.textContent('#sugCargar')));
+  c('tildar el rubro no despliega la lista', !(await pg.getAttribute('.sug-grupo[data-rubro="Bebidas"]', 'open') !== null));
+  await pg.click('.sug-grupo[data-rubro="Golosinas"] summary .sug-nom'); await pg.waitForTimeout(200);
+  await pg.click('.sug-grupo[data-rubro="Golosinas"] li:has-text("Alfajor") input'); await pg.waitForTimeout(150);
+  c('elegir un producto suelto deja el rubro a medias', await pg.$eval('.sug-grupo[data-rubro="Golosinas"] summary input', i => i.indeterminate) && /3 elegidos/.test(await pg.textContent('#sugCuenta')));
+  await pg.fill('#sugBuscar', 'beldent'); await pg.waitForTimeout(400);
+  c('el buscador muestra solo lo que coincide', (await pg.$$('.sug-grupo:not([hidden])')).length === 1 && (await pg.$$('.sug-grupo[data-rubro="Golosinas"] li')).length === 2);
+  await pg.click('.sug-grupo[data-rubro="Golosinas"] summary input'); await pg.waitForTimeout(150);
+  c('marcar el rubro con búsqueda elige solo los encontrados', /5 elegidos/.test(await pg.textContent('#sugCuenta')));
+  await pg.fill('#sugBuscar', ''); await pg.waitForTimeout(400);
+  await pg.screenshot({ path: '/tmp/sugeridos.png' });
+  await pg.click('#sugCargar'); await pg.waitForTimeout(1200);
+  c('agrega exactamente los elegidos', importado && importado.length === 5 && !importado.some(f => /Lays/.test(f.nombre)) && importado.every(f => f.categoria), importado && importado.map(f => f.nombre + '/' + f.categoria));
+  c('sin errores de página', errs.length === 0, errs);
+  console.log(`\n${ok} ok, ${mal} mal`); await b.close();
+})();
