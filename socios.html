@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Equipo de ventas · Tu App de Negocio</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<meta name="theme-color" content="#1e1b4b">
+<style>
+:root{--bg:#f5f3ff;--card:#fff;--ink:#151b26;--mut:#5a6577;--line:#e7e3f5;--azul:#7c3aed;--verde:#059669;--amar:#facc15;--rojo:#e11d48}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+.top{background:#1e1b4b;color:#fff;padding:14px 18px;display:flex;align-items:center;gap:10px}.top img{width:28px;height:28px}.top b{flex:1}
+.top button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:10px;padding:6px 12px;cursor:pointer}
+main{max-width:980px;margin:0 auto;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+h2{margin:0 0 14px}h3{margin:0 0 10px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.kpi .n{font-size:28px;font-weight:800}.kpi .mut{font-size:14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+input,select,textarea{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;width:100%}
+.form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));align-items:end}
+.btn{border:1px solid var(--azul);background:var(--azul);color:#fff;border-radius:10px;min-height:44px;padding:0 16px;font-weight:700;cursor:pointer}
+.btn.sec{background:transparent;color:var(--azul)}.btn:disabled{opacity:.5}
+table{width:100%;border-collapse:collapse}th{text-align:left;font-size:12px;color:var(--mut);padding:8px;border-bottom:1px solid var(--line)}td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top;font-size:15px}
+.chip{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;background:#ede9fe;color:#5b21b6}
+.chip.ACTIVO,.chip.PAGADA,.chip.REGISTRADO{background:#d1fae5;color:#065f46}.chip.BAJA,.chip.SUSPENDIDO{background:#ffe4e6;color:#9f1239}
+.mut{color:var(--mut)}.link{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.link code{background:#f1f5f9;padding:8px 10px;border-radius:8px;word-break:break-all;flex:1 1 260px}
+.tabla{overflow-x:auto}#login{max-width:400px;margin:40px auto}.error{color:var(--rojo);min-height:1.5em}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1e1b4b;color:#fff;padding:10px 16px;border-radius:10px;z-index:9}
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+<div class="top"><img src="logo.svg" alt=""><b>Tu App de Negocio · Equipo de ventas</b><button id="salir" hidden>Salir</button></div>
+<main>
+  <section id="login" class="card">
+    <h2>Ingresar</h2>
+    <form id="fLogin" class="form" style="grid-template-columns:1fr">
+      <label>Mail<input name="email" type="email" required autocomplete="username"></label>
+      <label>Clave<input name="clave" type="password" required autocomplete="current-password"></label>
+      <button class="btn" id="bLogin">Entrar</button>
+      <p class="error" id="eLogin"></p>
+    </form>
+    <p class="mut">Si no tenés usuario, pedíselo a quien administra el equipo.</p>
+  </section>
+  <section id="app" hidden></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dinero = n => '$ ' + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+const NOMBRE_MES = m => { const [a, b] = m.split('-'); return ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][Number(b) - 1] + ' ' + a; };
+let token = ''; try { token = sessionStorage.getItem('socio_token') || ''; } catch (e) {}
+const equipo = (() => { try { let e = localStorage.getItem('tadn_equipo'); if (!e) { e = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now(); localStorage.setItem('tadn_equipo', e); } return e; } catch (e) { return ''; } })();
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2800); }
+async function api(accion, datos) {
+  const r = await fetch(URL_HUB, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ accion, token }, datos || {})) });
+  const j = await r.json();
+  if (j.codigo === 'SESION') { salir(); throw new Error(j.error); }
+  if (!j.ok) throw new Error(j.error || 'Error');
+  return j;
+}
+function salir() { token = ''; try { sessionStorage.removeItem('socio_token'); } catch (e) {} $('app').hidden = true; $('login').hidden = false; $('salir').hidden = true; }
+$('salir').addEventListener('click', async () => { try { await api('equipoSalir'); } catch (e) {} salir(); });
+$('fLogin').addEventListener('submit', async e => {
+  e.preventDefault(); $('bLogin').disabled = true; $('eLogin').textContent = '';
+  try {
+    const j = await api('equipoIngresar', { email: e.target.email.value, clave: e.target.clave.value, equipo });
+    token = j.token; try { sessionStorage.setItem('socio_token', token); } catch (err) {}
+    e.target.reset(); pintar(j.datos);
+  } catch (err) { $('eLogin').textContent = err.message; }
+  $('bLogin').disabled = false;
+});
+function pintar(d) {
+  $('login').hidden = true; $('app').hidden = false; $('salir').hidden = false;
+  const p = d.persona, esGerente = p.rol === 'GERENTE';
+  const link = location.origin + '/?ref=' + encodeURIComponent(p.codigo);
+  const activos = d.clientes.filter(c => c.estado === 'ACTIVO').length;
+  const esteMes = d.comisiones[0] || { monto: 0 };
+  const regla = esGerente ? `Cobrás el <b>${p.pctMensual}%</b> de cada pago mensual de los clientes que traés vos o tu equipo, mientras sigan pagando` + (p.gerenteEnPrimerPagoVendedor ? '.' : ' (los de tus vendedores, desde el segundo pago).')
+    : `Cobrás el <b>${p.pctPrimer}%</b> del primer pago de cada cliente que traés.`;
+  $('app').innerHTML = `<h2>Hola, ${esc(p.nombre.split(' ')[0])}</h2>
+    <div class="grid">
+      <div class="card kpi"><div class="mut">Comisión de ${NOMBRE_MES(esteMes.mes || new Date().toISOString().slice(0, 7))}</div><div class="n">${dinero(esteMes.monto)}</div><div class="mut">${esteMes.estado === 'PAGADA' ? 'Ya te la pagaron' : 'Se paga al cierre del mes'}</div></div>
+      <div class="card kpi"><div class="mut">Clientes que pagan</div><div class="n">${activos}</div><div class="mut">de ${d.clientes.length} que trajiste${esGerente ? ' (con tu equipo)' : ''}</div></div>
+      <div class="card kpi"><div class="mut">Prospectos anotados</div><div class="n">${d.prospectos.length}</div><div class="mut">${d.prospectos.filter(x => x.estado === 'REGISTRADO').length} ya se registraron</div></div>
+    </div>
+    <div class="card"><h3>Tu link para compartir</h3><div class="link"><code>${esc(link)}</code><button class="btn sec" id="copiar">Copiar</button></div>
+      <p class="mut">Quien se registre desde tu link queda como cliente tuyo. Si alguien se registra sin el link, anotalo abajo con su mail <b>antes</b> de que se registre. ${regla}</p></div>
+    <div class="card"><h3>Anotar un cliente que traés</h3><form id="fAnotar" class="form">
+      <label>Negocio<input name="negocio" required maxlength="80"></label><label>Nombre<input name="nombre" maxlength="60"></label>
+      <label>Mail del cliente<input name="email" type="email" required></label><label>Teléfono<input name="telefono" maxlength="30"></label>
+      <label>App<select name="app">${d.apps.map(a => `<option value="${esc(a.id)}">${esc(a.nombre)}</option>`).join('')}</select></label>
+      <label style="grid-column:1/-1">Notas<input name="notas" maxlength="300"></label>
+      <button class="btn">Anotar</button></form></div>
+    <div class="card"><h3>Comisiones por mes</h3><div class="tabla"><table><thead><tr><th>Mes</th><th>Comisión</th><th>Estado</th><th>Detalle</th></tr></thead><tbody>
+      ${d.comisiones.map(c => `<tr><td>${NOMBRE_MES(c.mes)}</td><td><b>${dinero(c.monto)}</b></td><td>${c.estado ? `<span class="chip ${esc(c.estado)}">${c.estado === 'PAGADA' ? 'Pagada' : 'Pendiente'}</span>` : '—'}</td>
+        <td>${c.items.length ? `<details><summary>${c.items.length} pago(s)</summary>${c.items.map(i => `<div class="mut">${esc(i.fecha)} · ${esc(i.negocio)} · ${dinero(i.pago)} × ${i.pct}% = ${dinero(i.comision)}</div>`).join('')}</details>` : '—'}</td></tr>`).join('')}
+    </tbody></table></div></div>
+    <div class="card"><h3>Mis clientes</h3>${d.clientes.length ? `<div class="tabla"><table><thead><tr><th>Negocio</th><th>App</th><th>Estado</th><th>Plan</th>${esGerente ? '<th>Lo trajo</th>' : ''}</tr></thead><tbody>
+      ${d.clientes.map(c => `<tr><td>${esc(c.negocio)}<div class="mut">desde ${esc(c.alta)}</div></td><td>${esc(c.app)}</td><td><span class="chip ${esc(c.estado)}">${esc(c.estado)}</span></td><td>${esc(c.plan)}</td>${esGerente ? `<td>${esc(c.traido)}</td>` : ''}</tr>`).join('')}</tbody></table></div>` : '<p class="mut">Todavía no tenés clientes registrados.</p>'}</div>
+    <div class="card"><h3>Prospectos anotados</h3>${d.prospectos.length ? `<div class="tabla"><table><thead><tr><th>Fecha</th><th>Negocio</th><th>Mail</th><th>Estado</th></tr></thead><tbody>
+      ${d.prospectos.slice().reverse().map(x => `<tr><td>${esc(x.fecha)}</td><td>${esc(x.negocio)}</td><td>${esc(x.email)}</td><td><span class="chip ${esc(x.estado)}">${esc(x.estado)}</span></td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Sin prospectos por ahora.</p>'}</div>
+    ${esGerente ? `<div class="card"><h3>Mi equipo</h3>${d.equipo.length ? `<table><thead><tr><th>Vendedor</th><th>Clientes</th></tr></thead><tbody>${d.equipo.map(v => `<tr${v.activo ? '' : ' style="opacity:.5"'}><td>${esc(v.nombre)}</td><td>${v.clientes}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">Todavía no tenés vendedores a cargo.</p>'}</div>` : ''}
+    <div class="card"><h3>Cambiar mi clave</h3><form id="fClave" class="form"><label>Clave actual<input name="actual" type="password" required autocomplete="current-password"></label>
+      <label>Clave nueva<input name="nueva" type="password" minlength="8" required autocomplete="new-password"></label><button class="btn sec">Cambiar</button></form></div>`;
+  $('copiar').addEventListener('click', async () => { try { await navigator.clipboard.writeText(link); toast('Link copiado'); } catch (e) { toast(link); } });
+  $('fAnotar').addEventListener('submit', async e => { e.preventDefault(); const f = e.target;
+    try { const j = await api('equipoAnotar', { datos: { negocio: f.negocio.value, nombre: f.nombre.value, email: f.email.value, telefono: f.telefono.value, app: f.app.value, notas: f.notas.value } }); toast('Cliente anotado'); pintar(j.datos); }
+    catch (err) { toast(err.message); } });
+  $('fClave').addEventListener('submit', async e => { e.preventDefault();
+    try { await api('equipoClave', { actual: e.target.actual.value, nueva: e.target.nueva.value }); toast('Clave cambiada'); e.target.reset(); } catch (err) { toast(err.message); } });
+}
+if (token) api('equipoDatos').then(j => pintar(j.datos)).catch(() => salir());
+</script>
+</body>
+</html>

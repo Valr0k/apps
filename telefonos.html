@@ -105,6 +105,7 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
 .legales a.legal{border:1px solid currentColor;border-radius:999px;padding:3px 12px;text-decoration:none;font-weight:600}
 </style>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
+<script>try{const r=new URLSearchParams(location.search).get('ref');if(r&&/^[a-z0-9]{3,20}$/i.test(r))localStorage.setItem('tadn_ref',JSON.stringify({c:r.toLowerCase(),t:Date.now()}));}catch(e){}</script>
 </head>
 <body>
 <header><div class="w"><a class="marca" href="./"><img src="logo.svg" width="28" height="28" alt="">Tu App de Negocio</a><span class="prod">Stock y Catálogo de Tecnología</span><a class="btn" href="#probar">Probar gratis</a></div></header>
@@ -171,6 +172,8 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
     window.alCargarTurnstile = () => { cfId = turnstile.render('#cf-captcha', { sitekey: TURNSTILE_SITEKEY, language: 'es', theme: 'light' }); };
     const s = document.createElement('script'); s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=alCargarTurnstile'; s.async = true; s.defer = true; document.head.appendChild(s);
   }
+  // Código del vendedor que compartió el link (dura 30 días en este navegador)
+  const refVendedor = () => { try { const r = JSON.parse(localStorage.getItem('tadn_ref') || 'null'); return r && Date.now() - r.t < 30 * 864e5 ? r.c : ''; } catch (e) { return ''; } };
   const tokenCaptcha = () => { try { return cfId !== null && window.turnstile ? turnstile.getResponse(cfId) || '' : ''; } catch (e) { return ''; } };
   form.addEventListener('submit', async e => {
     e.preventDefault();
@@ -181,7 +184,7 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
     boton.disabled = true; msg.textContent = 'Enviando…';
     try {
       const r = await fetch(URL_HUB, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ accion: 'registrar', app: 'telefonos', ...d, ...utm, cf: tokenCaptcha(), t: Date.now() - inicio }) });
+        body: JSON.stringify({ accion: 'registrar', app: 'telefonos', ...d, ...utm, cf: tokenCaptcha(), ref: refVendedor(), t: Date.now() - inicio }) });
       const j = await r.json();
       if (!j.ok) throw new Error(j.error || 'No se pudo registrar');
       form.reset(); msg.className = 'msg ok';

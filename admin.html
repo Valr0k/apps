@@ -93,7 +93,7 @@ body:has(#login:not([hidden])){min-height:100vh;background:radial-gradient(800px
 <div id="app" hidden>
   <div class="demo" id="avisoDemo" hidden>Demostración con datos de ejemplo · nada de esto se guarda</div>
   <header class="top"><img class="logo" src="logo.svg" alt=""><b><small>Tu App de Negocio</small>Panel de suscripciones</b>
-    <nav id="nav"><button data-v="resumen" class="on">Resumen</button><button data-v="clientes">Clientes</button><button data-v="marketing">Marketing</button><button data-v="publicidad">Publicidad</button><button data-v="config">Configuración</button></nav>
+    <nav id="nav"><button data-v="resumen" class="on">Resumen</button><button data-v="clientes">Clientes</button><button data-v="marketing">Marketing</button><button data-v="publicidad">Publicidad</button><button data-v="vendedores">Vendedores</button><button data-v="config">Configuración</button></nav>
   </header>
   <main>
     <div id="avisoClave" class="card" style="border-color:var(--rojo)" hidden><b>Estás usando la clave inicial.</b> Cambiala ahora en Configuración.</div>
@@ -107,6 +107,7 @@ body:has(#login:not([hidden])){min-height:100vh;background:radial-gradient(800px
     </section>
     <section id="v-marketing" hidden></section>
     <section id="v-publicidad" hidden></section>
+    <section id="v-vendedores" hidden></section>
     <section id="v-config" hidden></section>
   </main>
 </div>
@@ -168,7 +169,8 @@ $('nav').addEventListener('click', e => { const b = e.target.closest('button'); 
 function mostrar(v) {
   vista = v;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-  ['resumen', 'clientes', 'marketing', 'publicidad', 'config'].forEach(x => { $('v-' + x).hidden = x !== v; });
+  ['resumen', 'clientes', 'marketing', 'publicidad', 'vendedores', 'config'].forEach(x => { $('v-' + x).hidden = x !== v; });
+  if (v === 'vendedores') cargarVendedores();
   if (v === 'resumen') cargarResumen();
   if (v === 'clientes') cargarClientes();
   if (v === 'marketing') cargarMarketing();
@@ -489,6 +491,73 @@ document.addEventListener('click', async e => {
 });
 
 /* ── Configuración ── */
+
+/* ── Vendedores: gerentes, vendedores y comisiones ── */
+let EQ = null, mesCom = new Date().toISOString().slice(0, 7);
+const dinero = n => (MONEDA === 'USD' ? 'US$ ' : '$ ') + Number(n || 0).toLocaleString('es-AR', { maximumFractionDigits: 2 });
+async function cargarVendedores() {
+  const el = $('v-vendedores'); el.innerHTML = '<p class="vacio">Cargando…</p>';
+  try {
+    EQ = (await api('equipoAdmin')).datos;
+    const com = (await api('comisiones', { mes: mesCom })).datos;
+    if (!clientes.length) { try { clientes = (await api('clientes')).datos; } catch (e) {} }
+    const ger = EQ.personas.filter(p => p.rol === 'GERENTE');
+    const nom = id => (EQ.personas.find(p => p.id === id) || {}).nombre || '—';
+    const portal = location.origin + '/socios.html';
+    el.innerHTML = `<h2>Vendedores</h2>
+      <div class="card"><h3>Comisiones (solo vos podés cambiarlas)</h3><form id="fCom" class="form2">
+        <label>Vendedor: % del primer pago<input name="pctVendedor" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctVendedor}"></label>
+        <label>Gerente: % de cada pago mensual<input name="pctGerente" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctGerente}"></label>
+        <label style="grid-column:1/-1;display:flex;gap:8px;align-items:center"><input type="checkbox" name="gerenteEnPrimerPagoVendedor" ${EQ.conf.gerenteEnPrimerPagoVendedor ? 'checked' : ''} style="width:auto"> El gerente también cobra su % en el primer pago de los clientes de sus vendedores</label>
+        <button class="btn">Guardar porcentajes</button></form>
+        <p class="mut">El vendedor cobra solo el primer pago de cada cliente que trae. Después, cada mes que el cliente paga, el gerente cobra su % y el resto es tuyo. Podés poner un % distinto a una persona en particular.</p></div>
+      <div class="card"><h3>Comisiones de <input type="month" id="mesCom" value="${mesCom}" style="width:auto;display:inline-block"></h3>
+        ${com.length ? `<table><thead><tr><th>Persona</th><th>Rol</th><th>Pagos</th><th>Comisión</th><th>Estado</th><th></th></tr></thead><tbody>${com.map(r => `<tr><td>${esc(r.nombre)}</td><td>${r.rol === 'GERENTE' ? 'Gerente' : 'Vendedor'}</td>
+          <td><details><summary>${r.items.length}</summary>${r.items.map(i => `<div class="mut">${esc(i.fecha)} · ${esc(i.negocio)} · ${dinero(i.pago)} × ${i.pct}% = <b>${dinero(i.comision)}</b> (${esc(i.tipo)})</div>`).join('')}</details></td>
+          <td><b>${dinero(r.monto)}</b>${r.montoLiquidado !== null && r.montoLiquidado !== r.monto ? `<div class="mut">liquidado ${dinero(r.montoLiquidado)}</div>` : ''}</td>
+          <td>${r.estado === 'PAGADA' ? `<span class="chip ACTIVO">Pagada ${esc(r.pagado)}</span>` : '<span class="chip PRUEBA">Pendiente</span>'}</td>
+          <td>${r.estado === 'PAGADA' ? '' : `<button class="btn sec" data-liquidar="${esc(r.persona_id)}">Marcar pagada</button>`}</td></tr>`).join('')}</tbody></table>` : '<p class="mut">No hay comisiones en este mes.</p>'}</div>
+      <div class="card"><h3>Equipo</h3>
+        ${EQ.personas.length ? `<table><thead><tr><th>Nombre</th><th>Rol</th><th>Gerente</th><th>Link</th><th>% propio</th><th>Clientes</th><th></th></tr></thead><tbody>${EQ.personas.map(p => `<tr${p.activo ? '' : ' style="opacity:.5"'}>
+          <td>${esc(p.nombre)}<div class="mut">${esc(p.email)}</div></td><td>${p.rol === 'GERENTE' ? 'Gerente' : 'Vendedor'}</td><td>${p.rol === 'VENDEDOR' ? esc(nom(p.gerente_id)) : '—'}</td>
+          <td><code>?ref=${esc(p.codigo)}</code></td><td>${p.rol === 'VENDEDOR' ? (p.pct_primer !== '' ? esc(p.pct_primer) + '%' : 'general') : (p.pct_mensual !== '' ? esc(p.pct_mensual) + '%' : 'general')}</td>
+          <td>${p.clientes}</td><td><button class="btn sec" data-editar-eq="${esc(p.id)}">Editar</button></td></tr>`).join('')}</tbody></table>` : '<p class="mut">Todavía no cargaste a nadie.</p>'}
+        <h3 id="tituloEq" style="margin-top:16px">Agregar persona</h3>
+        <form id="fEq" class="form2"><input type="hidden" name="id">
+          <label>Nombre<input name="nombre" required maxlength="60"></label><label>Mail (con este entra)<input name="email" type="email" required></label>
+          <label>Teléfono<input name="telefono" maxlength="30"></label>
+          <label>Rol<select name="rol"><option value="VENDEDOR">Vendedor</option><option value="GERENTE">Gerente</option></select></label>
+          <label>Gerente<select name="gerente_id"><option value="">—</option>${ger.map(g => `<option value="${esc(g.id)}">${esc(g.nombre)}</option>`).join('')}</select></label>
+          <label>% propio (vacío = el general)<input name="pct" type="number" min="0" max="100" step="0.01"></label>
+          <label>Clave <span class="mut">(mínimo 8; al editar, vacío = no se cambia)</span><input name="clave" type="password" autocomplete="new-password"></label>
+          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="activo" checked style="width:auto"> Activo</label>
+          <button class="btn">Guardar</button></form>
+        <p class="mut">Cada persona entra en <a href="${esc(portal)}" target="_blank" rel="noopener">${esc(portal)}</a> con su mail y su clave, ve su link para compartir, anota los clientes que trae y sigue sus comisiones.</p></div>
+      <div class="card"><h3>Asignar un cliente a mano</h3><form id="fAsig" class="form2">
+        <label>Cliente<select name="id">${clientes.map(c => `<option value="${esc(c.id)}">${esc(c.negocio)} · ${esc(c.email)}</option>`).join('')}</select></label>
+        <label>Lo trajo<select name="personaId"><option value="">Nadie</option>${EQ.personas.map(p => `<option value="${esc(p.id)}">${esc(p.nombre)} (${p.rol === 'GERENTE' ? 'gerente' : 'vendedor'})</option>`).join('')}</select></label>
+        <button class="btn sec">Asignar</button></form></div>`;
+    $('mesCom').addEventListener('change', e => { mesCom = e.target.value || mesCom; cargarVendedores(); });
+    $('fCom').addEventListener('submit', async e => { e.preventDefault(); const f = e.target;
+      try { await api('comisionesConf', { datos: { pctVendedor: f.pctVendedor.value, pctGerente: f.pctGerente.value, gerenteEnPrimerPagoVendedor: f.gerenteEnPrimerPagoVendedor.checked } }); toast('Porcentajes guardados'); cargarVendedores(); } catch (err) { toast(err.message); } });
+    $('fEq').addEventListener('submit', async e => { e.preventDefault(); const f = e.target, rol = f.rol.value;
+      const d = { id: f.id.value, nombre: f.nombre.value, email: f.email.value, telefono: f.telefono.value, rol, gerente_id: f.gerente_id.value, clave: f.clave.value, activo: f.activo.checked,
+        pct_primer: rol === 'VENDEDOR' ? f.pct.value : '', pct_mensual: rol === 'GERENTE' ? f.pct.value : '' };
+      try { await api('equipoGuardar', { datos: d }); toast('Guardado'); cargarVendedores(); } catch (err) { toast(err.message); } });
+    $('fAsig').addEventListener('submit', async e => { e.preventDefault(); try { await api('asignarEquipo', { id: e.target.id.value, personaId: e.target.personaId.value }); toast('Cliente asignado'); cargarVendedores(); } catch (err) { toast(err.message); } });
+    el.querySelectorAll('[data-liquidar]').forEach(b => b.addEventListener('click', async () => {
+      if (!confirmarEnPantalla(b)) return;
+      try { await api('liquidar', { mes: mesCom, personaId: b.dataset.liquidar }); toast('Marcada como pagada'); cargarVendedores(); } catch (err) { toast(err.message); } }));
+    el.querySelectorAll('[data-editar-eq]').forEach(b => b.addEventListener('click', () => {
+      const p = EQ.personas.find(x => x.id === b.dataset.editarEq), f = $('fEq');
+      f.id.value = p.id; f.nombre.value = p.nombre; f.email.value = p.email; f.telefono.value = p.telefono || ''; f.rol.value = p.rol; f.gerente_id.value = p.gerente_id || '';
+      f.pct.value = p.rol === 'VENDEDOR' ? p.pct_primer : p.pct_mensual; f.clave.value = ''; f.activo.checked = p.activo;
+      $('tituloEq').textContent = 'Editar a ' + p.nombre; f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
+  } catch (e) { el.innerHTML = '<p class="vacio">' + esc(e.message) + '</p>'; }
+}
+/* Confirmación sin ventanas emergentes: el primer toque pide confirmar, el segundo ejecuta */
+function confirmarEnPantalla(b) { if (b.dataset.ok) return true; b.dataset.ok = '1'; b.textContent = '¿Confirmás? Tocá de nuevo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Marcar pagada'; }, 4000); return false; }
+
 async function cargarConfig() {
   const el = $('v-config'); el.innerHTML = '<p class="vacio">Cargando…</p>';
   try {

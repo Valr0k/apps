@@ -84,6 +84,17 @@ function doPost(e) {
     if (p.accion === 'solicitud') return json(solicitudConsumidor(p));
     if (p.accion === 'sucursal') return json(altaSucursal(p));
     if (p.accion === 'ingresar') return json(ingresar(p.clave, p.equipo));
+    // Portal de gerentes y vendedores (socios.html): su propia sesión
+    if (p.accion === 'equipoIngresar') return json(equipoIngresar(p.email, p.clave, p.equipo));
+    if (String(p.accion || '').indexOf('equipo') === 0 && p.accion !== 'equipoAdmin' && p.accion !== 'equipoGuardar') {
+      const yo = equipoSesion(p.token);
+      if (!yo) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
+      if (p.accion === 'equipoDatos') return json({ ok: true, datos: equipoDatos(yo.id) });
+      if (p.accion === 'equipoAnotar') return json({ ok: true, datos: equipoAnotar(yo, p.datos || {}) });
+      if (p.accion === 'equipoClave') return json(equipoCambiarClave(yo, p.actual, p.nueva));
+      if (p.accion === 'equipoSalir') { CacheService.getScriptCache().remove('eqs_' + p.token); return json({ ok: true }); }
+      return json({ ok: false, error: 'Acción desconocida' });
+    }
     // Los precios no se publican en el sitio (estrategia de prueba gratis). Para volver a mostrarlos: propiedad MOSTRAR_PRECIOS = si
     if (p.accion === 'preciosPublicos') return json(PropertiesService.getScriptProperties().getProperty('MOSTRAR_PRECIOS') === 'si' ? { ok: true, datos: preciosPublicos() } : { ok: false, error: 'Precios no disponibles' });
     const s = sesion(p.token);
@@ -104,6 +115,12 @@ function doPost(e) {
       case 'resolverSolicitud': return json({ ok: true, datos: resolverSolicitud(texto(p.codigo, 30)) });
       case 'asignarPago':   return json({ ok: true, datos: asignarPago(texto(p.pagoId, 40), texto(p.clienteId, 40)) });
       case 'marketing':     return json({ ok: true, datos: marketing(p.dias, !!p.forzar) });
+      case 'equipoAdmin':   return json({ ok: true, datos: equipoParaAdmin() });
+      case 'equipoGuardar': return json({ ok: true, datos: guardarPersonaEquipo(p.datos || {}) });
+      case 'comisionesConf':return json({ ok: true, datos: guardarComisionesConf(p.datos || {}) });
+      case 'comisiones':    return json({ ok: true, datos: comisionesDelMes(texto(p.mes, 7)) });
+      case 'liquidar':      return json({ ok: true, datos: liquidarComision(texto(p.mes, 7), texto(p.personaId, 40)) });
+      case 'asignarEquipo': return json({ ok: true, datos: asignarClienteEquipo(texto(p.id, 40), texto(p.personaId || '', 40)) });
       case 'salir':         CacheService.getScriptCache().remove('ses_' + p.token); return json({ ok: true });
       default:              return json({ ok: false, error: 'Acción desconocida' });
     }
@@ -176,6 +193,7 @@ function registrar(p) {
       token_baja: Utilities.getUuid().replace(/-/g, ''), actualizado: ahora(), grupo: '',
       token_alta: Utilities.getUuid().replace(/-/g, '')
     };
+    Object.assign(c, atribucionRegistro(p.ref, email, app));   // ¿lo trajo alguien del equipo de ventas?
     agregarFila(t, c);
     evento(c.id, 'alta', 'Registro desde la landing (' + c.origen + '), falta confirmar el mail');
     return c;
@@ -183,6 +201,7 @@ function registrar(p) {
   // Misma respuesta exista o no la cuenta: no se revela quién está registrado
   if (!nuevo) return { ok: true, confirmar: true };
   limpiarCacheResumen();
+  if (!nuevo.reenviar) vincularProspecto(nuevo);
   try { mailConfirmarAlta(nuevo); } catch (err) { evento(nuevo.id, 'mail', 'No se pudo enviar la confirmación: ' + err.message); }
   return { ok: true, confirmar: true };
 }
@@ -1247,4 +1266,228 @@ function mensajeParaUsuario(err) {
     /Exception|Service|is not defined|is not a function|Cannot read|undefined|null|quota|timed out|tiempo de espera/i.test(m);
   if (interno) { console.error(err && err.stack || m); return 'Ocurrió un error en el servidor. Probá de nuevo en un momento.'; }
   return m;
+}
+
+/* ═════════════════ EQUIPO DE VENTAS (gerentes y vendedores) ═════════════════
+ * - Cada persona tiene un código: su link (?ref=CODIGO) marca los registros que trae.
+ * - También puede anotar prospectos (mail del cliente) desde el portal socios.html.
+ * - Comisiones (las configura solo el dueño del panel):
+ *     Vendedor: % del PRIMER pago de cada cliente que trajo.
+ *     Gerente:  % de CADA pago (mientras el cliente siga pagando) de los clientes que trajo él o sus vendedores.
+ *               En el primer pago de un cliente de un vendedor, cobra solo si está activada esa opción.
+ * - Las comisiones se calculan por mes a partir de la hoja Pagos; "Marcar pagada" guarda la liquidación.
+ */
+HOJAS.Equipo = ['id', 'nombre', 'email', 'telefono', 'rol', 'gerente_id', 'codigo', 'pct_primer', 'pct_mensual', 'clave_hash', 'activo', 'creado', 'actualizado'];
+HOJAS.Prospectos = ['id', 'fecha', 'persona_id', 'app', 'negocio', 'nombre', 'email', 'telefono', 'notas', 'cliente_id', 'estado', 'actualizado'];
+HOJAS.Liquidaciones = ['id', 'mes', 'persona_id', 'monto', 'estado', 'pagado', 'detalle', 'actualizado'];
+['vendedor_id', 'gerente_id'].forEach(c => { if (HOJAS.Clientes.indexOf(c) < 0) HOJAS.Clientes.push(c); });
+const ROLES_EQUIPO = ['GERENTE', 'VENDEDOR'];
+const SESION_EQUIPO_SEG = 6 * 3600;
+
+function comisionesConf() {
+  let c = {};
+  try { c = JSON.parse(PropertiesService.getScriptProperties().getProperty('COMISIONES') || '{}') || {}; } catch (e) { c = {}; }
+  return { pctVendedor: num_(c.pctVendedor, 30), pctGerente: num_(c.pctGerente, 20), gerenteEnPrimerPagoVendedor: c.gerenteEnPrimerPagoVendedor === true };
+}
+function num_(v, def) { const n = Number(v); return isFinite(n) && n >= 0 && n <= 100 ? n : def; }
+function guardarComisionesConf(d) {
+  const c = comisionesConf();
+  if (d.pctVendedor !== undefined) c.pctVendedor = pctValido_(d.pctVendedor);
+  if (d.pctGerente !== undefined) c.pctGerente = pctValido_(d.pctGerente);
+  if (d.gerenteEnPrimerPagoVendedor !== undefined) c.gerenteEnPrimerPagoVendedor = d.gerenteEnPrimerPagoVendedor === true;
+  PropertiesService.getScriptProperties().setProperty('COMISIONES', JSON.stringify(c));
+  return c;
+}
+function pctValido_(v) { const n = Math.round(Number(v) * 100) / 100; if (!(n >= 0 && n <= 100)) throw new Error('El porcentaje tiene que estar entre 0 y 100'); return n; }
+
+/** Porcentaje que le toca a una persona (el suyo propio o el general). */
+function pctDe_(p, tipo) {
+  const c = comisionesConf();
+  const propio = String(tipo === 'primer' ? p.pct_primer : p.pct_mensual);
+  if (propio !== '' && isFinite(Number(propio))) return Number(propio);
+  return tipo === 'primer' ? c.pctVendedor : c.pctGerente;
+}
+
+/* ───────── administración (solo el dueño, con su sesión del panel) ───────── */
+function equipoParaAdmin() {
+  const eq = tabla('Equipo').filas, cl = tabla('Clientes').filas;
+  return { conf: comisionesConf(), personas: eq.map(p => ({ id: p.id, nombre: p.nombre, email: p.email, telefono: p.telefono, rol: p.rol, gerente_id: p.gerente_id,
+    codigo: p.codigo, pct_primer: p.pct_primer, pct_mensual: p.pct_mensual, activo: p.activo !== 'NO', creado: p.creado,
+    clientes: cl.filter(c => c.vendedor_id === p.id || (p.rol === 'GERENTE' && c.gerente_id === p.id)).length })) };
+}
+function guardarPersonaEquipo(d) {
+  const nombre = texto(d.nombre, 60), email = String(d.email || '').trim().toLowerCase().slice(0, 120);
+  const rol = ROLES_EQUIPO.indexOf(d.rol) >= 0 ? d.rol : '';
+  if (!nombre) throw new Error('Falta el nombre');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('El mail no es válido');
+  if (!rol) throw new Error('Elegí el rol: gerente o vendedor');
+  const pct = v => (v === '' || v === undefined || v === null) ? '' : String(pctValido_(v));
+  return bloqueado(() => {
+    const t = tabla('Equipo');
+    let i = d.id ? t.filas.findIndex(f => f.id === String(d.id)) : -1;
+    if (t.filas.some((f, j) => j !== i && f.email === email)) throw new Error('Ya hay otra persona con ese mail');
+    const gerente = rol === 'VENDEDOR' ? t.filas.find(f => f.id === String(d.gerente_id || '') && f.rol === 'GERENTE') : null;
+    if (rol === 'VENDEDOR' && !gerente) throw new Error('Elegí el gerente de este vendedor');
+    let p;
+    if (i < 0) {
+      if (!d.clave || String(d.clave).length < 8) throw new Error('La clave inicial tiene que tener al menos 8 caracteres');
+      p = { id: 'E' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), creado: hoy(), codigo: codigoEquipo_(nombre, t.filas) };
+      agregarFila(t, p); i = t.filas.length - 1;
+    } else p = t.filas[i];
+    Object.assign(p, { nombre: nombre, email: email, telefono: texto(d.telefono, 30), rol: rol, gerente_id: gerente ? gerente.id : '',
+      pct_primer: pct(d.pct_primer), pct_mensual: pct(d.pct_mensual), activo: d.activo === false ? 'NO' : 'SI' });
+    if (d.clave) { if (String(d.clave).length < 8) throw new Error('La clave tiene que tener al menos 8 caracteres'); p.clave_hash = hashGuardar(String(d.clave)); }
+    guardarFila(t, i);
+    return equipoParaAdmin();
+  });
+}
+function codigoEquipo_(nombre, filas) {
+  const base = String(nombre).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '').slice(0, 10) || 'socio';
+  let c;
+  do { c = base + Math.floor(100 + Math.random() * 900); } while (filas.some(f => f.codigo === c));
+  return c;
+}
+
+/** Comisiones de un mes (AAAA-MM): por persona, con el detalle de cada pago. */
+function comisionesDelMes(mes) {
+  if (!/^\d{4}-\d{2}$/.test(String(mes))) throw new Error('Mes inválido');
+  const conf = comisionesConf();
+  const eq = {}; tabla('Equipo').filas.forEach(p => { eq[p.id] = p; });
+  const clientes = {}; tabla('Clientes').filas.forEach(c => { clientes[c.id] = c; });
+  const pagos = tabla('Pagos').filas.filter(p => p.cliente_id && Number(p.monto) > 0)
+    .sort((a, b) => (a.fecha + a.id < b.fecha + b.id ? -1 : 1));
+  const primero = {}; pagos.forEach(p => { if (!primero[p.cliente_id]) primero[p.cliente_id] = p.id; });
+  const res = {};
+  const sumar = (persona, pago, c, pct, tipo) => {
+    if (!persona || !(pct > 0)) return;
+    const r = res[persona.id] = res[persona.id] || { persona_id: persona.id, nombre: persona.nombre, rol: persona.rol, monto: 0, items: [] };
+    const m = Math.round(Number(pago.monto) * pct) / 100;
+    r.monto = Math.round((r.monto + m) * 100) / 100;
+    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: Number(pago.monto), pct: pct, comision: m, tipo: tipo });
+  };
+  pagos.filter(p => String(p.fecha).slice(0, 7) === mes).forEach(p => {
+    const c = clientes[p.cliente_id]; if (!c) return;
+    const vend = eq[c.vendedor_id], ger = eq[c.gerente_id];
+    const esPrimero = primero[p.cliente_id] === p.id;
+    if (esPrimero && vend) {
+      sumar(vend, p, c, pctDe_(vend, 'primer'), 'primer pago');
+      if (ger && conf.gerenteEnPrimerPagoVendedor) sumar(ger, p, c, pctDe_(ger, 'mensual'), 'primer pago (equipo)');
+    } else if (ger) sumar(ger, p, c, pctDe_(ger, 'mensual'), esPrimero ? 'primer pago' : 'pago mensual');
+  });
+  const liq = tabla('Liquidaciones').filas.filter(l => l.mes === mes);
+  return Object.keys(res).map(k => {
+    const l = liq.find(x => x.persona_id === k);
+    return Object.assign(res[k], { estado: l ? l.estado : 'PENDIENTE', pagado: l ? l.pagado : '', montoLiquidado: l ? Number(l.monto) : null });
+  });
+}
+function liquidarComision(mes, personaId) {
+  const r = comisionesDelMes(mes).find(x => x.persona_id === String(personaId));
+  if (!r) throw new Error('Esa persona no tiene comisiones en ' + mes);
+  return bloqueado(() => {
+    const t = tabla('Liquidaciones'), i = t.filas.findIndex(l => l.mes === mes && l.persona_id === r.persona_id);
+    const l = { id: i >= 0 ? t.filas[i].id : 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), mes: mes, persona_id: r.persona_id, monto: String(r.monto), estado: 'PAGADA', pagado: hoy(), detalle: JSON.stringify(r.items).slice(0, 45000) };
+    if (i >= 0) { t.filas[i] = Object.assign(t.filas[i], l); guardarFila(t, i); } else agregarFila(t, l);
+    return comisionesDelMes(mes);
+  });
+}
+/** El dueño reasigna a mano quién trajo a un cliente. */
+function asignarClienteEquipo(clienteId, personaId) {
+  return bloqueado(() => {
+    const t = tabla('Clientes'), i = indice(t, clienteId), p = personaId ? tabla('Equipo').filas.find(f => f.id === String(personaId)) : null;
+    if (personaId && !p) throw new Error('No existe esa persona');
+    t.filas[i].vendedor_id = p && p.rol === 'VENDEDOR' ? p.id : '';
+    t.filas[i].gerente_id = p ? (p.rol === 'GERENTE' ? p.id : p.gerente_id) : '';
+    guardarFila(t, i);
+    evento(clienteId, 'equipo', p ? 'Asignado a ' + p.nombre + ' (' + p.rol.toLowerCase() + ')' : 'Sin vendedor');
+    return t.filas[i];
+  });
+}
+
+/* ───────── atribución al registrarse ───────── */
+/** Devuelve { vendedor_id, gerente_id } según el código del link o un prospecto anotado con ese mail. */
+function atribucionRegistro(ref, email, app) {
+  const eq = tabla('Equipo').filas.filter(p => p.activo !== 'NO');
+  const quien = p => p ? { vendedor_id: p.rol === 'VENDEDOR' ? p.id : '', gerente_id: p.rol === 'GERENTE' ? p.id : p.gerente_id } : null;
+  const porRef = ref ? eq.find(p => p.codigo === String(ref).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20)) : null;
+  if (porRef) return quien(porRef);
+  const pr = tabla('Prospectos').filas.find(x => x.email === email && !x.cliente_id && (!x.app || x.app === app));
+  return pr ? quien(eq.find(p => p.id === pr.persona_id)) : { vendedor_id: '', gerente_id: '' };
+}
+/** Después del alta: vincula el prospecto (si había) con el cliente nuevo. */
+function vincularProspecto(c) {
+  try {
+    bloqueado(() => {
+      const t = tabla('Prospectos'), i = t.filas.findIndex(x => x.email === c.email && !x.cliente_id && (!x.app || x.app === c.app));
+      if (i < 0) return;
+      t.filas[i].cliente_id = c.id; t.filas[i].estado = 'REGISTRADO'; guardarFila(t, i);
+    });
+  } catch (e) { /* no frena el registro */ }
+}
+
+/* ───────── portal de gerentes y vendedores (socios.html) ───────── */
+function equipoIngresar(email, clave, equipo) {
+  email = String(email || '').trim().toLowerCase();
+  controlIntentos('equipo', equipo, false);
+  const p = tabla('Equipo').filas.find(f => f.email === email && f.activo !== 'NO');
+  if (!p || !clave || !claveCoincide(String(clave), p.clave_hash)) { controlIntentos('equipo', equipo, true); throw new Error('Mail o clave incorrectos'); }
+  const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  CacheService.getScriptCache().put('eqs_' + token, p.id, SESION_EQUIPO_SEG);
+  return { ok: true, token: token, datos: equipoDatos(p.id) };
+}
+function equipoSesion(token) {
+  if (!/^[a-f0-9]{64}$/.test(String(token || ''))) return null;
+  const cache = CacheService.getScriptCache(), id = cache.get('eqs_' + token);
+  if (!id) return null;
+  const p = tabla('Equipo').filas.find(f => f.id === id && f.activo !== 'NO');
+  if (!p) return null;
+  cache.put('eqs_' + token, id, SESION_EQUIPO_SEG);
+  return p;
+}
+function equipoDatos(id) {
+  const eq = tabla('Equipo').filas, p = eq.find(f => f.id === id);
+  const conf = comisionesConf();
+  const equipoIds = p.rol === 'GERENTE' ? eq.filter(f => f.gerente_id === p.id).map(f => f.id) : [];
+  const mios = c => c.vendedor_id === p.id || (p.rol === 'GERENTE' && c.gerente_id === p.id);
+  // Del cliente se muestra solo lo necesario para hacer el seguimiento (no mails ni teléfonos de otros)
+  const clientes = tabla('Clientes').filas.filter(mios).map(c => ({ negocio: c.negocio, app: APPS[c.app] ? APPS[c.app].nombre : c.app, estado: c.estado, plan: c.plan, alta: c.alta, vence: c.vence,
+    traido: c.vendedor_id && c.vendedor_id !== p.id ? (eq.find(f => f.id === c.vendedor_id) || {}).nombre || '' : 'vos' }));
+  const prospectos = tabla('Prospectos').filas.filter(x => x.persona_id === p.id).map(x => ({ fecha: x.fecha, negocio: x.negocio, nombre: x.nombre, email: x.email, app: x.app, estado: x.estado }));
+  const meses = [];
+  const [ay, am] = hoy().split('-').map(Number);
+  for (let k = 0; k < 6; k++) { const t = ay * 12 + (am - 1) - k; meses.push(Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0')); }
+  const comisiones = meses.map(m => { const r = comisionesDelMes(m).find(x => x.persona_id === p.id); return { mes: m, monto: r ? r.monto : 0, estado: r ? r.estado : '', items: r ? r.items : [] }; });
+  return { persona: { nombre: p.nombre, rol: p.rol, codigo: p.codigo, pctPrimer: p.rol === 'VENDEDOR' ? pctDe_(p, 'primer') : null, pctMensual: p.rol === 'GERENTE' ? pctDe_(p, 'mensual') : null,
+      gerenteEnPrimerPagoVendedor: conf.gerenteEnPrimerPagoVendedor },
+    equipo: eq.filter(f => equipoIds.indexOf(f.id) >= 0).map(f => ({ nombre: f.nombre, activo: f.activo !== 'NO', clientes: tabla('Clientes').filas.filter(c => c.vendedor_id === f.id).length })),
+    clientes: clientes, prospectos: prospectos, comisiones: comisiones, apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre })) };
+}
+function equipoAnotar(p, d) {
+  const email = String(d.email || '').trim().toLowerCase().slice(0, 120), app = APPS[d.app] ? d.app : '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('El mail del cliente no es válido');
+  const negocio = texto(d.negocio, 80); if (!negocio) throw new Error('Falta el nombre del negocio');
+  return bloqueado(() => {
+    const t = tabla('Prospectos');
+    const otro = t.filas.find(x => x.email === email && (!x.app || !app || x.app === app) && x.estado !== 'DESCARTADO');
+    if (otro) throw new Error(otro.persona_id === p.id ? 'Ya lo tenías anotado' : 'Ese cliente ya lo anotó otra persona del equipo');
+    const cli = tabla('Clientes').filas.find(c => c.email === email && (!app || c.app === app) && c.estado !== 'BAJA');
+    let estado = 'ANOTADO', clienteId = '';
+    if (cli) {
+      if (cli.vendedor_id || cli.gerente_id || tabla('Pagos').filas.some(x => x.cliente_id === cli.id)) estado = 'YA ERA CLIENTE';
+      else { estado = 'REGISTRADO'; clienteId = cli.id; }   // se registró solo y todavía no pagó: queda para quien lo anotó
+    }
+    agregarFila(t, { id: 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fecha: hoy(), persona_id: p.id, app: app, negocio: negocio, nombre: texto(d.nombre, 60), email: email,
+      telefono: texto(d.telefono, 30), notas: texto(d.notas, 300), cliente_id: clienteId, estado: estado, actualizado: ahora() });
+    if (clienteId) asignarClienteEquipoSinCandado_(clienteId, p);
+    return equipoDatos(p.id);
+  });
+}
+function asignarClienteEquipoSinCandado_(clienteId, p) {
+  const t = tabla('Clientes'), i = indice(t, clienteId);
+  t.filas[i].vendedor_id = p.rol === 'VENDEDOR' ? p.id : ''; t.filas[i].gerente_id = p.rol === 'GERENTE' ? p.id : p.gerente_id;
+  guardarFila(t, i); evento(clienteId, 'equipo', 'Anotado por ' + p.nombre);
+}
+function equipoCambiarClave(p, actual, nueva) {
+  if (!claveCoincide(String(actual || ''), p.clave_hash)) throw new Error('La clave actual no coincide');
+  if (!nueva || String(nueva).length < 8) throw new Error('La clave nueva tiene que tener al menos 8 caracteres');
+  return bloqueado(() => { const t = tabla('Equipo'), i = t.filas.findIndex(f => f.id === p.id); t.filas[i].clave_hash = hashGuardar(String(nueva)); guardarFila(t, i); return { ok: true }; });
 }
