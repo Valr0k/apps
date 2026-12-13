@@ -56,6 +56,7 @@
     $('st-ajustes-btn').hidden = D.rol === 'tecnico';
     const bc = $('st-caja-btn'); if (bc) bc.hidden = D.rol === 'tecnico';
     const br = $('st-registro-btn'); if (br) br.hidden = D.rol === 'tecnico';
+    const bp = $('st-reportes-btn'); if (bp) bp.hidden = D.rol === 'tecnico';
     $('st-filtros').hidden = !(vista === 'lista' || vista === 'tablero');
     // filtro de técnicos
     const ft = $('st-f-tecnico'), val = ft.value;
@@ -67,6 +68,7 @@
     else if (vista === 'ajustes') pintarAjustes();
     else if (vista === 'caja') pintarCaja();
     else if (vista === 'registro') pintarRegistro();
+    else if (vista === 'reportes') pintarReportes();
   }
   function filtradas() {
     const q = $('st-buscar').value.trim().toLowerCase(), e = $('st-f-estado').value, t = $('st-f-tecnico').value;
@@ -411,6 +413,51 @@
       try { const r = await ST_API.llamar({ accion: 'arcaProbar' }); $('st-arca-estado').textContent = '✓ Conectado (' + r.ambiente + '). Último comprobante: ' + r.ultimo; }
       catch (err) { $('st-arca-estado').textContent = err.message; }
     });
+  }
+
+  /* ───────── reportes del taller (solo dueño) ───────── */
+  const APROBADAS = ['Aprobado', 'En reparación', 'Esperando repuesto', 'Listo para retirar', 'Entregado'];
+  function calcularReportes(desde, hasta) {
+    const enRango = f => f && f >= desde && f <= hasta;
+    const ingresadas = D.ordenes.filter(o => o.numero && enRango(o.fecha));
+    const entregadas = D.ordenes.filter(o => o.estado === 'Entregado' && enRango(o.entregado));
+    const dias = o => Math.max(0, Math.round((new Date(o.entregado + 'T12:00:00') - new Date(o.fecha + 'T12:00:00')) / 864e5));
+    const prom = l => l.length ? Math.round(l.reduce((s, o) => s + dias(o), 0) / l.length * 10) / 10 : 0;
+    const conPres = ingresadas.filter(o => o.presupuesto && o.presupuesto.items);
+    const respondidas = conPres.filter(o => APROBADAS.indexOf(o.estado) >= 0 || o.estado === 'Rechazado' || o.estado === 'Devuelto sin reparar');
+    const aprobadas = respondidas.filter(o => APROBADAS.indexOf(o.estado) >= 0);
+    let mano = 0, repuestos = 0;
+    entregadas.forEach(o => ((o.presupuesto && o.presupuesto.items) || []).forEach(i => { const v = i.cant * i.precio; if (i.tipo === 'repuesto') repuestos += v; else mano += v; }));
+    let cobrado = 0; D.ordenes.forEach(o => (o.pagos || []).forEach(p => { if (enRango(p.fecha)) cobrado += Number(p.monto) || 0; }));
+    const porEstado = {}; D.ordenes.filter(o => ['Entregado', 'Devuelto sin reparar', 'Rechazado'].indexOf(o.estado) < 0).forEach(o => { porEstado[o.estado] = (porEstado[o.estado] || 0) + 1; });
+    const tec = {}; const nombreTec = id => ((D.tecnicos || []).find(t => t.id === id) || {}).nombre || (id ? 'Técnico' : 'Sin asignar');
+    ingresadas.forEach(o => { const k = nombreTec(o.tecnicoId); (tec[k] = tec[k] || { ingresadas: 0, entregadas: [], mano: 0 }).ingresadas++; });
+    entregadas.forEach(o => { const k = nombreTec(o.tecnicoId), t = (tec[k] = tec[k] || { ingresadas: 0, entregadas: [], mano: 0 }); t.entregadas.push(o);
+      ((o.presupuesto && o.presupuesto.items) || []).forEach(i => { if (i.tipo !== 'repuesto') t.mano += i.cant * i.precio; }); });
+    const contar = (lista, clave) => { const m = {}; lista.forEach(x => { const k = clave(x); if (k) m[k] = (m[k] || 0) + 1; }); return Object.keys(m).map(k => [k, m[k]]).sort((a, b) => b[1] - a[1]).slice(0, 8); };
+    return { ingresadas: ingresadas.length, entregadas: entregadas.length, promDias: prom(entregadas), aprobacion: respondidas.length ? Math.round(aprobadas.length / respondidas.length * 100) : null,
+      respondidas: respondidas.length, mano, repuestos, cobrado, porEstado,
+      tecnicos: Object.keys(tec).map(k => ({ nombre: k, ingresadas: tec[k].ingresadas, entregadas: tec[k].entregadas.length, promDias: prom(tec[k].entregadas), mano: tec[k].mano })).sort((a, b) => b.entregadas - a.entregadas),
+      equipos: contar(ingresadas, o => (o.marca + ' ' + o.modelo).trim()),
+      trabajos: contar([].concat(...entregadas.map(o => ((o.presupuesto && o.presupuesto.items) || []).filter(i => i.tipo !== 'repuesto'))), i => String(i.desc || '').trim().toLowerCase().replace(/^./, c => c.toUpperCase())),
+      garantias: ingresadas.filter(o => o.garantia).length };
+  }
+  function pintarReportes() {
+    const hoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), mes = hoy.slice(0, 8) + '01';
+    const desde = ($('st-rep-desde') || {}).value || mes, hasta = ($('st-rep-hasta') || {}).value || hoy;
+    const r = calcularReportes(desde, hasta), tot = r.mano + r.repuestos;
+    const kpi = (t, v, sub) => '<div class="st-kpi"><span>' + esc(t) + '</span><b>' + v + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+    const barra = (l, max) => l.map(x => '<div class="st-barra"><span>' + esc(x[0]) + '</span><i style="width:' + Math.max(4, Math.round(x[1] / max * 100)) + '%"></i><b>' + x[1] + '</b></div>').join('');
+    $('st-cuerpo').innerHTML = '<div class="st-form"><h3>Reportes del taller</h3><div class="st-grid"><label class="campo">Desde<input type="date" id="st-rep-desde" value="' + esc(desde) + '"></label><label class="campo">Hasta<input type="date" id="st-rep-hasta" value="' + esc(hasta) + '"></label></div>' +
+      '<div class="st-kpis">' + kpi('Ingresaron', r.ingresadas, r.garantias ? r.garantias + ' por garantía' : '') + kpi('Entregados', r.entregadas) + kpi('Días promedio', r.entregadas ? String(r.promDias).replace('.', ',') : '—', 'del ingreso a la entrega') +
+        kpi('Aprobación', r.aprobacion === null ? '—' : r.aprobacion + '%', r.respondidas ? 'de ' + r.respondidas + ' presupuestos respondidos' : 'sin presupuestos respondidos') + kpi('Cobrado', plata(r.cobrado), 'según la caja') + '</div>' +
+      '<h4>Mano de obra y repuestos (equipos entregados)</h4>' + (tot ? '<div class="st-split"><i style="width:' + Math.round(r.mano / tot * 100) + '%"></i></div><p>Mano de obra <b>' + plata(r.mano) + '</b> (' + Math.round(r.mano / tot * 100) + '%) · Repuestos <b>' + plata(r.repuestos) + '</b> (' + Math.round(r.repuestos / tot * 100) + '%)</p>' : '<p class="st-nota">Sin entregas con presupuesto en estas fechas.</p>') +
+      '<h4>Por técnico</h4>' + (r.tecnicos.length ? '<table class="st-pres"><thead><tr><th>Técnico</th><th class="r">Ingresaron</th><th class="r">Entregados</th><th class="r">Días prom.</th><th class="r">Mano de obra</th></tr></thead><tbody>' +
+        r.tecnicos.map(t => '<tr><td>' + esc(t.nombre) + '</td><td class="r">' + t.ingresadas + '</td><td class="r">' + t.entregadas + '</td><td class="r">' + (t.entregadas ? String(t.promDias).replace('.', ',') : '—') + '</td><td class="r">' + plata(t.mano) + '</td></tr>').join('') + '</tbody></table>' : '<p class="st-nota">Sin órdenes en estas fechas.</p>') +
+      '<h4>Equipos que más entran</h4>' + (r.equipos.length ? barra(r.equipos, r.equipos[0][1]) : '<p class="st-nota">—</p>') +
+      '<h4>Trabajos más hechos</h4>' + (r.trabajos.length ? barra(r.trabajos, r.trabajos[0][1]) : '<p class="st-nota">—</p>') +
+      '<h4>En el taller ahora</h4><p>' + (Object.keys(r.porEstado).length ? Object.keys(r.porEstado).map(k => esc(k) + ': <b>' + r.porEstado[k] + '</b>').join(' · ') : 'No hay equipos en curso.') + '</p></div>';
+    ['st-rep-desde', 'st-rep-hasta'].forEach(id => $(id).addEventListener('change', pintarReportes));
   }
 
   /* ───────── registro para la Ley 6.009 (CABA) ───────── */
