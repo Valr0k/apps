@@ -298,6 +298,37 @@ window.addEventListener("load", function() {
   .e-ok { background: var(--primario-claro); color: var(--primario); }
   .e-neutra { background: #eef1f6; color: var(--suave); }
   .fila-filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 10px; }
+  .fila-filtros label.crece { flex: 1 1 220px; }
+  /* ── Stock: categorías + productos ── */
+  .stock-dos { display: grid; grid-template-columns: minmax(220px, 280px) 1fr; gap: 16px; align-items: start; }
+  .stock-dos > .tarjeta { margin-bottom: 0; min-width: 0; }
+  .stock-cats { position: sticky; top: 12px; max-height: calc(100vh - 24px); display: flex; flex-direction: column; }
+  .stock-cats input[type=search] { margin-bottom: 8px; }
+  .lista-cats { list-style: none; margin: 0; padding: 0; overflow: auto; }
+  .lista-cats button { width: 100%; display: flex; align-items: center; gap: 8px; background: none; border: 0; border-radius: 10px; padding: 9px 10px; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+  .lista-cats button:hover { background: var(--primario-claro); }
+  .lista-cats button.activa { background: var(--primario); color: #fff; }
+  .lista-cats .nom { flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lista-cats .cant { font-size: 13px; opacity: .75; }
+  .lista-cats .sin { font-size: 11px; font-weight: 700; background: var(--rojo-claro); color: var(--rojo); border-radius: 999px; padding: 1px 7px; }
+  .lista-cats button.activa .sin { background: #fff; }
+  .lista-prod { list-style: none; margin: 0; padding: 0; }
+  .lista-prod li { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 14px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--borde); }
+  .lista-prod .pn b { display: block; } .lista-prod .pn small { color: var(--suave); }
+  .lista-prod .pp { text-align: right; font-weight: 700; white-space: nowrap; }
+  .lista-prod .pp small { display: block; font-weight: 400; color: var(--suave); font-size: 12px; }
+  .lista-prod .botones { display: flex; gap: 6px; }
+  .lista-prod .mas { text-align: center; padding: 12px; }
+  @media (max-width: 760px) {
+    .stock-dos { grid-template-columns: minmax(0, 1fr); }
+    .stock-prods .fila-filtros label { min-width: 0; flex: 1 1 140px; } .stock-prods .fila-filtros label.crece { flex-basis: 100%; }
+    .stock-prods .titulo-fiados { flex-wrap: wrap; gap: 8px; }
+    .stock-cats { position: static; max-height: none; }
+    .lista-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+    .lista-cats li { flex: none; } .lista-cats button { border: 1px solid var(--borde); padding: 7px 12px; }
+    .lista-cats .nom { max-width: 160px; }
+    .lista-prod li { grid-template-columns: minmax(0, 1fr) auto; } .lista-prod .botones { grid-column: 1 / -1; }
+  }
   .fila-filtros label { min-width: 200px; }
   .nota { font-size: 13px; color: var(--suave); margin: 6px 0 0; }
 
@@ -666,7 +697,28 @@ window.addEventListener("load", function() {
 
   
   <section class="vista" id="vista-stock">
-    <div class="grilla-2">
+    <div class="stock-dos">
+      <div class="tarjeta stock-cats">
+        <div class="titulo-fiados"><h2>Categorías</h2><span class="nota" id="totalCategorias"></span></div>
+        <input type="search" id="buscarCategoria" placeholder="Buscar categoría" aria-label="Buscar categoría">
+        <select id="filtroCategoria" hidden aria-hidden="true"><option value="">Todas</option></select>
+        <ul class="lista-cats" id="listaCategoriasStock"></ul>
+      </div>
+      <div class="tarjeta stock-prods">
+        <div class="titulo-fiados"><h2 id="tituloListaProductos">Productos</h2><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="boton chico" id="botonNuevoProducto">+ Agregar producto</button></span></div>
+        <div class="fila-filtros">
+          <label class="crece">Buscar <input type="search" id="buscarProducto" placeholder="Nombre o código de barras"></label>
+          <label>Stock
+            <select id="filtroStock"><option value="">Todos</option><option value="sin">Sin stock</option><option value="poco">Poco stock (3 o menos)</option><option value="con">Con stock</option></select>
+          </label>
+          <label>Ordenar
+            <select id="ordenProductos"><option value="nombre">Nombre</option><option value="stock">Menos stock primero</option><option value="vendidos">Más vendidos del mes</option><option value="precio">Precio</option></select>
+          </label>
+        </div>
+        <div id="tablaProductos"></div>
+      </div>
+    </div>
+    <div class="grilla-2" id="stockFormularios" style="margin-top:16px">
       <div class="tarjeta">
         <div class="titulo-fiados"><h2 id="tituloProducto">Agregar producto</h2><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="boton secundario chico" id="botonSugeridos">🛒 Productos sugeridos</button><button type="button" class="boton secundario chico" id="botonImportarProductos">⬆ Importar Excel</button></span></div>
         <p class="nota" style="margin:-6px 0 12px">Escribí el nombre: si ya está en el stock lo trae para editarlo; si no, lo crea. Los productos también se agregan solos al venderse por primera vez.</p>
@@ -703,16 +755,6 @@ window.addEventListener("load", function() {
         </form>
         <div id="listaPalabras" style="margin-top:14px"></div>
       </div>
-    </div>
-    <div class="tarjeta" style="margin-top:16px">
-      <div class="fila-filtros">
-        <label>Buscar <input type="search" id="buscarProducto" placeholder="Nombre del producto"></label>
-        <label>Categoría <select id="filtroCategoria"><option value="">Todas</option></select></label>
-        <label>Stock
-          <select id="filtroStock"><option value="">Todos</option><option value="sin">Sin stock</option><option value="con">Con stock</option></select>
-        </label>
-      </div>
-      <div class="tabla-contenedor" id="tablaProductos"></div>
     </div>
   </section>
 
@@ -3250,27 +3292,51 @@ function prepararPalabra(registro) {
   return registro;
 }
 
+let stockCategoria = "", stockMostrar = 150;
 function dibujarStock() {
   document.getElementById("listaCategorias").innerHTML = categoriasConocidas().map(c => `<option value="${escapar(c)}">`).join("");
   const selectCat = document.getElementById("filtroCategoria");
-  const catElegida = selectCat.value;
   selectCat.innerHTML = '<option value="">Todas</option>' + categoriasConocidas().map(c => `<option>${escapar(c)}</option>`).join("");
-  selectCat.value = catElegida;
+  if (stockCategoria && !datos.productos.some(p => p.categoria === stockCategoria)) stockCategoria = "";
+  selectCat.value = stockCategoria;
   const vendidos = {};
-  ventasMes.forEach(v => {
-    const k = normalizarNombre(v.producto);
-    vendidos[k] = (vendidos[k] || 0) + num(v.cantidad);
-  });
-  const busqueda = normalizarNombre(document.getElementById("buscarProducto").value);
-  const filtroStock = document.getElementById("filtroStock").value;
-  const lista = datos.productos.filter(p => (!busqueda || normalizarNombre(p.nombre).includes(busqueda)) && (!catElegida || p.categoria === catElegida)).filter(p => !filtroStock || (filtroStock === "sin" ? num(p.stock) <= 0 : num(p.stock) > 0)).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  ventasMes.forEach(v => { const k = normalizarNombre(v.producto); vendidos[k] = (vendidos[k] || 0) + num(v.cantidad); });
+  // ── Sección 1: categorías (con cantidad de productos y cuántos sin stock) ──
+  const porCat = {};
+  datos.productos.forEach(p => { const c = p.categoria || "VARIOS", x = (porCat[c] = porCat[c] || { total: 0, sin: 0 }); x.total++; if (num(p.stock) <= 0) x.sin++; });
+  const bCat = normalizarNombre(document.getElementById("buscarCategoria").value);
+  const cats = Object.keys(porCat).sort((a, b) => a.localeCompare(b, "es")).filter(c => !bCat || normalizarNombre(c).includes(bCat));
+  const sinTotal = datos.productos.filter(p => num(p.stock) <= 0).length;
+  const itemCat = (valor, nombre, x) => `<li><button type="button" data-cat-stock="${escapar(valor)}" class="${stockCategoria === valor ? "activa" : ""}"><span class="nom">${escapar(nombre)}</span>${x.sin ? `<span class="sin" title="Sin stock">${x.sin}</span>` : ""}<span class="cant">${x.total}</span></button></li>`;
+  document.getElementById("listaCategoriasStock").innerHTML = (bCat ? "" : itemCat("", "Todas", { total: datos.productos.length, sin: sinTotal })) +
+    (cats.map(c => itemCat(c, c, porCat[c])).join("") || '<li class="nota" style="padding:8px">No hay categorías con ese nombre.</li>');
+  document.getElementById("totalCategorias").textContent = Object.keys(porCat).length ? Object.keys(porCat).length + " categorías" : "";
+  // ── Sección 2: productos en lista, con búsqueda por nombre o código ──
+  const texto = document.getElementById("buscarProducto").value.trim(), busqueda = normalizarNombre(texto), soloNumeros = /^\d{4,}$/.test(texto);
+  const filtroStock = document.getElementById("filtroStock").value, orden = document.getElementById("ordenProductos").value;
+  const vend = p => vendidos[normalizarNombre(p.nombre)] || 0;
+  const lista = datos.productos
+    .filter(p => !stockCategoria || (p.categoria || "VARIOS") === stockCategoria)
+    .filter(p => !busqueda || normalizarNombre(p.nombre).includes(busqueda) || (soloNumeros && String(p.codigo || "").includes(texto)))
+    .filter(p => !filtroStock || (filtroStock === "sin" ? num(p.stock) <= 0 : filtroStock === "poco" ? num(p.stock) > 0 && num(p.stock) <= 3 : num(p.stock) > 0))
+    .sort(orden === "stock" ? (a, b) => num(a.stock) - num(b.stock) : orden === "vendidos" ? (a, b) => vend(b) - vend(a) : orden === "precio" ? (a, b) => num(b.precio) - num(a.precio) : (a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  document.getElementById("tituloListaProductos").textContent = stockCategoria ? "Productos · " + stockCategoria : "Productos";
   const contenedor = document.getElementById("tablaProductos");
   if (!datos.productos.length) {
-    contenedor.innerHTML = '<p class="vacio">Todavía no hay productos. Se van a ir agregando solos a medida que se registren ventas.</p>';
+    contenedor.innerHTML = '<p class="vacio">Todavía no hay productos. Se agregan solos al vender por primera vez, o cargalos con «+ Agregar producto», «🛒 Productos sugeridos» o «⬆ Importar Excel».</p>';
     return;
   }
-  const sinStock = datos.productos.filter(p => num(p.stock) <= 0).length;
-  contenedor.innerHTML = `<p class="nota">${lista.length} de ${datos.productos.length} productos · <b style="color:var(--rojo)">${sinStock} sin stock</b></p><table>\n    <thead><tr><th>Producto</th><th>Categoría</th><th class="num">Precio</th><th class="num">Stock</th><th class="num">Vendidos en el mes</th><th>Alta</th><th></th></tr></thead>\n    <tbody>${lista.map(p => `<tr>\n      <td><b>${escapar(p.nombre)}</b>${p.codigo ? `<br><small class="nota">${escapar(p.codigo)}</small>` : ""}</td><td>${etiquetaCategoria(p.categoria)}</td>\n      <td class="num">${pesos(p.precio)}</td>\n      <td class="num">${num(p.stock) <= 0 ? '<span class="etiqueta-estado e-vencida">Sin stock</span>' : num(p.stock) <= 3 ? `<span class="etiqueta-estado e-proxima">${num(p.stock)}</span>` : `<b>${num(p.stock)}</b>`}</td>\n      <td class="num">${vendidos[normalizarNombre(p.nombre)] || "—"}</td>\n      <td>${fechaLinda(p.registrado)}</td>\n      <td class="botones"><button class="boton chico" data-sumar-stock="${p.id}" title="Cargar unidades">+ Stock</button>\n        <button class="boton secundario chico" data-editar="productos" data-id="${p.id}">Editar</button>\n        <button class="boton peligro chico" data-eliminar="productos" data-id="${p.id}">✕</button></td></tr>`).join("")}</tbody></table>`;
+  const visibles = lista.slice(0, stockMostrar);
+  const stockTxt = p => num(p.stock) <= 0 ? '<span class="etiqueta-estado e-vencida">Sin stock</span>' : num(p.stock) <= 3 ? `<span class="etiqueta-estado e-proxima">${num(p.stock)} u.</span>` : `<b>${num(p.stock)}</b> u.`;
+  contenedor.innerHTML = `<p class="nota">${lista.length} de ${datos.productos.length} productos${sinTotal ? ` · <b style="color:var(--rojo)">${sinTotal} sin stock</b>` : ""}</p>` +
+    (lista.length ? `<ul class="lista-prod">${visibles.map(p => `<li>
+      <div class="pn"><b>${escapar(p.nombre)}</b><small>${stockCategoria ? "" : escapar(p.categoria || "VARIOS") + " · "}${p.codigo ? escapar(p.codigo) + " · " : ""}${vend(p) ? vend(p) + " vendidos en el mes" : "sin ventas en el mes"}</small></div>
+      <div class="pp">${pesos(p.precio)}<small>${stockTxt(p)}</small></div>
+      <div class="botones"><button class="boton chico" data-sumar-stock="${p.id}" title="Cargar unidades">+ Stock</button>
+        <button class="boton secundario chico" data-editar="productos" data-id="${p.id}">Editar</button>
+        <button class="boton peligro chico" data-eliminar="productos" data-id="${p.id}" aria-label="Eliminar">✕</button></div></li>`).join("")}</ul>` +
+      (lista.length > visibles.length ? `<div class="mas"><button type="button" class="boton secundario" id="verMasProductos">Ver ${Math.min(150, lista.length - visibles.length)} más (quedan ${lista.length - visibles.length})</button></div>` : "")
+    : '<p class="vacio">No hay productos que coincidan.</p>');
 }
 
 function dibujarPalabras() {
@@ -4028,14 +4094,27 @@ function iniciar() {
     dibujarVentas();
   });
   document.getElementById("filtroVendedor").addEventListener("change", dibujarVentas);
-  document.getElementById("buscarProducto").addEventListener("input", dibujarStock);
+  document.getElementById("buscarProducto").addEventListener("input", () => { stockMostrar = 150; dibujarStock(); });
+  document.getElementById("buscarCategoria").addEventListener("input", dibujarStock);
+  document.getElementById("ordenProductos").addEventListener("change", dibujarStock);
+  document.getElementById("listaCategoriasStock").addEventListener("click", e => {
+    const b = e.target.closest("[data-cat-stock]"); if (!b) return;
+    stockCategoria = b.dataset.catStock; stockMostrar = 150; dibujarStock();
+    if (matchMedia("(max-width: 760px)").matches) document.querySelector(".stock-prods").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.getElementById("tablaProductos").addEventListener("click", e => { if (e.target.id === "verMasProductos") { stockMostrar += 150; dibujarStock(); } });
+  document.getElementById("botonNuevoProducto").addEventListener("click", () => {
+    const f = document.getElementById("formProducto"); f.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (stockCategoria && !f.elements.id.value && !f.elements.categoria.value) f.elements.categoria.value = stockCategoria;
+    setTimeout(() => f.elements.nombre.focus(), 350);
+  });
   document.getElementById("formProducto").elements.nombre.addEventListener("input", alEscribirProductoStock);
   document.getElementById("graficoPeriodo").addEventListener("change", cargarGraficos);
   document.getElementById("graficoMetrica").addEventListener("change", dibujarGrafico);
   window.addEventListener("resize", () => {
     if (datosGrafico) dibujarGrafico();
   });
-  document.getElementById("filtroCategoria").addEventListener("change", dibujarStock);
+  document.getElementById("filtroCategoria").addEventListener("change", e => { stockCategoria = e.target.value; dibujarStock(); });
   document.getElementById("filtroStock").addEventListener("change", dibujarStock);
   document.getElementById("pestanias").addEventListener("click", e => {
     const boton = e.target.closest("[data-vista]");
