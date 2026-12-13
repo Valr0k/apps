@@ -1,0 +1,38 @@
+// Navegador: propuesta desde el portal, aprobación en el Panel y link visible para el vendedor
+const { chromium } = require('playwright');
+const { crear } = require('./sim');
+(async () => {
+  const S = crear(__dirname + '/../apps-script/Panel.gs'); S.ctx.instalar && S.ctx.instalar();
+  S.props.ADMIN_HASH = S.ctx.hashGuardar('clave-admin-123'); S.props.SECRETO_PUENTE = 'x'.repeat(64);
+  const T = S.post({ accion: 'ingresar', clave: 'clave-admin-123', equipo: 'x' }).token;
+  S.post({ accion: 'guardarConfig', token: T, datos: { moneda: 'ARS', planes: { kioscos: { mensual: { precio: 45000 }, trimestral: {}, anual: {} }, camisetas: { mensual: { precio: 35000 }, trimestral: {}, anual: {} }, telefonos: { mensual: { precio: 55000 }, trimestral: {}, anual: {} } } } });
+  const G = S.post({ accion: 'equipoGuardar', token: T, datos: { nombre: 'Gabi Gerente', email: 'gabi@x.com', rol: 'GERENTE', clave: 'gerente-123' } }).datos.personas[0];
+  S.post({ accion: 'equipoGuardar', token: T, datos: { nombre: 'Vico Vendedor', email: 'vico@x.com', rol: 'VENDEDOR', gerente_id: G.id, clave: 'vendedor-123' } });
+  const b = await chromium.launch(); let ok = 0, mal = 0; const errores = [];
+  const c = (t, v, x) => { if (v) { ok++; console.log('✔', t); } else { mal++; console.log('✘', t, x === undefined ? '' : JSON.stringify(x).slice(0, 300)); } };
+  const pagina = async () => { const pg = await (await b.newContext()).newPage(); pg.on('pageerror', e => errores.push(e.message));
+    await pg.route(/script\.google\.com/, async r => { let q = {}; try { q = JSON.parse(r.request().postData() || '{}'); } catch (e) {} await r.fulfill({ contentType: 'application/json', body: JSON.stringify(S.post(q)) }); });
+    await pg.route(/googletagmanager|facebook|dolarapi|challenges\.cloudflare/, r => r.abort()); return pg; };
+  const v = await pagina(); await v.setViewportSize({ width: 390, height: 844 });
+  await v.goto('http://localhost:8765/socios.html'); await v.waitForTimeout(400);
+  await v.fill('#fLogin [name=email]', 'vico@x.com'); await v.fill('#fLogin [name=clave]', 'vendedor-123'); await v.click('#bLogin'); await v.waitForTimeout(1200);
+  await v.check('#fProp [value=kioscos]'); await v.check('#fProp [value=camisetas]'); await v.fill('#fProp [name=precio]', '64000');
+  c('muestra lista y descuento', /80\.000/.test(await v.textContent('#rProp')) && /20% de descuento/.test(await v.textContent('#rProp')), await v.textContent('#rProp'));
+  await v.fill('#fProp [name=negocio]', 'Mega Local'); await v.fill('#fProp [name=email]', 'rita@mail.com'); await v.fill('#fProp [name=telefono]', '11 5555-0000');
+  await v.click('#fProp button'); await v.waitForTimeout(900);
+  c('la propuesta queda esperando aprobación', /Esperando aprobación/.test(await v.textContent('#app')));
+  await v.screenshot({ path: '/tmp/portal_propuesta.png', fullPage: true });
+  const a = await pagina();
+  await a.goto('http://localhost:8765/admin.html'); await a.waitForTimeout(500);
+  await a.fill('#clave', 'clave-admin-123'); await a.keyboard.press('Enter'); await a.waitForTimeout(1500);
+  c('el menú avisa la pendiente', (await a.textContent('#nav [data-v="vendedores"]')).includes('(1)'), await a.textContent('#nav [data-v="vendedores"]'));
+  await a.click('#nav [data-v="vendedores"]'); await a.waitForTimeout(900);
+  await a.fill('[data-aprobar] [name=precio]', '65000'); await a.fill('[data-aprobar] [name=link]', 'https://rebill.com/pay/abc');
+  await a.click('[data-aprobar] button'); await a.waitForTimeout(900);
+  c('aparece en promos activas', /Promos activas/.test(await a.textContent('#v-vendedores')) && /0 de 3/.test(await a.textContent('#v-vendedores')));
+  await a.screenshot({ path: '/tmp/admin_promos.png', fullPage: false });
+  await v.reload(); await v.waitForTimeout(1300);
+  c('el vendedor ve el link y WhatsApp', await v.isVisible('[data-copiar-link="https://rebill.com/pay/abc"]') && (await v.getAttribute('a[href*="wa.me"]', 'href')).includes('wa.me/1155550000'));
+  c('sin errores de página', errores.length === 0, errores);
+  console.log(`\n${ok} ok, ${mal} mal`); await b.close();
+})();

@@ -215,6 +215,7 @@ async function cargarResumen() {
   try {
     const r = (await api('resumen')).datos;
     if (r.moneda) MONEDA = r.moneda;
+    marcarPendientes(r.propuestasPendientes || 0);
     const tot = { PRUEBA: 0, ACTIVO: 0, SUSPENDIDO: 0 };
     Object.values(r.porApp).forEach(a => Object.keys(tot).forEach(k => { tot[k] += a[k]; }));
     const dias = [], hoy = new Date();
@@ -500,11 +501,36 @@ async function cargarVendedores() {
   try {
     EQ = (await api('equipoAdmin')).datos;
     const com = (await api('comisiones', { mes: mesCom })).datos;
+    const promos = (await api('promos')).datos, pend = promos.filter(x => x.estado === 'PENDIENTE'), vivas = promos.filter(x => x.estado === 'APROBADA');
+    marcarPendientes(pend.length);
     if (!clientes.length) { try { clientes = (await api('clientes')).datos; } catch (e) {} }
     const ger = EQ.personas.filter(p => p.rol === 'GERENTE');
     const nom = id => (EQ.personas.find(p => p.id === id) || {}).nombre || '—';
     const portal = location.origin + '/socios.html';
+    const CUO = q => q === 0 ? 'siempre' : q === 1 ? '1 pago' : q + ' pagos';
+    const desc = x => x.precioLista ? Math.round((1 - (x.precioAprobado || x.precioOfrecido) / x.precioLista) * 1000) / 10 : 0;
     el.innerHTML = `<h2>Vendedores</h2>
+      <div class="card"><h3>Propuestas para aprobar ${pend.length ? `<span class="chip PRUEBA">${pend.length}</span>` : ''}</h3>
+        ${pend.length ? pend.map(x => `<div class="card" style="margin:10px 0">
+          <b>${esc(x.negocio)}</b> <span class="mut">· ${esc(x.email)}${x.telefono ? ' · ' + esc(x.telefono) : ''} · ${esc(x.fecha)}</span>
+          <div>${x.appsNombres.map(esc).join(' + ')} · ${esc(x.periodoNombre)} · dura ${CUO(x.cuotas)}</div>
+          <div>Lista <b>${dinero(x.precioLista)}</b> → ofrece <b>${dinero(x.precioOfrecido)}</b> (${desc(x)}% menos) · propone <b>${esc(x.persona)}</b> (${x.rol === 'GERENTE' ? 'gerente' : 'vendedor'})</div>
+          ${x.nota ? `<div class="mut">“${esc(x.nota)}”</div>` : ''}${x.faltan.length ? `<div class="mut">Todavía no se registró en: ${x.faltan.map(esc).join(', ')}</div>` : ''}
+          <form class="form2" data-aprobar="${esc(x.id)}" style="margin-top:8px">
+            <label>Precio final<input name="precio" type="number" min="1" step="0.01" value="${x.precioOfrecido}" required></label>
+            <label>Link de pago (lo generás vos)<input name="link" type="url" placeholder="https://..." required></label>
+            <label>ID del plan <span class="mut">(opcional)</span><input name="planId" maxlength="80"></label>
+            <button class="btn">Aprobar</button></form>
+          <form class="form2" data-rechazar="${esc(x.id)}"><label>Motivo del rechazo<input name="motivo" maxlength="200"></label><button class="btn sec">Rechazar</button></form>
+        </div>`).join('') : '<p class="mut">No hay propuestas pendientes.</p>'}
+        ${vivas.length ? `<h3 style="margin-top:16px">Promos activas</h3><table><thead><tr><th>Cliente</th><th>Apps</th><th>Precio</th><th>Pagos</th><th></th></tr></thead><tbody>${vivas.map(x => `<tr>
+          <td>${esc(x.negocio)}<div class="mut">${esc(x.email)} · ${esc(x.persona)}</div>${x.faltan.length ? `<div class="mut">Falta registrar: ${x.faltan.map(esc).join(', ')}</div>` : ''}</td>
+          <td>${x.appsNombres.map(esc).join(' + ')}<div class="mut">${esc(x.periodoNombre)}</div></td>
+          <td><b>${dinero(x.precioAprobado)}</b><div class="mut">lista ${dinero(x.precioLista)} · <a href="${esc(x.link)}" target="_blank" rel="noopener">link</a></div></td>
+          <td>${x.pagos} de ${x.cuotas || '∞'}</td>
+          <td><form class="form2" data-pago-promo="${esc(x.id)}"><select name="medio">${MEDIOS.map(m => `<option>${esc(m)}</option>`).join('')}</select><button class="btn sec">Registrar pago</button></form>
+            <button class="btn sec" data-cancelar-promo="${esc(x.id)}">Cancelar promo</button></td></tr>`).join('')}</tbody></table>
+          <p class="mut">Los pagos con el mail del cliente y el monto de la promo (o el ID del plan) se aplican solos. En un combo, el pago se reparte entre las apps según su precio de lista. La comisión se calcula sobre el precio de lista.</p>` : ''}</div>
       <div class="card"><h3>Comisiones (solo vos podés cambiarlas)</h3><form id="fCom" class="form2">
         <label>Vendedor: % del primer pago<input name="pctVendedor" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctVendedor}"></label>
         <label>Gerente: % de cada pago mensual<input name="pctGerente" type="number" min="0" max="100" step="0.01" value="${EQ.conf.pctGerente}"></label>
@@ -548,6 +574,16 @@ async function cargarVendedores() {
     el.querySelectorAll('[data-liquidar]').forEach(b => b.addEventListener('click', async () => {
       if (!confirmarEnPantalla(b)) return;
       try { await api('liquidar', { mes: mesCom, personaId: b.dataset.liquidar }); toast('Marcada como pagada'); cargarVendedores(); } catch (err) { toast(err.message); } }));
+    el.querySelectorAll('[data-aprobar]').forEach(f => f.addEventListener('submit', async e => { e.preventDefault();
+      try { await api('promoAprobar', { id: f.dataset.aprobar, datos: { precio: f.precio.value, link: f.link.value, planId: f.planId.value } }); toast('Promo aprobada: el vendedor ya ve el link'); cargarVendedores(); } catch (err) { toast(err.message); } }));
+    el.querySelectorAll('[data-rechazar]').forEach(f => f.addEventListener('submit', async e => { e.preventDefault();
+      try { await api('promoRechazar', { id: f.dataset.rechazar, motivo: f.motivo.value }); toast('Propuesta rechazada'); cargarVendedores(); } catch (err) { toast(err.message); } }));
+    el.querySelectorAll('[data-pago-promo]').forEach(f => f.addEventListener('submit', async e => { e.preventDefault(); const b = f.querySelector('button');
+      if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = '¿Confirmás?'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Registrar pago'; }, 4000); return; }
+      try { const j = await api('promoPago', { id: f.dataset.pagoPromo, medio: f.medio.value }); toast(j.datos.faltan.length ? 'Pago registrado. Falta registrar: ' + j.datos.faltan.join(', ') : 'Pago registrado'); cargarVendedores(); } catch (err) { toast(err.message); } }));
+    el.querySelectorAll('[data-cancelar-promo]').forEach(b => b.addEventListener('click', async () => {
+      if (!b.dataset.ok) { b.dataset.ok = '1'; b.textContent = '¿Confirmás?'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Cancelar promo'; }, 4000); return; }
+      try { await api('promoCancelar', { id: b.dataset.cancelarPromo }); toast('Promo cancelada'); cargarVendedores(); } catch (err) { toast(err.message); } }));
     el.querySelectorAll('[data-editar-eq]').forEach(b => b.addEventListener('click', () => {
       const p = EQ.personas.find(x => x.id === b.dataset.editarEq), f = $('fEq');
       f.id.value = p.id; f.nombre.value = p.nombre; f.email.value = p.email; f.telefono.value = p.telefono || ''; f.rol.value = p.rol; f.gerente_id.value = p.gerente_id || '';
@@ -555,6 +591,8 @@ async function cargarVendedores() {
       $('tituloEq').textContent = 'Editar a ' + p.nombre; f.scrollIntoView({ behavior: 'smooth', block: 'center' }); }));
   } catch (e) { el.innerHTML = '<p class="vacio">' + esc(e.message) + '</p>'; }
 }
+/* Aviso en el menú: propuestas pendientes de aprobar */
+function marcarPendientes(n) { const b = document.querySelector('#nav [data-v="vendedores"]'); if (b) b.textContent = n ? 'Vendedores (' + n + ')' : 'Vendedores'; }
 /* Confirmación sin ventanas emergentes: el primer toque pide confirmar, el segundo ejecuta */
 function confirmarEnPantalla(b) { if (b.dataset.ok) return true; b.dataset.ok = '1'; b.textContent = '¿Confirmás? Tocá de nuevo'; setTimeout(() => { delete b.dataset.ok; b.textContent = 'Marcar pagada'; }, 4000); return false; }
 

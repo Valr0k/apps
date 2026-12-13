@@ -1,0 +1,77 @@
+// Propuestas del equipo: combos, precios preferenciales, aprobación y cobro
+const { crear } = require('./sim');
+const S = crear(__dirname + '/../apps-script/Panel.gs');
+let n = 0, m = 0; const c = (t, v, x) => { v ? n++ : (m++, console.log('✘', t, x === undefined ? '' : JSON.stringify(x).slice(0, 400))); };
+S.ctx.instalar && S.ctx.instalar(); S.props.SECRETO_PUENTE = 'x'.repeat(64);
+S.props.ADMIN_HASH = S.ctx.hashGuardar('clave-admin-123');
+const T = S.post({ accion: 'ingresar', clave: 'clave-admin-123', equipo: 'pc' }).token;
+const A = (accion, o) => S.post(Object.assign({ accion, token: T }, o));
+const pl = { kioscos: { mensual: { precio: 45000 }, trimestral: { precio: 120000 }, anual: {} }, camisetas: { mensual: { precio: 35000 }, trimestral: {}, anual: {} }, telefonos: { mensual: { precio: 55000 }, trimestral: {}, anual: {} } };
+A('guardarConfig', { datos: { planes: pl } });
+A('comisionesConf', { datos: { pctVendedor: 30, pctGerente: 20 } });
+const G = A('equipoGuardar', { datos: { nombre: 'Gabi Gerente', email: 'gabi@x.com', rol: 'GERENTE', clave: 'gerente-123' } }).datos.personas[0];
+A('equipoGuardar', { datos: { nombre: 'Vico Vendedor', email: 'vico@x.com', rol: 'VENDEDOR', gerente_id: G.id, clave: 'vendedor-123' } });
+const V = A('equipoAdmin').datos.personas.find(p => p.rol === 'VENDEDOR');
+const tv = S.post({ accion: 'equipoIngresar', email: 'vico@x.com', clave: 'vendedor-123', equipo: 'v' });
+const tg = S.post({ accion: 'equipoIngresar', email: 'gabi@x.com', clave: 'gerente-123', equipo: 'g' });
+c('el portal muestra los precios de lista', tv.datos.planes.kioscos.mensual === 45000 && tv.datos.planes.camisetas.mensual === 35000, tv.datos.planes);
+const P = (tok, d) => S.post({ accion: 'equipoPropuesta', token: tok, datos: d });
+const base = { negocio: 'Mega Local', nombre: 'Rita', email: 'rita@mail.com', apps: ['kioscos', 'camisetas'], periodo: 'mensual', cuotas: 3 };
+c('no puede ofrecer más que la lista', !P(tv.token, Object.assign({}, base, { precio: 90000 })).ok);
+c('sin apps → error', !P(tv.token, Object.assign({}, base, { apps: [], precio: 1000 })).ok);
+c('período sin precio cargado → error', !P(tv.token, Object.assign({}, base, { periodo: 'anual', precio: 1000 })).ok);
+let r = P(tv.token, Object.assign({}, base, { precio: 64000 }));
+c('vendedor propone combo kioscos+camisetas a 64.000 (lista 80.000)', r.ok && r.datos.propuestas[0].precioLista === 80000 && r.datos.propuestas[0].estado === 'PENDIENTE', r);
+c('queda anotado como prospecto suyo', r.datos.prospectos.some(x => x.email === 'rita@mail.com'));
+c('no se ve el link mientras está pendiente', r.datos.propuestas[0].link === '');
+c('otro del equipo no puede proponer al mismo cliente', !P(tg.token, Object.assign({}, base, { precio: 70000 })).ok);
+c('no duplica una pendiente propia', !P(tv.token, Object.assign({}, base, { precio: 60000 })).ok);
+c('el gerente ve la propuesta de su vendedor', S.post({ accion: 'equipoDatos', token: tg.token }).datos.propuestas.some(x => x.email === 'rita@mail.com' && !x.mia));
+c('el resumen avisa 1 pendiente', A('resumen').datos.propuestasPendientes === 1);
+// el dueño aprueba
+const Q = A('promos').datos[0];
+c('el panel muestra qué apps faltan registrar', Q.faltan.length === 2, Q);
+c('aprobar sin link → error', !A('promoAprobar', { id: Q.id, datos: { precio: 65000 } }).ok);
+r = A('promoAprobar', { id: Q.id, datos: { precio: 65000, link: 'https://rebill.com/pay/abc' } });
+c('aprueba ajustando a 65.000', r.ok && r.datos[0].estado === 'APROBADA' && r.datos[0].precioAprobado === 65000, r);
+c('avisa por mail al vendedor', S.mails.some(x => x.to === 'vico@x.com' && /aprobada/.test(x.subject)));
+c('el vendedor ve el link', S.post({ accion: 'equipoDatos', token: tv.token }).datos.propuestas[0].link === 'https://rebill.com/pay/abc');
+c('el portal no puede aprobar', !S.post({ accion: 'promoAprobar', token: tv.token, id: Q.id, datos: { link: 'https://x.com' } }).ok);
+// cobro: sin registro → error claro
+c('pago sin que el cliente se registre → error', !A('promoPago', { id: Q.id, medio: 'Transferencia' }).ok);
+S.post({ accion: 'registrar', app: 'kioscos', nombre: 'Rita', negocio: 'Mega Local', email: 'rita@mail.com', t: 5000 });
+S.avanzar(11 * 60e3);
+S.post({ accion: 'registrar', app: 'camisetas', nombre: 'Rita', negocio: 'Mega Local', email: 'rita@mail.com', t: 5000 });
+const cl = S.ctx.tabla('Clientes').filas.filter(x => x.email === 'rita@mail.com');
+c('los dos registros quedan del vendedor', cl.length === 2 && cl.every(x => x.vendedor_id === V.id && x.gerente_id === G.id), cl.map(x => [x.app, x.vendedor_id]));
+// webhook de Rebill sin verificar → queda sin asignar con el motivo de la promo; después se asigna a mano
+const wh = b => JSON.parse(S.ctx.doPost({ parameter: { webhook: S.props.WEBHOOK_TOKEN, proveedor: 'rebill' }, postData: { contents: JSON.stringify(b) } }).t);
+r = wh({ id: 'pay_promo1', status: 'approved', amount: 65000, customer: { email: 'rita@mail.com' } });
+const sin = S.ctx.tabla('Pagos').filas.find(x => !x.cliente_id);
+c('aviso sin verificar queda sin asignar mencionando la promo', r.sinAsignar && /promo/.test(sin.nota), [r, sin && sin.nota]);
+r = A('asignarPago', { pagoId: sin.id, clienteId: cl[0].id });
+const pagos = S.ctx.tabla('Pagos').filas.filter(x => x.promo_id === Q.id);
+c('al asignarlo se reparte el combo: 36.562,5 + 28.437,5', r.ok && pagos.length === 2 && Math.abs(pagos.reduce((s, x) => s + Number(x.monto), 0) - 65000) < 0.01 && Number(pagos.find(x => x.app === 'kioscos').monto) === 36562.5, pagos.map(x => [x.app, x.monto]));
+c('el pago sin asignar desaparece', !S.ctx.tabla('Pagos').filas.some(x => !x.cliente_id));
+c('las dos apps quedan ACTIVAS', S.ctx.tabla('Clientes').filas.filter(x => x.email === 'rita@mail.com').every(x => x.estado === 'ACTIVO'));
+c('cuenta 1 de 3 pagos', A('promos').datos[0].pagos === 1);
+// comisión sobre precio de lista
+const mes = S.ctx.hoy().slice(0, 7);
+let cm = A('comisiones', { mes }).datos.find(x => x.persona_id === V.id);
+c('comisión del vendedor sobre la lista: 30% de 80.000 = 24.000', cm && cm.monto === 24000, cm);
+A('promoPago', { id: Q.id, medio: 'Transferencia' });
+cm = A('comisiones', { mes }).datos.find(x => x.persona_id === G.id);
+c('gerente: 20% de la lista en el 2º pago = 16.000', cm && cm.monto === 16000, cm);
+A('promoPago', { id: Q.id, medio: 'Transferencia' });
+c('al 3º pago la promo queda FINALIZADA', A('promos').datos[0].estado === 'FINALIZADA');
+c('no acepta un 4º pago de promo', !A('promoPago', { id: Q.id, medio: 'Transferencia' }).ok);
+// rechazo y cancelación
+r = P(tv.token, { negocio: 'Cel Uno', email: 'uno@mail.com', apps: ['telefonos'], periodo: 'mensual', precio: 50000, cuotas: 0 });
+const Q2 = r.datos.propuestas.find(x => x.email === 'uno@mail.com');
+c('rechazo con motivo', A('promoRechazar', { id: Q2.id, motivo: 'muy bajo' }).datos.find(x => x.id === Q2.id).estado === 'RECHAZADA');
+c('el vendedor ve el motivo', S.post({ accion: 'equipoDatos', token: tv.token }).datos.propuestas.find(x => x.id === Q2.id).motivo === 'muy bajo');
+r = P(tv.token, { negocio: 'Cel Dos', email: 'dos@mail.com', apps: ['telefonos'], periodo: 'mensual', precio: 50000, cuotas: 0 });
+const Q3 = r.datos.propuestas.find(x => x.email === 'dos@mail.com');
+c('el vendedor cancela su pendiente', S.post({ accion: 'equipoCancelarPropuesta', token: tv.token, id: Q3.id }).datos.propuestas.find(x => x.id === Q3.id).estado === 'CANCELADA');
+c('el gerente no puede cancelar la del vendedor', !S.post({ accion: 'equipoCancelarPropuesta', token: tg.token, id: Q3.id }).ok);
+console.log(`\n${n} ok, ${m} mal`);

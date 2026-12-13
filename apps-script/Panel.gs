@@ -91,6 +91,8 @@ function doPost(e) {
       if (!yo) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
       if (p.accion === 'equipoDatos') return json({ ok: true, datos: equipoDatos(yo.id) });
       if (p.accion === 'equipoAnotar') return json({ ok: true, datos: equipoAnotar(yo, p.datos || {}) });
+      if (p.accion === 'equipoPropuesta') return json({ ok: true, datos: equipoProponer(yo, p.datos || {}) });
+      if (p.accion === 'equipoCancelarPropuesta') return json({ ok: true, datos: equipoCancelarPropuesta(yo, texto(p.id, 40)) });
       if (p.accion === 'equipoClave') return json(equipoCambiarClave(yo, p.actual, p.nueva));
       if (p.accion === 'equipoSalir') { CacheService.getScriptCache().remove('eqs_' + p.token); return json({ ok: true }); }
       return json({ ok: false, error: 'Acción desconocida' });
@@ -100,7 +102,7 @@ function doPost(e) {
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
     switch (p.accion) {
-      case 'resumen':       return json({ ok: true, datos: Object.assign({}, resumen(), { drive: espacioDrive() }) });
+      case 'resumen':       return json({ ok: true, datos: Object.assign({}, resumen(), { drive: espacioDrive(), propuestasPendientes: tabla('Promos').filas.filter(x => x.estado === 'PENDIENTE').length }) });
       case 'clientes':      return json({ ok: true, datos: leerClientes() });
       case 'eventos':       return json({ ok: true, datos: eventosDe(texto(p.id, 40)) });
       case 'cambiarEstado': return json({ ok: true, datos: cambiarEstado(texto(p.id, 40), p.estado) });
@@ -120,6 +122,11 @@ function doPost(e) {
       case 'comisionesConf':return json({ ok: true, datos: guardarComisionesConf(p.datos || {}) });
       case 'comisiones':    return json({ ok: true, datos: comisionesDelMes(texto(p.mes, 7)) });
       case 'liquidar':      return json({ ok: true, datos: liquidarComision(texto(p.mes, 7), texto(p.personaId, 40)) });
+      case 'promos':        return json({ ok: true, datos: promosParaAdmin() });
+      case 'promoAprobar':  return json({ ok: true, datos: aprobarPromo(texto(p.id, 40), p.datos || {}) });
+      case 'promoRechazar': return json({ ok: true, datos: rechazarPromo(texto(p.id, 40), p.motivo) });
+      case 'promoCancelar': return json({ ok: true, datos: cancelarPromo(texto(p.id, 40)) });
+      case 'promoPago':     return json({ ok: true, datos: registrarPagoPromo(texto(p.id, 40), { medio: p.medio, nota: 'Registrado a mano', ref: texto(p.ref || '', 80) }) });
       case 'asignarEquipo': return json({ ok: true, datos: asignarClienteEquipo(texto(p.id, 40), texto(p.personaId || '', 40)) });
       case 'salir':         CacheService.getScriptCache().remove('ses_' + p.token); return json({ ok: true });
       default:              return json({ ok: false, error: 'Acción desconocida' });
@@ -597,7 +604,8 @@ function registrarPago(id, d) {
     guardarFila(t, i);
     const pago = { id: 'P' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), fecha: hoy(), cliente_id: c.id, app: c.app,
       negocio: c.negocio, monto: String(monto), meses: String(meses), medio: medio, nota: texto(d.nota, 200),
-      ref: texto(d.ref || '', 80), email: c.email };
+      ref: texto(d.ref || '', 80), email: c.email,
+      base_comision: d.baseComision > 0 ? String(redondear2(d.baseComision)) : '', promo_id: texto(d.promoId || '', 40) };
     hoja('Pagos').appendRow(fila({ cab: HOJAS.Pagos }, pago));
     evento(c.id, 'pago', (leerMoneda() === 'USD' ? 'US$' : '$') + monto + ' · ' + meses + (meses === 1 ? ' mes' : ' meses') + ' · ' + medio + ' → vence ' + c.vence);
     return { cliente: c, pago: pago, reactivar: antes !== 'ACTIVO' };
@@ -654,6 +662,10 @@ function procesarWebhook(token, proveedor, cuerpo) {
   // Mercado Pago se consulta directo a su API (dato verificado). Los avisos de otras plataformas (Rebill) traen
   // los datos en el mismo aviso: no se activan solos, quedan "sin asignar" hasta que los confirmes en el panel.
   if (!pg.verificado && destino.cliente) { destino.motivo = 'Aviso de ' + (proveedor || 'la plataforma') + ' sin verificar: revisá el cobro en la plataforma y asignalo a ' + destino.cliente.negocio; destino.app = destino.app || destino.cliente.app; destino.cliente = null; }
+  if (destino.promo && pg.verificado) {
+    try { const r = registrarPagoPromo(destino.promo.id, { medio: pg.medio, ref: pg.ref, nota: 'Pago automático' }); return { ok: true, promo: destino.promo.id, clientes: r.clientes.length }; }
+    catch (e) { destino.motivo = 'promo ' + destino.promo.id + ': ' + e.message; destino.app = ''; }
+  } else if (destino.promo) destino.motivo = 'Aviso sin verificar de la promo ' + destino.promo.id + ' (' + destino.promo.negocio + '): revisá el cobro y aplicalo desde Vendedores';
   if (destino.cliente) {
     registrarPago(destino.cliente.id, { monto: pg.monto, meses: PERIODOS[destino.periodo].meses, medio: pg.medio, ref: pg.ref, nota: 'Pago automático' });
     return { ok: true, cliente: destino.cliente.id };
@@ -730,6 +742,8 @@ function pagoMercadoPago(b) {
 
 /** Decide a qué cliente y plan corresponde un pago: por el ID del plan o, si no, por el monto. */
 function asignarDestino(pg) {
+  const promo = promoParaPago_(pg);
+  if (promo) return { promo: promo, app: '', periodo: '', motivo: '' };
   const planes = leerPlanes();
   let app = '', periodo = '';
   if (pg.planId) Object.keys(planes).forEach(k => Object.keys(PERIODOS).forEach(per => { if (planes[k][per].planId && planes[k][per].planId === pg.planId) { app = k; periodo = per; } }));
@@ -756,6 +770,13 @@ function asignarPago(pagoId, clienteId) {
   const pg = tabla('Pagos').filas.find(f => f.id === pagoId && !f.cliente_id);
   if (!pg) throw new Error('Ese pago ya está asignado o no existe');
   const c = buscar(clienteId); if (!c) throw new Error('No existe ese cliente');
+  const promo = promoParaPago_({ email: c.email, monto: Number(pg.monto), planId: '' });
+  if (promo) {
+    const rp = registrarPagoPromo(promo.id, { medio: pg.medio, ref: pg.ref, nota: 'Asignado a mano' });
+    bloqueado(() => { const t = tabla('Pagos'), i = t.filas.findIndex(f => f.id === pagoId); if (i >= 0) t.h.deleteRow(i + 2); });
+    limpiarCacheResumen();
+    return { cliente: buscar(clienteId), pago: rp.pagos[0], promo: promo.id };
+  }
   let meses = Number(pg.meses);
   if (!meses) { const pl = leerPlanes()[c.app]; const per = Object.keys(PERIODOS).filter(k => pl[k].precio && Math.abs(pl[k].precio - Number(pg.monto)) < 0.01)[0]; meses = per ? PERIODOS[per].meses : 1; }
   const r = registrarPago(clienteId, { monto: Number(pg.monto), meses: meses, medio: pg.medio, ref: pg.ref, nota: 'Asignado a mano' });
@@ -1361,9 +1382,10 @@ function comisionesDelMes(mes) {
   const sumar = (persona, pago, c, pct, tipo) => {
     if (!persona || !(pct > 0)) return;
     const r = res[persona.id] = res[persona.id] || { persona_id: persona.id, nombre: persona.nombre, rol: persona.rol, monto: 0, items: [] };
-    const m = Math.round(Number(pago.monto) * pct) / 100;
+    const base = Number(pago.base_comision) > 0 ? Number(pago.base_comision) : Number(pago.monto);
+    const m = Math.round(base * pct) / 100;
     r.monto = Math.round((r.monto + m) * 100) / 100;
-    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: Number(pago.monto), pct: pct, comision: m, tipo: tipo });
+    r.items.push({ fecha: pago.fecha, negocio: c.negocio, app: c.app, pago: base, pct: pct, comision: m, tipo: tipo + (base !== Number(pago.monto) ? ' · promo, sobre precio de lista' : '') });
   };
   pagos.filter(p => String(p.fecha).slice(0, 7) === mes).forEach(p => {
     const c = clientes[p.cliente_id]; if (!c) return;
@@ -1410,6 +1432,8 @@ function atribucionRegistro(ref, email, app) {
   const quien = p => p ? { vendedor_id: p.rol === 'VENDEDOR' ? p.id : '', gerente_id: p.rol === 'GERENTE' ? p.id : p.gerente_id } : null;
   const porRef = ref ? eq.find(p => p.codigo === String(ref).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20)) : null;
   if (porRef) return quien(porRef);
+  const pm = tabla('Promos').filas.find(x => x.email === email && (x.estado === 'PENDIENTE' || x.estado === 'APROBADA') && String(x.apps).split(',').indexOf(app) >= 0);
+  if (pm) { const q = eq.find(p => p.id === pm.persona_id); if (q) return quien(q); }
   const pr = tabla('Prospectos').filas.find(x => x.email === email && !x.cliente_id && (!x.app || x.app === app));
   return pr ? quien(eq.find(p => p.id === pr.persona_id)) : { vendedor_id: '', gerente_id: '' };
 }
@@ -1459,7 +1483,9 @@ function equipoDatos(id) {
   return { persona: { nombre: p.nombre, rol: p.rol, codigo: p.codigo, pctPrimer: p.rol === 'VENDEDOR' ? pctDe_(p, 'primer') : null, pctMensual: p.rol === 'GERENTE' ? pctDe_(p, 'mensual') : null,
       gerenteEnPrimerPagoVendedor: conf.gerenteEnPrimerPagoVendedor },
     equipo: eq.filter(f => equipoIds.indexOf(f.id) >= 0).map(f => ({ nombre: f.nombre, activo: f.activo !== 'NO', clientes: tabla('Clientes').filas.filter(c => c.vendedor_id === f.id).length })),
-    clientes: clientes, prospectos: prospectos, comisiones: comisiones, apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre })) };
+    clientes: clientes, prospectos: prospectos, comisiones: comisiones, apps: Object.keys(APPS).map(k => ({ id: k, nombre: APPS[k].nombre })),
+    planes: preciosParaEquipo_(), moneda: leerMoneda(), periodos: Object.keys(PERIODOS).map(k => ({ id: k, nombre: PERIODOS[k].nombre, meses: PERIODOS[k].meses })),
+    propuestas: propuestasDe_(p, equipoIds) };
 }
 function equipoAnotar(p, d) {
   const email = String(d.email || '').trim().toLowerCase().slice(0, 120), app = APPS[d.app] ? d.app : '';
@@ -1469,6 +1495,7 @@ function equipoAnotar(p, d) {
     const t = tabla('Prospectos');
     const otro = t.filas.find(x => x.email === email && (!x.app || !app || x.app === app) && x.estado !== 'DESCARTADO');
     if (otro) throw new Error(otro.persona_id === p.id ? 'Ya lo tenías anotado' : 'Ese cliente ya lo anotó otra persona del equipo');
+    if (tabla('Promos').filas.some(x => x.email === email && x.persona_id !== p.id && (x.estado === 'PENDIENTE' || x.estado === 'APROBADA'))) throw new Error('Ese cliente ya tiene una propuesta de otra persona del equipo');
     const cli = tabla('Clientes').filas.find(c => c.email === email && (!app || c.app === app) && c.estado !== 'BAJA');
     let estado = 'ANOTADO', clienteId = '';
     if (cli) {
@@ -1490,4 +1517,194 @@ function equipoCambiarClave(p, actual, nueva) {
   if (!claveCoincide(String(actual || ''), p.clave_hash)) throw new Error('La clave actual no coincide');
   if (!nueva || String(nueva).length < 8) throw new Error('La clave nueva tiene que tener al menos 8 caracteres');
   return bloqueado(() => { const t = tabla('Equipo'), i = t.filas.findIndex(f => f.id === p.id); t.filas[i].clave_hash = hashGuardar(String(nueva)); guardarFila(t, i); return { ok: true }; });
+}
+
+/* ═════════════════ PROPUESTAS: COMBOS Y PRECIOS PREFERENCIALES ═════════════════
+ * - Gerentes y vendedores proponen desde el portal: una o varias apps (combo), período, precio ofrecido
+ *   (igual o menor al de lista) y cuántos pagos dura la promo (0 = siempre). Todo queda PENDIENTE.
+ * - El dueño aprueba (puede ajustar el precio) cargando el link de pago que genera él, o rechaza con motivo.
+ * - Cobro: un pago con el mail del cliente y el monto aprobado (o el ID de plan cargado) se aplica a la promo.
+ *   En un combo se reparte entre las apps según el precio de lista y extiende el vencimiento de cada una.
+ * - Comisión: se calcula sobre el PRECIO DE LISTA (columna base_comision de Pagos), no sobre el precio con descuento.
+ */
+HOJAS.Promos = ['id', 'fecha', 'persona_id', 'negocio', 'nombre', 'email', 'telefono', 'apps', 'periodo', 'precio_lista', 'precio_ofrecido',
+  'cuotas', 'nota', 'estado', 'precio_aprobado', 'link', 'plan_id', 'motivo', 'aprobada', 'pagos', 'actualizado'];
+['base_comision', 'promo_id'].forEach(c => { if (HOJAS.Pagos.indexOf(c) < 0) HOJAS.Pagos.push(c); });
+const CUOTAS_PROMO = [0, 1, 2, 3, 6, 12];
+const ESTADOS_PROMO = { PENDIENTE: 'Pendiente', APROBADA: 'Aprobada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada', FINALIZADA: 'Finalizada' };
+
+function preciosParaEquipo_() {
+  const pl = leerPlanes(), r = {};
+  Object.keys(APPS).forEach(k => { r[k] = {}; Object.keys(PERIODOS).forEach(per => { r[k][per] = pl[k][per].precio || 0; }); });
+  return r;
+}
+function listaDe_(apps, periodo) {
+  const pl = leerPlanes();
+  return apps.map(a => ({ app: a, precio: Number(pl[a][periodo].precio) || 0 }));
+}
+function promoPublica_(x, eq) {
+  const apps = String(x.apps || '').split(',').filter(a => APPS[a]);
+  const quien = (eq || []).find(f => f.id === x.persona_id) || {};
+  return { id: x.id, fecha: x.fecha, persona_id: x.persona_id, persona: quien.nombre || '', rol: quien.rol || '', negocio: x.negocio, nombre: x.nombre, email: x.email, telefono: x.telefono,
+    apps: apps, appsNombres: apps.map(a => APPS[a].nombre), periodo: x.periodo, periodoNombre: PERIODOS[x.periodo] ? PERIODOS[x.periodo].nombre : x.periodo,
+    precioLista: Number(x.precio_lista) || 0, precioOfrecido: Number(x.precio_ofrecido) || 0, precioAprobado: Number(x.precio_aprobado) || 0,
+    cuotas: Number(x.cuotas) || 0, nota: x.nota, estado: x.estado, link: x.estado === 'APROBADA' ? x.link : '', planId: x.plan_id, motivo: x.motivo,
+    aprobada: x.aprobada, pagos: Number(x.pagos) || 0 };
+}
+function propuestasDe_(p, equipoIds) {
+  const eq = tabla('Equipo').filas, ids = [p.id].concat(equipoIds || []);
+  return tabla('Promos').filas.filter(x => ids.indexOf(x.persona_id) >= 0).map(x => {
+    const o = promoPublica_(x, eq); o.mia = x.persona_id === p.id; return o; }).reverse();
+}
+
+/** Portal: nueva propuesta. */
+function equipoProponer(p, d) {
+  const apps = [...new Set((Array.isArray(d.apps) ? d.apps : []).map(String))].filter(a => APPS[a]);
+  if (!apps.length) throw new Error('Elegí al menos una app');
+  const periodo = PERIODOS[d.periodo] ? d.periodo : '';
+  if (!periodo) throw new Error('Elegí el período');
+  const lista = redondear2(listaDe_(apps, periodo).reduce((s, x) => s + x.precio, 0));
+  if (!(lista > 0)) throw new Error('Todavía no hay precio de lista cargado para esa combinación');
+  const ofrecido = redondear2(d.precio);
+  if (!(ofrecido > 0)) throw new Error('Poné el precio que le ofrecés');
+  if (ofrecido > lista) throw new Error('El precio ofrecido no puede ser mayor al de lista');
+  const cuotas = Number(d.cuotas);
+  if (CUOTAS_PROMO.indexOf(cuotas) < 0) throw new Error('Elegí cuántos pagos dura la promo');
+  const email = String(d.email || '').trim().toLowerCase().slice(0, 120);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('El mail del cliente no es válido');
+  const negocio = texto(d.negocio, 80); if (!negocio) throw new Error('Falta el nombre del negocio');
+  return bloqueado(() => {
+    const t = tabla('Promos'), vivas = t.filas.filter(x => x.email === email && (x.estado === 'PENDIENTE' || x.estado === 'APROBADA'));
+    if (vivas.some(x => x.persona_id !== p.id)) throw new Error('Ese cliente ya tiene una propuesta de otra persona del equipo');
+    if (vivas.some(x => x.persona_id === p.id && x.estado === 'PENDIENTE')) throw new Error('Ya tenés una propuesta pendiente para ese cliente: cancelala primero si querés cambiarla');
+    const otroPr = tabla('Prospectos').filas.find(x => x.email === email && x.persona_id !== p.id && x.estado !== 'DESCARTADO');
+    if (otroPr) throw new Error('Ese cliente ya lo anotó otra persona del equipo');
+    const cli = tabla('Clientes').filas.find(c => c.email === email && (c.vendedor_id || c.gerente_id) && c.vendedor_id !== p.id && c.gerente_id !== p.id);
+    if (cli) throw new Error('Ese cliente ya es de otra persona del equipo');
+    if (t.filas.filter(x => x.persona_id === p.id && x.estado === 'PENDIENTE').length >= 30) throw new Error('Tenés muchas propuestas pendientes: esperá que se revisen');
+    agregarFila(t, { id: 'Q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fecha: hoy(), persona_id: p.id, negocio: negocio, nombre: texto(d.nombre, 60),
+      email: email, telefono: texto(d.telefono, 30), apps: apps.join(','), periodo: periodo, precio_lista: String(lista), precio_ofrecido: String(ofrecido),
+      cuotas: String(cuotas), nota: texto(d.nota, 300), estado: 'PENDIENTE', precio_aprobado: '', link: '', plan_id: '', motivo: '', aprobada: '', pagos: '0', actualizado: ahora() });
+    // Queda anotado como prospecto suyo (así el registro con ese mail le corresponde)
+    const tp = tabla('Prospectos');
+    if (!tp.filas.some(x => x.email === email && x.persona_id === p.id)) {
+      const yaCli = tabla('Clientes').filas.find(c => c.email === email && c.estado !== 'BAJA' && !c.vendedor_id && !c.gerente_id && !tabla('Pagos').filas.some(x => x.cliente_id === c.id));
+      agregarFila(tp, { id: 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), fecha: hoy(), persona_id: p.id, app: apps.length === 1 ? apps[0] : '', negocio: negocio,
+        nombre: texto(d.nombre, 60), email: email, telefono: texto(d.telefono, 30), notas: 'Propuesta de precio', cliente_id: yaCli ? yaCli.id : '', estado: yaCli ? 'REGISTRADO' : 'ANOTADO', actualizado: ahora() });
+    }
+    tabla('Clientes').filas.forEach(c => { if (c.email === email && c.estado !== 'BAJA' && !c.vendedor_id && !c.gerente_id && !tabla('Pagos').filas.some(x => x.cliente_id === c.id)) asignarClienteEquipoSinCandado_(c.id, p); });
+    return equipoDatos(p.id);
+  });
+}
+function equipoCancelarPropuesta(p, id) {
+  return bloqueado(() => {
+    const t = tabla('Promos'), i = t.filas.findIndex(x => x.id === id && x.persona_id === p.id);
+    if (i < 0) throw new Error('No existe esa propuesta');
+    if (t.filas[i].estado !== 'PENDIENTE') throw new Error('Solo se pueden cancelar las pendientes');
+    t.filas[i].estado = 'CANCELADA'; t.filas[i].actualizado = ahora(); guardarFila(t, i);
+    return equipoDatos(p.id);
+  });
+}
+
+/* ───────── dueño ───────── */
+function promosParaAdmin() {
+  const eq = tabla('Equipo').filas, cl = tabla('Clientes').filas;
+  return tabla('Promos').filas.map(x => {
+    const o = promoPublica_(x, eq); o.link = x.link;
+    o.faltan = o.apps.filter(a => !cl.some(c => c.email === x.email && c.app === a && c.estado !== 'BAJA' && !esSucursal(c))).map(a => APPS[a].nombre);
+    return o;
+  }).reverse();
+}
+function aprobarPromo(id, d) {
+  const link = String(d.link || '').trim(), planId = String(d.planId || '').trim().slice(0, 80);
+  if (!/^https:\/\/[^\s"'<>]+$/.test(link)) throw new Error('Pegá el link de pago (tiene que empezar con https://)');
+  if (planId && !/^[\w.:-]+$/.test(planId)) throw new Error('ID de plan inválido');
+  return bloqueado(() => {
+    const t = tabla('Promos'), i = t.filas.findIndex(x => x.id === id);
+    if (i < 0) throw new Error('No existe esa propuesta');
+    const x = t.filas[i];
+    if (x.estado !== 'PENDIENTE' && x.estado !== 'APROBADA') throw new Error('Esa propuesta ya está ' + (ESTADOS_PROMO[x.estado] || x.estado).toLowerCase());
+    const precio = redondear2(d.precio !== undefined && d.precio !== '' ? d.precio : x.precio_ofrecido);
+    if (!(precio > 0)) throw new Error('Precio inválido');
+    const choca = t.filas.find((o, j) => j !== i && o.estado === 'APROBADA' && o.email === x.email && Math.abs(Number(o.precio_aprobado) - precio) < 0.01);
+    if (choca) throw new Error('Ese cliente ya tiene otra promo aprobada con el mismo monto: cancelala o cambiá el precio');
+    Object.assign(x, { estado: 'APROBADA', precio_aprobado: String(precio), link: link, plan_id: planId, motivo: '', aprobada: x.aprobada || hoy(), actualizado: ahora() });
+    guardarFila(t, i);
+    avisarPersonaPromo_(x, 'aprobada');
+    return promosParaAdmin();
+  });
+}
+function rechazarPromo(id, motivo) {
+  return bloqueado(() => {
+    const t = tabla('Promos'), i = t.filas.findIndex(x => x.id === id);
+    if (i < 0) throw new Error('No existe esa propuesta');
+    if (t.filas[i].estado !== 'PENDIENTE') throw new Error('Solo se pueden rechazar las pendientes');
+    Object.assign(t.filas[i], { estado: 'RECHAZADA', motivo: texto(motivo, 200), actualizado: ahora() });
+    guardarFila(t, i);
+    avisarPersonaPromo_(t.filas[i], 'rechazada');
+    return promosParaAdmin();
+  });
+}
+function cancelarPromo(id) {
+  return bloqueado(() => {
+    const t = tabla('Promos'), i = t.filas.findIndex(x => x.id === id);
+    if (i < 0) throw new Error('No existe esa propuesta');
+    if (t.filas[i].estado !== 'APROBADA' && t.filas[i].estado !== 'PENDIENTE') throw new Error('Esa propuesta no está activa');
+    Object.assign(t.filas[i], { estado: 'CANCELADA', actualizado: ahora() }); guardarFila(t, i);
+    return promosParaAdmin();
+  });
+}
+function avisarPersonaPromo_(x, que) {
+  try {
+    const p = tabla('Equipo').filas.find(f => f.id === x.persona_id); if (!p || !p.email) return;
+    const apps = String(x.apps).split(',').filter(a => APPS[a]).map(a => APPS[a].nombre).join(' + ');
+    const cuerpo = que === 'aprobada'
+      ? 'Se aprobó tu propuesta para ' + x.negocio + ' (' + apps + ').\nPrecio: ' + x.precio_aprobado + ' (' + (PERIODOS[x.periodo] || {}).nombre + ')\nLink de pago para el cliente: ' + x.link + '\n\nTambién lo ves en tu portal: https://tuappdenegocio.com.ar/socios.html'
+      : 'Tu propuesta para ' + x.negocio + ' (' + apps + ') no se aprobó.' + (x.motivo ? '\nMotivo: ' + x.motivo : '') + '\n\nPodés armar otra desde tu portal: https://tuappdenegocio.com.ar/socios.html';
+    mandarMail({ to: p.email, subject: 'Tu propuesta para ' + x.negocio + ' fue ' + que, body: cuerpo, name: 'Tu App de Negocio' });
+  } catch (e) { /* el aviso por mail no frena la aprobación */ }
+}
+
+/* ───────── cobro de una promo ───────── */
+/** Promo aprobada a la que corresponde un pago (mail + monto, o ID de plan). */
+function promoParaPago_(pg) {
+  const vivas = tabla('Promos').filas.filter(x => x.estado === 'APROBADA' && (Number(x.cuotas) === 0 || Number(x.pagos || 0) < Number(x.cuotas)));
+  if (pg.planId) { const porPlan = vivas.filter(x => x.plan_id && x.plan_id === pg.planId && (!pg.email || x.email === pg.email)); if (porPlan.length === 1) return porPlan[0]; }
+  if (!pg.email) return null;
+  const m = vivas.filter(x => x.email === pg.email && Math.abs(Number(x.precio_aprobado) - Number(pg.monto)) < 0.01);
+  return m.length === 1 ? m[0] : null;
+}
+/** Aplica un pago a una promo: reparte el monto entre las apps del combo y extiende cada vencimiento. */
+function registrarPagoPromo(id, d) {
+  const x = tabla('Promos').filas.find(o => o.id === id);
+  if (!x) throw new Error('No existe esa promo');
+  if (x.estado !== 'APROBADA') throw new Error('La promo no está aprobada');
+  if (Number(x.cuotas) > 0 && Number(x.pagos || 0) >= Number(x.cuotas)) throw new Error('La promo ya cumplió sus pagos');
+  if (d.ref && tabla('Pagos').filas.some(f => f.ref && f.ref === d.ref && f.cliente_id)) throw new Error('Ese pago ya está registrado');
+  const apps = String(x.apps).split(',').filter(a => APPS[a]);
+  const cl = tabla('Clientes').filas;
+  const destinos = apps.map(a => ({ app: a, c: cl.find(c => c.email === x.email && c.app === a && c.estado !== 'BAJA' && !esSucursal(c)) })).filter(z => z.c);
+  if (!destinos.length) throw new Error('El cliente todavía no se registró con ' + x.email + ' en ' + apps.map(a => APPS[a].nombre).join(' ni en '));
+  const lista = listaDe_(destinos.map(z => z.app), x.periodo), totalLista = lista.reduce((s, z) => s + z.precio, 0);
+  const monto = Number(x.precio_aprobado), meses = PERIODOS[x.periodo].meses;
+  let resto = monto;
+  const persona = tabla('Equipo').filas.find(f => f.id === x.persona_id);
+  const pagos = [], clientes = [];
+  destinos.forEach((z, k) => {
+    const parte = k === destinos.length - 1 ? redondear2(resto) : redondear2(totalLista ? monto * lista[k].precio / totalLista : monto / destinos.length);
+    resto = redondear2(resto - parte);
+    if (persona && !z.c.vendedor_id && !z.c.gerente_id) bloqueado(() => asignarClienteEquipoSinCandado_(z.c.id, persona));
+    const r = registrarPago(z.c.id, { monto: parte, meses: meses, medio: MEDIOS_PAGO.indexOf(d.medio) >= 0 ? d.medio : 'Otro', ref: d.ref || '', promoId: x.id,
+      baseComision: lista[k].precio || parte, nota: texto((d.nota ? d.nota + ' · ' : '') + 'Promo ' + x.id + (destinos.length > 1 ? ' (combo)' : ''), 200) });
+    pagos.push(r.pago); clientes.push(r.cliente.id);
+  });
+  bloqueado(() => {
+    const t = tabla('Promos'), i = t.filas.findIndex(o => o.id === id), o = t.filas[i];
+    o.pagos = String(Number(o.pagos || 0) + 1);
+    if (Number(o.cuotas) > 0 && Number(o.pagos) >= Number(o.cuotas)) o.estado = 'FINALIZADA';
+    o.actualizado = ahora(); guardarFila(t, i);
+  });
+  const faltan = apps.filter(a => !destinos.some(z => z.app === a)).map(a => APPS[a].nombre);
+  if (faltan.length) evento(clientes[0], 'promo', 'Promo ' + x.id + ': falta que se registre en ' + faltan.join(', ') + ' (se repartió entre las apps que tiene)');
+  return { pagos: pagos, clientes: clientes, faltan: faltan, promos: promosParaAdmin() };
 }
