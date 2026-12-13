@@ -215,14 +215,25 @@ function doPost(e) {
     if (!conPase) controlIntentos(slugPedido, equipo, false);
     let n = leerNegocios().find(x => String(x.slug).toLowerCase() === slugPedido);
     if (!n) { if (!conPase) controlIntentos(slugPedido, equipo, true); return responderJson({ ok: false, error: 'Clave incorrecta' }); }
+    USUARIO_ACTUAL = { rol: 'dueno', id: '', nombre: 'Dueño' };
     if (conPase) {
-      if (!paseValido(credencial, n.slug, n.clave_hash)) return responderJson({ ok: false, error: 'Tu sesión venció. Ingresá tu clave de nuevo.', sesionVencida: true });
+      if (!paseValido(credencial, n.slug, n.clave_hash)) {
+        // ¿pase de un técnico? (lleva su id y la huella de su propia clave)
+        const dp = datosPase(credencial), t = dp && dp.u ? stTecnicoPorId(n.slug, dp.u) : null;
+        if (!t || !paseValido(credencial, n.slug, t.hash, t.id)) return responderJson({ ok: false, error: 'Tu sesión venció. Ingresá tu clave de nuevo.', sesionVencida: true });
+        USUARIO_ACTUAL = { rol: 'tecnico', id: t.id, nombre: t.nombre };
+      }
     } else {
       const v = verificarClaveNegocio(n, credencial);
-      if (!v) { controlIntentos(slugPedido, equipo, true); return responderJson({ ok: false, error: 'Clave incorrecta' }); }
-      n = v;
-      PASE_NUEVO = crearPase(n.slug, n.clave_hash);
+      if (v) { n = v; PASE_NUEVO = crearPase(n.slug, n.clave_hash); }
+      else {
+        const t = stBuscarTecnicoPorClave(n.slug, credencial);
+        if (!t) { controlIntentos(slugPedido, equipo, true); return responderJson({ ok: false, error: 'Clave incorrecta' }); }
+        USUARIO_ACTUAL = { rol: 'tecnico', id: t.id, nombre: t.nombre };
+        PASE_NUEVO = crearPase(n.slug, t.hash, t.id);
+      }
     }
+    if (USUARIO_ACTUAL.rol === 'tecnico' && ST_ACCIONES_TECNICO.indexOf(accion) < 0) return responderJson({ ok: false, error: 'Tu usuario de técnico no tiene acceso a esto.' });
     if (!negocioActivo(n)) return responderJson({ ok: false, suspendido: true, error: 'Tu cuenta está suspendida o vencida. Comunicate con tu proveedor del sistema.' });
     seleccionarNegocio(n);
     if (n.slug === SLUG_DEMO && ['guardarConfig', 'subirLogo', 'quitarLogo', 'cambiarClave', 'interpretar', 'recalcularPrecios', 'subirImagenProducto', 'quitarImagenProducto'].indexOf(accion) !== -1) {
@@ -230,7 +241,15 @@ function doPost(e) {
     }
 
     switch (accion) {
-      case 'ingresar': return responderJson({ ok: true, config: leerConfig(), negocio: { slug: n.slug, nombre: n.nombre, vence: n.vence } });
+      case 'ingresar': return responderJson({ ok: true, config: leerConfig(), negocio: { slug: n.slug, nombre: n.nombre, vence: n.vence }, rol: USUARIO_ACTUAL.rol, usuario: USUARIO_ACTUAL.nombre });
+      // ── Servicio técnico ──
+      case 'stDatos': return responderJson(stDatos(n.slug));
+      case 'stGuardarOrden': return responderJson(stGuardarOrden(n.slug, pedido.datos || {}));
+      case 'stEstado': return responderJson(stCambiarEstado(n.slug, pedido.id, String(pedido.estado || ''), pedido.nota, pedido.idCambio ? String(pedido.idCambio).slice(0, 40) : ''));
+      case 'stConf': return responderJson({ ok: true, conf: stGuardarConf(n.slug, pedido.datos || {}) });
+      case 'stTecnicos':
+        if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se pueden crear técnicos.' });
+        return responderJson({ ok: true, tecnicos: stGuardarTecnicos(n.slug, pedido.lista, n.clave_hash) });
       case 'interpretar': return responderJson(interpretarListado(pedido.texto, pedido.tipo));
       case 'aplicar': return responderJson(aplicarCarga(pedido.items, pedido.idsSinStock || []));
       case 'stock': return responderJson({ ok: true, items: leerStock(), config: leerConfig(), imagenes: leerImagenes() });
@@ -2267,19 +2286,24 @@ function secretoSesion_() {
 }
 function huellaClave_(guardado) { return String(guardado || '').slice(-12); }
 /** Pase de sesión firmado: { s: negocio, h: huella de la clave, v: vencimiento }. */
-function crearPase(negocio, guardado) {
-  const cuerpo = Utilities.base64EncodeWebSafe(JSON.stringify({ s: String(negocio || ''), h: huellaClave_(guardado), v: Date.now() + SESION_DIAS * 864e5 })).replace(/=+$/, '');
+function crearPase(negocio, guardado, usuario) {
+  const datos = { s: String(negocio || ''), h: huellaClave_(guardado), v: Date.now() + SESION_DIAS * 864e5 };
+  if (usuario) datos.u = String(usuario);
+  const cuerpo = Utilities.base64EncodeWebSafe(JSON.stringify(datos)).replace(/=+$/, '');
   return cuerpo + '.' + aHex_(Utilities.computeHmacSha256Signature(cuerpo, secretoSesion_()));
 }
 function esPase(t) { return /^[A-Za-z0-9_-]{20,400}\.[a-f0-9]{64}$/.test(String(t || '')); }
 /** Devuelve true si el pase es válido para ese negocio y esa clave guardada. */
-function paseValido(t, negocio, guardado) {
-  if (!esPase(t)) return false;
+function paseValido(t, negocio, guardado, usuario) {
+  const o = datosPase(t);
+  return !!o && o.s === String(negocio || '') && o.h === huellaClave_(guardado) && Number(o.v) > Date.now() && String(o.u || '') === String(usuario || '');
+}
+/** Contenido de un pase con firma válida (o null). */
+function datosPase(t) {
+  if (!esPase(t)) return null;
   const partes = String(t).split('.');
-  if (!comparaSegura_(aHex_(Utilities.computeHmacSha256Signature(partes[0], secretoSesion_())), partes[1])) return false;
-  let o;
-  try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString()); } catch (e) { return false; }
-  return !!o && o.s === String(negocio || '') && o.h === huellaClave_(guardado) && Number(o.v) > Date.now();
+  if (!comparaSegura_(aHex_(Utilities.computeHmacSha256Signature(partes[0], secretoSesion_())), partes[1])) return null;
+  try { return JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString()); } catch (e) { return null; }
 }
 /** Intentos de clave: 5 errores desde un mismo equipo → 15 min; 40 en total por negocio → 1 hora.
  *  Los equipos que ya entraron siguen funcionando con su pase aunque haya un bloqueo. */

@@ -13,7 +13,7 @@ Utilities:{formatDate:d=>d.toISOString().slice(0,10),getUuid:()=>crypto.randomUU
 computeDigest:(a,t)=>S(crypto.createHash('sha256').update(t).digest()),newBlob:b=>({getBytes:()=>S(Buffer.from(String(b),'utf8')),getDataAsString:()=>B(b).toString('utf8')}),
 computeHmacSha256Signature:(t,k)=>S(crypto.createHmac('sha256',B(k)).update(B(t)).digest()),
 base64EncodeWebSafe:s=>Buffer.from(String(s),'utf8').toString('base64').replace(/\+/g,'-').replace(/\//g,'_'),base64DecodeWebSafe:s=>S(Buffer.from(s.replace(/-/g,'+').replace(/_/g,'/'),'base64'))},console};
-vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/telefonos/Code.gs','utf8')+';this.__exp={leerConfig:()=>({}),};',ctx);
+vm.createContext(ctx);vm.runInContext(fs.readFileSync(__dirname+'/../apps-script/telefonos/Code.gs','utf8')+'\n'+fs.readFileSync(__dirname+'/../apps-script/telefonos/ServicioTecnico.gs','utf8'),ctx);
 vm.runInContext("leerConfig=()=>({MONEDA:'US$'});",ctx);
 const P=o=>JSON.parse(ctx.doPost({postData:{contents:JSON.stringify(o)}}).t);
 let n=0,m=0;const c=(t,v,x)=>{v?n++:(m++,console.log('✘',t,x===undefined?'':JSON.stringify(x)))};

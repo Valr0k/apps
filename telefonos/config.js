@@ -7,7 +7,7 @@ let MONEDA = 'US$';
 
 /* Modo sin conexión: el stock y las cuentas se leen de lo guardado en el equipo, y las ventas,
  * cambios de stock y movimientos de cuentas hechos sin internet se suben solos cuando vuelve. */
-const TEC_LECTURAS = ['stock', 'cuentas', 'ingresar'], TEC_ESCRITURAS = ['editar', 'cuentaMovimiento'];
+const TEC_LECTURAS = ['stock', 'cuentas', 'ingresar', 'stDatos'], TEC_ESCRITURAS = ['editar', 'cuentaMovimiento', 'stGuardarOrden', 'stEstado'];
 const claveTec = n => 'tec_' + n + '_' + (typeof NEGOCIO !== 'undefined' ? NEGOCIO : '');
 function leerTec(n, def) { try { const v = JSON.parse(localStorage.getItem(claveTec(n)) || 'null'); return v === null ? def : v; } catch (e) { return def; } }
 function guardarTec(n, v) { try { v === null ? localStorage.removeItem(claveTec(n)) : localStorage.setItem(claveTec(n), JSON.stringify(v)); } catch (e) {} }
