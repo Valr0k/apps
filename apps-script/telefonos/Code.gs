@@ -27,7 +27,8 @@ const COLUMNAS = ['id', 'clave', 'tipo', 'marca', 'modelo', 'capacidad_gb', 'col
   'estado', 'precio_proveedor', 'precio_venta', 'cantidad', 'disponible', 'actualizado', 'linea_original',
   'categoria', 'detalle', 'imeis'];   // imeis: uno por unidad (o número de serie), separados por coma
 
-const CATEGORIAS = ['iPhone', 'Android', 'iPad', 'Tablets', 'Mac', 'Notebooks', 'Relojes', 'Audio', 'Consolas', 'Accesorios', 'Otros'];
+const CATEGORIAS = ['iPhone', 'Android', 'iPad', 'Tablets', 'Mac', 'Notebooks', 'Relojes', 'Audio', 'Consolas', 'Accesorios', 'Otros', 'Repuestos'];
+// "Repuestos": la marca el dueño a mano; no se recalcula, no sale en el catálogo ni en Tiendanube y aparece primero en el servicio técnico.
 
 const CONFIG_POR_DEFECTO = [
   // Marca y contacto
@@ -495,7 +496,7 @@ function recalcularPrecios() {
     filas.forEach(fila => {
       const costo = Number(fila[col('precio_proveedor')]);
       if (!(costo > 0)) return;
-      const categoria = categoriaPorReglas(fila[col('marca')], fila[col('modelo')]) || fila[col('categoria')] || 'Otros';
+      const categoria = fila[col('categoria')] === 'Repuestos' ? 'Repuestos' : categoriaPorReglas(fila[col('marca')], fila[col('modelo')]) || fila[col('categoria')] || 'Otros';
       const nuevo = calcularPrecioVenta(costo, margenPara(categoria, config), config.REDONDEO);
       const anterior = Number(fila[col('precio_venta')]);
       if (nuevo === anterior) return;
@@ -562,7 +563,7 @@ function leerStock() {
     COLUMNAS.forEach((col, i) => { equipo[col] = fila[i]; });
     if (equipo.actualizado instanceof Date) equipo.actualizado = equipo.actualizado.toISOString();
     // Se recalculan siempre: si cambian las reglas, lo ya cargado se sigue reconociendo
-    equipo.categoria = categoriaPorReglas(equipo.marca, equipo.modelo) || (CATEGORIAS.indexOf(equipo.categoria) !== -1 ? equipo.categoria : 'Otros');
+    equipo.categoria = equipo.categoria === 'Repuestos' ? 'Repuestos' : categoriaPorReglas(equipo.marca, equipo.modelo) || (CATEGORIAS.indexOf(equipo.categoria) !== -1 ? equipo.categoria : 'Otros');
     equipo.clave = claveEquipo(equipo);
     equipo.estado = limpiarEstado(equipo.estado); // sin textos de garantía del proveedor
     return equipo;
@@ -572,7 +573,7 @@ function leerStock() {
 function obtenerCatalogo() {
   const config = leerConfig();
   const equipos = leerStock()
-    .filter(eq => eq.disponible === 'SI' && Number(eq.cantidad) > 0)
+    .filter(eq => eq.disponible === 'SI' && Number(eq.cantidad) > 0 && eq.categoria !== 'Repuestos')
     .map(eq => ({
       id: eq.id, tipo: eq.tipo, marca: eq.marca, modelo: eq.modelo,
       capacidad_gb: eq.capacidad_gb, color: eq.color, bateria: eq.bateria,
@@ -1951,6 +1952,8 @@ function editarEquipo(id, cambios) {
       fila[col('disponible')] = cant > 0 ? 'SI' : 'NO';
     }
     if (cambios.disponible === 'SI' || cambios.disponible === 'NO') fila[col('disponible')] = cambios.disponible;
+    if (cambios.categoria === 'Repuestos') fila[col('categoria')] = 'Repuestos';
+    else if (cambios.categoria === 'auto') fila[col('categoria')] = categoriaPorReglas(fila[col('marca')], fila[col('modelo')]) || 'Otros';
     let detalleHistorial = '';
     if (cambios.imeis !== undefined) {
       const lista = listaImeis(cambios.imeis);
@@ -1981,7 +1984,7 @@ function editarEquipo(id, cambios) {
     }
     if (cambios.precio_proveedor !== undefined && Number(cambios.precio_proveedor) > 0) {
       fila[col('precio_proveedor')] = Number(cambios.precio_proveedor);
-      const categoriaFila = categoriaPorReglas(fila[col('marca')], fila[col('modelo')]) || fila[col('categoria')];
+      const categoriaFila = fila[col('categoria')] === 'Repuestos' ? 'Repuestos' : categoriaPorReglas(fila[col('marca')], fila[col('modelo')]) || fila[col('categoria')];
       fila[col('precio_venta')] = calcularPrecioVenta(Number(cambios.precio_proveedor), margenPara(categoriaFila, config), config.REDONDEO);
     }
     fila[col('actualizado')] = new Date();

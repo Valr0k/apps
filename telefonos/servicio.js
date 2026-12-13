@@ -268,7 +268,7 @@
       (cerrada ? '' : '<button class="btn-sec" id="st-pres-editar">' + (p ? 'Editar presupuesto' : 'Cargar presupuesto') + '</button><div id="st-pres-form"></div>');
   }
   function filaItem(i) {
-    const opciones = (D.stock || []).map(s => '<option value="' + esc(s.id) + '"' + (s.id === i.stockId ? ' selected' : '') + ' data-precio="' + s.precio + '" data-nombre="' + esc(s.nombre) + '">' + esc(s.nombre) + ' (' + s.cantidad + ')</option>').join('');
+    const opciones = (D.stock || []).map(s => '<option value="' + esc(s.id) + '"' + (s.id === i.stockId ? ' selected' : '') + ' data-precio="' + s.precio + '" data-nombre="' + esc(s.nombre) + '">' + (s.repuesto ? '🔩 ' : '') + esc(s.nombre) + ' (' + s.cantidad + ')</option>').join('');
     return '<div class="st-item st-grid"><label class="campo">Tipo<select class="i-tipo"><option value="mano"' + (i.tipo !== 'repuesto' ? ' selected' : '') + '>Mano de obra</option><option value="repuesto"' + (i.tipo === 'repuesto' ? ' selected' : '') + '>Repuesto</option></select></label>' +
       (D.rol !== 'tecnico' && opciones ? '<label class="campo i-stock-c"' + (i.tipo === 'repuesto' ? '' : ' hidden') + '>Del stock<select class="i-stock"><option value="">No (repuesto suelto)</option>' + opciones + '</select></label>' : '') +
       '<label class="campo">Descripción<input class="i-desc" maxlength="120" value="' + esc(i.desc || '') + '"></label>' +

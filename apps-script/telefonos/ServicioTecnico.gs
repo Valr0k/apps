@@ -257,7 +257,8 @@ function stRedondear_(v) { return Math.round(Number(v) * 100) / 100; }
 function stStockParaRepuestos_() {
   try {
     return leerStock().filter(e => Number(e.cantidad) > 0).map(e => ({ id: String(e.id), nombre: [e.marca, e.modelo, e.capacidad_gb ? e.capacidad_gb + 'GB' : '', e.color].filter(Boolean).join(' '),
-      precio: Number(e.precio_venta) || 0, cantidad: Number(e.cantidad) || 0 })).slice(0, 2000);
+      precio: Number(e.precio_venta) || 0, cantidad: Number(e.cantidad) || 0, repuesto: e.categoria === 'Repuestos' }))
+      .sort((a, b) => (b.repuesto ? 1 : 0) - (a.repuesto ? 1 : 0) || a.nombre.localeCompare(b.nombre)).slice(0, 2000);
   } catch (e) { return []; }
 }
 function stPagado_(o) { return stRedondear_((o.pagos || []).reduce((s, p) => s + (Number(p.monto) || 0), 0)); }

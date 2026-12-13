@@ -215,7 +215,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
         <select id="cat-stock" aria-label="Categoría">
           <option value="">Todas las categorías</option>
           <option>iPhone</option><option>Android</option><option>iPad</option><option>Tablets</option><option>Mac</option><option>Notebooks</option>
-          <option>Relojes</option><option>Audio</option><option>Consolas</option><option>Accesorios</option><option>Otros</option>
+          <option>Relojes</option><option>Audio</option><option>Consolas</option><option>Accesorios</option><option>Otros</option><option>Repuestos</option>
         </select>
         <button class="btn-sec" data-filtro="Todos">Todos</button>
         <button class="btn-sec" data-filtro="Nuevo">Nuevos</button>
@@ -1078,6 +1078,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
           '<button class="btn-sec" data-acc="precio">Cambiar precio</button>' +
           '<button class="btn-sec" data-acc="imeis">IMEI</button>' +
           (disponible ? '<button class="btn-sec" data-acc="sacar">Sacar de stock</button>' : '') +
+          (eq.categoria === 'Repuestos' ? '<button class="btn-sec" data-acc="publicar" title="Vuelve a su categoría y al catálogo">Publicar en el catálogo</button>' : '<button class="btn-sec" data-acc="repuesto" title="No sale en el catálogo ni en Tiendanube; aparece primero en el servicio técnico">Usar como repuesto</button>') +
           '</div></div>';
       }).join('');
       return '<details class="producto" data-g="' + escaparHtml(g.clave) + '"' + (abiertos.has(g.clave) ? ' open' : '') + '>' +
@@ -1161,6 +1162,8 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     if (acc === 'vendido') await editar(eq, { cantidad: Number(eq.cantidad) - 1, motivo: 'Venta' });
     if (acc === 'sacar') await editar(eq, { cantidad: 0, motivo: 'Sacado de stock' });
     if (acc === 'reponer') await editar(eq, { cantidad: 1, motivo: 'Vuelve a stock' });
+    if (acc === 'repuesto') await editar(eq, { categoria: 'Repuestos', motivo: 'Pasa a repuestos (oculto del catálogo)' });
+    if (acc === 'publicar') await editar(eq, { categoria: 'auto', motivo: 'Vuelve al catálogo' });
   });
 
   // Buscar un equipo por IMEI con la cámara
@@ -1200,7 +1203,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   // Importar stock desde Excel / CSV
   function armarProductosTN() {
     const grupos = {};
-    stock.filter(eq => eq.disponible === 'SI' && Number(eq.cantidad) > 0).forEach(eq => {
+    stock.filter(eq => eq.disponible === 'SI' && Number(eq.cantidad) > 0 && eq.categoria !== 'Repuestos').forEach(eq => {
       const k = claveProducto(eq);
       (grupos[k] = grupos[k] || []).push(eq);
     });
