@@ -1030,6 +1030,7 @@ function restaurarDemo() {
   if (hoja.getLastRow() > 1) hoja.getRange(2, 1, hoja.getLastRow() - 1, Math.max(hoja.getLastColumn(), COLUMNAS.length)).clearContent();
   const N = (modelo, gb, color, precio, cant, marca, extra) => Object.assign({ tipo: 'Nuevo', marca: marca || 'Apple', modelo, capacidad_gb: gb, color, precio, cantidad: cant, linea: 'Demo', estado: 'Sellado' }, extra || {});
   const U = (modelo, gb, bat, precio, imei) => ({ tipo: 'Usado', marca: 'Apple', modelo, capacidad_gb: gb, bateria: bat, precio, cantidad: 1, linea: 'Demo', estado: 'Excelente', imeis: [imei] });
+  try { stSembrarDemo(SLUG_DEMO, n.clave_hash); } catch (e) { console.error('Demo del servicio técnico: ' + e.message); }
   return aplicarCarga([
     N('iPhone 16 Pro Max', 256, 'Desert Titanium', 1180, 2), N('iPhone 16 Pro', 128, 'Black Titanium', 980, 3), N('iPhone 16', 128, 'Ultramarine', 760, 4),
     N('iPhone 15', 128, 'Pink', 640, 2), N('iPhone 13', 128, 'Midnight', 450, 5),

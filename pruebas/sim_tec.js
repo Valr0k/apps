@@ -10,7 +10,7 @@ class Hoja {
       setValues(vs) { vs.forEach((f, i) => f.forEach((v, j) => { while (h.c.length < r + i) h.c.push([]); h.c[r - 1 + i][col - 1 + j] = v; })); return this; },
       setValue(v) { return this.setValues([[v]]); }, setNumberFormat() { return this; }, setFontWeight() { return this; } };
   }
-  appendRow(v) { this.c.push(v.slice()); } deleteRow(i) { this.c.splice(i - 1, 1); } setFrozenRows() {} hideSheet() {}
+  appendRow(v) { this.c.push(v.slice()); } deleteRow(i) { this.c.splice(i - 1, 1); } deleteRows(i, k) { this.c.splice(i - 1, k); } setFrozenRows() {} hideSheet() {}
 }
 class Libro {
   constructor() { this.h = {}; }

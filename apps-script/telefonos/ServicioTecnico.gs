@@ -501,3 +501,48 @@ function stConsultaPublica(n, p) {
   }
   return Object.assign({ ok: true }, stConsultaVista_(n.slug, o));
 }
+
+
+/* ═════════════ DEMO: órdenes de ejemplo (las llama restaurarDemo cada noche) ═════════════
+ * Técnico de prueba: Lean, clave tecnico1234. Todo es ficticio. */
+function stSembrarDemo(slug, claveNegocioGuardada) {
+  USUARIO_ACTUAL = { rol: 'dueno', id: '', nombre: 'Dueño' };
+  ['ST Ordenes', 'ST Historial', 'Clientes'].forEach(n => { const h = libro().getSheetByName(n); if (h && h.getLastRow() > 1) h.deleteRows(2, h.getLastRow() - 1); });
+  stGuardarConf(slug, { domicilio: 'Av. Siempreviva 742, CABA (local de ejemplo)', caba: true, garantiaDias: 90, plazoRetiroDias: 90,
+    condiciones: 'Presupuesto sin cargo. Garantía de 90 días sobre la reparación realizada; no cubre golpes, humedad ni intervención de terceros. Pasados 90 días desde el aviso, el equipo se considera abandonado.' });
+  const tecs = stGuardarTecnicos(slug, [{ nombre: 'Lean', clave: 'tecnico1234' }, { nombre: 'Sofi', clave: 'tecnico5678' }], claveNegocioGuardada);
+  // IMEI de ejemplo con dígito verificador válido
+  const imei = base => { const d = String(base).slice(0, 14).split('').map(Number); let s = 0; d.forEach((x, i) => { let v = i % 2 ? x * 2 : x; if (v > 9) v -= 9; s += v; }); return base.slice(0, 14) + ((10 - s % 10) % 10); };
+  const ord = (o) => { const r = stGuardarOrden(slug, o); return r.ordenes.find(x => x.cliente === o.cliente); };
+  const M = (desc, precio) => ({ tipo: 'mano', desc: desc, cant: 1, precio: precio }), R = (desc, precio) => ({ tipo: 'repuesto', desc: desc, cant: 1, precio: precio });
+  const datos = [
+    { c: { cliente: 'Carla Méndez', telefono: '11 5555-0101', dni: '30111222', tipo: 'Celular', marca: 'Samsung', modelo: 'Galaxy A54', imei: imei('35467811223344'), falla: 'Pantalla rota, no responde el táctil', accesorios: ['Funda'], estadoFisico: ['Pantalla rota'], tecnicoId: tecs[0].id, consultaEnacom: true },
+      pres: [M('Cambio de módulo', 25000), R('Módulo A54 original', 68000)], estados: ['Aprobado', 'En reparación'], sena: 40000 },
+    { c: { cliente: 'Martín Ruiz', telefono: '11 5555-0102', dni: '28999888', tipo: 'Celular', marca: 'Apple', modelo: 'iPhone 12', imei: imei('35302711998877'), falla: 'La batería dura poco', estadoFisico: ['Rayas'], tecnicoId: tecs[1].id, consultaEnacom: true },
+      pres: [M('Cambio de batería', 18000), R('Batería iPhone 12', 42000)] },
+    { c: { cliente: 'Lucía Fernández', telefono: '11 5555-0103', dni: '35444555', tipo: 'Celular', marca: 'Motorola', modelo: 'Moto G84', imei: imei('35899022334455'), falla: 'No carga', accesorios: ['Cargador'], tecnicoId: tecs[0].id },
+      pres: [M('Cambio de pin de carga', 22000)], estados: ['Aprobado', 'En reparación', 'Listo para retirar'], sena: 10000 },
+    { c: { cliente: 'Diego Paz', telefono: '11 5555-0104', dni: '25666777', tipo: 'Notebook', marca: 'Lenovo', modelo: 'IdeaPad 3', sinImei: true, serie: 'PF3ABCDE', falla: 'Muy lenta, se apaga sola', accesorios: ['Cargador'], tecnicoId: tecs[1].id } },
+    { c: { cliente: 'Ana Gómez', telefono: '11 5555-0105', dni: '32111000', tipo: 'Celular', marca: 'Xiaomi', modelo: 'Redmi Note 12', imei: imei('86412305556677'), falla: 'Se mojó', estadoFisico: ['Humedad'], tecnicoId: tecs[0].id, consultaEnacom: true, registroAgc: true },
+      pres: [M('Limpieza por humedad', 15000)], estados: ['Aprobado', 'En reparación', 'Listo para retirar'], entregar: true },
+    { c: { cliente: 'Pablo Ortiz', telefono: '11 5555-0106', dni: '27333444', tipo: 'Tablet', marca: 'Samsung', modelo: 'Galaxy Tab A8', imei: imei('35211099887766'), falla: 'Vidrio astillado', tecnicoId: tecs[1].id } }
+  ];
+  const creadas = datos.map(x => {
+    const o = ord(x.c);
+    if (x.pres) stGuardarPresupuesto(slug, o.id, x.pres, '');
+    (x.estados || []).forEach(e => stCambiarEstado(slug, o.id, e, '', ''));
+    if (x.sena) stCobrar(slug, o.id, { monto: x.sena, medio: 'Efectivo' });
+    if (x.entregar) stEntregar(slug, o.id, { medio: 'Mercado Pago' });
+    return o;
+  });
+  // fechas variadas para que el tablero, la alerta de sin retirar y los reportes tengan sentido
+  const hoy = stHoy_(), dias = [-6, -2, -40, -1, -12, 0], ordenes = stLeer_('ST Ordenes', ST_COLS);
+  ordenes.forEach(o => {
+    const k = creadas.findIndex(c => c.id === o.id); if (k < 0) return;
+    o.fecha = stSumarDias_(hoy, dias[k]);
+    if (o.estado === 'Listo para retirar') o.listoDesde = stSumarDias_(hoy, dias[k] + 3);
+    if (o.estado === 'Entregado') { o.entregado = stSumarDias_(hoy, dias[k] + 4); o.venceGarantia = stSumarDias_(o.entregado, 90); (o.pagos || []).forEach(p => { p.fecha = o.entregado; }); }
+    stEscribir_('ST Ordenes', ST_COLS, o);
+  });
+  return creadas.length;
+}

@@ -705,7 +705,7 @@ window.addEventListener("load", function() {
         <ul class="lista-cats" id="listaCategoriasStock"></ul>
       </div>
       <div class="tarjeta stock-prods">
-        <div class="titulo-fiados"><h2 id="tituloListaProductos">Productos</h2><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="boton chico" id="botonNuevoProducto">+ Agregar producto</button></span></div>
+        <div class="titulo-fiados"><h2 id="tituloListaProductos">Productos</h2><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="boton chico" id="botonNuevoProducto">+ Agregar producto</button><button type="button" class="boton secundario chico" id="botonSugeridos">🛒 Productos sugeridos</button><button type="button" class="boton secundario chico" id="botonImportarProductos">⬆ Importar Excel</button></span></div>
         <div class="fila-filtros">
           <label class="crece">Buscar <input type="search" id="buscarProducto" placeholder="Nombre o código de barras"></label>
           <label>Stock
@@ -720,7 +720,7 @@ window.addEventListener("load", function() {
     </div>
     <div class="grilla-2" id="stockFormularios" style="margin-top:16px">
       <div class="tarjeta">
-        <div class="titulo-fiados"><h2 id="tituloProducto">Agregar producto</h2><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="boton secundario chico" id="botonSugeridos">🛒 Productos sugeridos</button><button type="button" class="boton secundario chico" id="botonImportarProductos">⬆ Importar Excel</button></span></div>
+        <div class="titulo-fiados"><h2 id="tituloProducto">Agregar producto</h2></div>
         <p class="nota" style="margin:-6px 0 12px">Escribí el nombre: si ya está en el stock lo trae para editarlo; si no, lo crea. Los productos también se agregan solos al venderse por primera vez.</p>
         <form id="formProducto" autocomplete="off">
           <input type="hidden" name="id">
