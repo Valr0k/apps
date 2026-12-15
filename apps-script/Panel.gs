@@ -692,11 +692,12 @@ function procesarWebhook(token, proveedor, cuerpo) {
  *  QUÉ pago mirar; los datos (estado, monto, mail, plan) se consultan directo a la API de Rebill, así un aviso
  *  inventado no puede activar a nadie. Apps Script no deja leer la firma x-rebill-signature, por eso se confirma por API. */
 function pagoRebill(b, clave) {
-  const evento = String((b && b.webhook && b.webhook.event) || '');
-  if (evento && evento.indexOf('payment.') !== 0) return null;   // avisos de suscripción: el cobro llega como payment.*
+  if (Array.isArray(b)) b = b[0] || {};                           // Rebill manda el aviso como lista de un elemento
+  const evento = String((b && b.webhook && b.webhook.event) || (b && b.event) || '');
+  if (evento && !/payment/i.test(evento)) return null;            // avisos de suscripción: el cobro llega como aviso de pago
   const datos = (b && b.data) || {};
   const id = String((datos.payment && datos.payment.id) || datos.id || (b && b.payment && b.payment.id) || (b && b.id) || '');
-  if (!/^pay_[\w-]{4,80}$/.test(id)) return null;
+  if (!/^[A-Za-z0-9_-]{8,80}$/.test(id)) return null;             // pay_… o UUID; nada de barras ni puntos
   const api = ruta => {
     const r = UrlFetchApp.fetch('https://api.rebill.com/v3' + ruta, { headers: { 'x-api-key': clave }, muteHttpExceptions: true });
     if (r.getResponseCode() !== 200) throw new Error('Rebill respondió ' + r.getResponseCode());
@@ -711,6 +712,7 @@ function pagoRebill(b, clave) {
 
 /** Rebill sin clave de API y similares: el aviso trae el pago completo, pero no está verificado (queda para asignar a mano). */
 function pagoDelAviso(b) {
+  if (Array.isArray(b)) b = b[0] || {};
   const d = b && (b.payment || (b.data && (b.data.payment || b.data)) || b);
   if (!d || typeof d !== 'object') return null;
   const cliente = d.customer || b.customer || (b.data && b.data.customer) || {};

@@ -26,5 +26,8 @@ c('mismo pago no se duplica', wh({ webhook: { event: 'payment.updated' }, data: 
 S.ctx.__respuestaApp = { id: 'pay_rech', status: 'rejected', amount: 45000, currency: 'ARS', customer: { email: 'ana@mail.com' } };
 c('pago rechazado se ignora', !!wh({ webhook: { event: 'payment.updated' }, data: { id: 'pay_rech' } }).ignorado);
 c('aviso de suscripción se ignora', !!wh({ webhook: { event: 'subscription.updated' }, data: { id: 'sub_1' } }).ignorado);
+S.ctx.__respuestaApp = { id: 'a1b2c3d4-b5b0-44a3-9f00-123456789abc', status: 'SUCCEEDED', amount: 45000, currency: 'ARS', customer: { email: 'ana@mail.com' } };
+r = wh([{ payment: { id: 'a1b2c3d4-b5b0-44a3-9f00-123456789abc', status: 'SUCCEEDED', amount: '1' } }]);
+{ const g = S.fetches[S.fetches.length - 1]; c('aviso en lista con id UUID consulta la API y acredita', !r.ignorado && r.ok && /payments\/a1b2c3d4-b5b0-44a3-9f00-123456789abc$/.test(g.u), r); }
 c('id inválido se ignora', !!wh({ webhook: { event: 'payment.created' }, data: { payment: { id: '../hack' } } }).ignorado);
 console.log(n, 'ok', m, 'mal');
