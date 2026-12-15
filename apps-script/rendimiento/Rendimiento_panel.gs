@@ -27,3 +27,30 @@ function medirRendimiento() {
   CacheService.getScriptCache().remove('ses_' + token);
   return imprimirMedicion_('PANEL', filas);
 }
+
+/** Revisa que TURNSTILE_SECRET y REBILL_API_KEY sean válidas sin mostrarlas ni tocar pagos.
+ *  Turnstile: se manda un token inventado; si la clave es buena Cloudflare rechaza solo el token.
+ *  Rebill: consulta de solo lectura (lista de 1 pago); 200 = clave aceptada, 401/403 = clave rechazada. */
+function verificarClaves() {
+  const p = PropertiesService.getScriptProperties();
+  const out = ['VERIFICAR CLAVES'];
+  const ts = p.getProperty('TURNSTILE_SECRET') || '';
+  if (!ts) out.push('Turnstile falta');
+  else {
+    const r = UrlFetchApp.fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'post', muteHttpExceptions: true, payload: { secret: ts, response: 'token-de-prueba' } });
+    let d = {}; try { d = JSON.parse(r.getContentText()); } catch (e) {}
+    const c = (d['error-codes'] || []).join(' ');
+    out.push('Turnstile ' + (/invalid-input-secret|missing-input-secret/.test(c) ? 'CLAVE RECHAZADA' : /invalid-input-response/.test(c) ? 'clave OK' : 'respuesta rara ' + r.getResponseCode() + ' ' + c) + (ts !== ts.trim() ? ' (tiene espacios)' : ''));
+  }
+  const rk = p.getProperty('REBILL_API_KEY') || '';
+  if (!rk) out.push('Rebill falta');
+  else {
+    const pruebas = ['/payments' + String.fromCharCode(63) + 'limit' + String.fromCharCode(61) + '1', '/payments/pay_verificacion0000'];
+    pruebas.forEach((ruta, i) => {
+      const r = UrlFetchApp.fetch('https://api.rebill.com/v3' + ruta, { headers: { 'x-api-key': rk.trim() }, muteHttpExceptions: true });
+      out.push('Rebill ' + (i ? 'pago inexistente' : 'lista') + ' codigo ' + r.getResponseCode());
+    });
+    out.push('Rebill empieza con sk ' + (rk.trim().indexOf('sk_') === 0) + (rk !== rk.trim() ? ' (tiene espacios)' : ''));
+  }
+  Logger.log(out.join(' | '));
+}
