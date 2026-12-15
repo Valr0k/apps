@@ -79,6 +79,8 @@ function doPost(e) {
     try { return json(procesarWebhook(String(e.parameter.webhook), String(e.parameter.proveedor || ''), p)); }
     catch (err) { return json({ ok: false, error: String(err.message || err) }); }
   }
+  // Rapidez: lo que no es lectura del panel renueva lo guardado (registros, pagos, cambios, equipo…)
+  if ((LECTURAS_PANEL.indexOf(p.accion) === -1 || p.datos) && ['preciosPublicos', 'ingresar', 'equipoDatos', 'equipoIngresar', 'marketing'].indexOf(p.accion) === -1) INVALIDAR_PANEL = true;
   try {
     if (p.accion === 'registrar') return json(registrar(p));
     if (p.accion === 'solicitud') return json(solicitudConsumidor(p));
@@ -101,6 +103,11 @@ function doPost(e) {
     if (p.accion === 'preciosPublicos') return json(PropertiesService.getScriptProperties().getProperty('MOSTRAR_PRECIOS') === 'no' ? { ok: false, error: 'Precios no disponibles' } : { ok: true, datos: preciosPublicos() });
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
+    if (LECTURAS_PANEL.indexOf(p.accion) !== -1 && !p.datos) {
+      CLAVE_RESP_PANEL = cacheClave_('panel', [p.accion, texto(p.id, 40), texto(p.mes, 7)]);
+      const guardado = cacheLeer_(CLAVE_RESP_PANEL);
+      if (guardado) { CLAVE_RESP_PANEL = ''; guardado.cache = true; return json(guardado); }
+    }
     switch (p.accion) {
       case 'resumen':       return json({ ok: true, datos: Object.assign({}, resumen(), { drive: espacioDrive(), propuestasPendientes: tabla('Promos').filas.filter(x => x.estado === 'PENDIENTE').length }) });
       case 'clientes':      return json({ ok: true, datos: leerClientes() });
@@ -1145,7 +1152,14 @@ function hash(s) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, sal + '|' + s, Utilities.Charset.UTF_8)
     .map(b => ('0' + (b & 255).toString(16)).slice(-2)).join('');
 }
-function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+const LECTURAS_PANEL = ['resumen', 'clientes', 'eventos', 'config', 'pagos', 'equipoAdmin', 'comisionesConf', 'comisiones', 'promos'];
+let CLAVE_RESP_PANEL = '', INVALIDAR_PANEL = false;
+function json(o) {
+  if (CLAVE_RESP_PANEL && o && o.ok) cacheGuardar_(CLAVE_RESP_PANEL, o, 120);
+  if (INVALIDAR_PANEL) cacheInvalidar_('panel');
+  CLAVE_RESP_PANEL = ''; INVALIDAR_PANEL = false;
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
 function hoy() { return Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd'); }
 function ahora() { return Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd HH:mm'); }
 function sumarDias(f, n) { const d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -1721,4 +1735,44 @@ function registrarPagoPromo(id, d) {
   const faltan = apps.filter(a => !destinos.some(z => z.app === a)).map(a => APPS[a].nombre);
   if (faltan.length) evento(clientes[0], 'promo', 'Promo ' + x.id + ': falta que se registre en ' + faltan.join(', ') + ' (se repartió entre las apps que tiene)');
   return { pagos: pagos, clientes: clientes, faltan: faltan, promos: promosParaAdmin() };
+}
+
+/* ═════════════ RAPIDEZ: cache de lecturas entre pedidos ═════════════
+ * Las respuestas de lectura se guardan unos minutos por negocio. Cualquier cambio hecho desde la app
+ * renueva la "versión" del negocio y descarta todo lo guardado. Si alguien edita la planilla a mano,
+ * el cambio se ve como mucho en CACHE_LECT_SEG segundos. Valores grandes se parten en pedazos. */
+const CACHE_LECT_SEG = 300;
+function cacheHash_(t) {
+  let a = 0x811c9dc5, b = 0x01000193; t = String(t);
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; }
+  return a.toString(36) + b.toString(36) + t.length.toString(36);
+}
+function cacheVersion_(ambito) {
+  const c = CacheService.getScriptCache(); let v = c.get('ver_' + ambito);
+  if (!v) { v = Date.now().toString(36); c.put('ver_' + ambito, v, 21600); }
+  return v;
+}
+function cacheInvalidar_(ambito) {
+  try { CacheService.getScriptCache().put('ver_' + ambito, Date.now().toString(36) + Math.random().toString(36).slice(2, 6), 21600); } catch (e) {}
+}
+function cacheClave_(ambito, partes) { return 'lect_' + cacheHash_(ambito) + '_' + cacheVersion_(ambito) + '_' + cacheHash_(JSON.stringify(partes)); }
+function cacheLeer_(clave) {
+  try {
+    const c = CacheService.getScriptCache(), m = c.get(clave);
+    if (m === null || m === undefined) return null;
+    if (m.indexOf('partes:') !== 0) return JSON.parse(m);
+    let s = '';
+    for (let i = 0, n = Number(m.slice(7)); i < n; i++) { const p = c.get(clave + '#' + i); if (p === null || p === undefined) return null; s += p; }
+    return JSON.parse(s);
+  } catch (e) { return null; }
+}
+function cacheGuardar_(clave, valor, seg) {
+  try {
+    const s = JSON.stringify(valor), c = CacheService.getScriptCache(), T = 90000;
+    if (s.length <= T) { c.put(clave, s, seg); return; }
+    if (s.length > 20 * T) return;   // demasiado grande: no se guarda
+    let n = 0;
+    for (let i = 0; i < s.length; i += T) c.put(clave + '#' + (n++), s.slice(i, i + T), seg);
+    c.put(clave, 'partes:' + n, seg);
+  } catch (e) {}
 }

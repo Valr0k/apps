@@ -380,6 +380,7 @@ function procesarPedido(pedido) {
       const equipo = conCandado(function () {
         return crearRegistro('equipos', { nombre: String(pedido.nombre || 'Equipo').slice(0, 60) });
       });
+      cacheInvalidar_('kio_' + (KIOSCO ? KIOSCO.codigo : '_'));
       return { ok: true, datos: { equipo: equipo.id, nombre: equipo.nombre } };
     }
     if (pedido.accion === 'ingresar') {
@@ -404,7 +405,17 @@ function procesarPedido(pedido) {
     if (MODO_MULTI && KIOSCO && KIOSCO.codigo === CODIGO_DEMO && ACCIONES_BLOQUEADAS_DEMO.indexOf(pedido.accion) !== -1) {
       throw new Error('En la demostración esto no se puede cambiar. Registrate gratis para tener tu propio kiosco.');
     }
+    // Lecturas: si hay una respuesta guardada de esta misma versión del kiosco, sale al instante
+    const ambitoCache = 'kio_' + (KIOSCO ? KIOSCO.codigo : '_');
+    const esLectura = LECTURAS_CACHEABLES.indexOf(pedido.accion) !== -1;
+    let claveLect = '';
+    if (esLectura) {
+      claveLect = cacheClave_(ambitoCache, [pedido.accion, sesion.rol, sesion.nombre, sesion.equipo || '', pedido.mes || '', pedido.desde || '', pedido.hasta || '', pedido.cliente || '']);
+      const guardado = cacheLeer_(claveLect);
+      if (guardado) return { ok: true, datos: guardado.v, cache: true };
+    }
     let resultado;
+    try {
     if (ACCIONES_CAJA.indexOf(pedido.accion) !== -1) {
       switch (pedido.accion) {
         case 'datosVenta': resultado = datosVenta(); break;
@@ -421,6 +432,10 @@ function procesarPedido(pedido) {
     } else {
       resultado = accionAdmin(pedido, sesion);   // solo llega acá administración
     }
+    } finally {
+      if (!esLectura && pedido.accion !== 'cerrarSesion') cacheInvalidar_(ambitoCache);   // algo cambió: lo guardado ya no sirve
+    }
+    if (esLectura) cacheGuardar_(claveLect, { v: resultado }, CACHE_LECT_SEG);
     return { ok: true, datos: resultado };
   } catch (error) {
     return { ok: false, error: mensajeParaUsuario(error) };
@@ -474,6 +489,49 @@ function accionAdmin(pedido, sesion) {
     case 'notaCreditoTicket': return notaCreditoTicket(pedido.datos || {}, { nombre: 'Administración' });
     default: throw new Error('Acción desconocida: ' + pedido.accion);
   }
+}
+
+/** Lecturas que se pueden guardar unos minutos (dependen solo de los datos del kiosco y de quién pregunta). */
+const LECTURAS_CACHEABLES = ['datosVenta', 'misVentas', 'resumenCaja', 'saldosFiado', 'listarTodo', 'ventasDelMes', 'ventasPorDia', 'leerConfiguracion', 'movimientosFiado', 'catalogoBase', 'arcaConfig'];
+
+/* ═════════════ RAPIDEZ: cache de lecturas entre pedidos ═════════════
+ * Las respuestas de lectura se guardan unos minutos por negocio. Cualquier cambio hecho desde la app
+ * renueva la "versión" del negocio y descarta todo lo guardado. Si alguien edita la planilla a mano,
+ * el cambio se ve como mucho en CACHE_LECT_SEG segundos. Valores grandes se parten en pedazos. */
+const CACHE_LECT_SEG = 300;
+function cacheHash_(t) {
+  let a = 0x811c9dc5, b = 0x01000193; t = String(t);
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; }
+  return a.toString(36) + b.toString(36) + t.length.toString(36);
+}
+function cacheVersion_(ambito) {
+  const c = CacheService.getScriptCache(); let v = c.get('ver_' + ambito);
+  if (!v) { v = Date.now().toString(36); c.put('ver_' + ambito, v, 21600); }
+  return v;
+}
+function cacheInvalidar_(ambito) {
+  try { CacheService.getScriptCache().put('ver_' + ambito, Date.now().toString(36) + Math.random().toString(36).slice(2, 6), 21600); } catch (e) {}
+}
+function cacheClave_(ambito, partes) { return 'lect_' + cacheHash_(ambito) + '_' + cacheVersion_(ambito) + '_' + cacheHash_(JSON.stringify(partes)); }
+function cacheLeer_(clave) {
+  try {
+    const c = CacheService.getScriptCache(), m = c.get(clave);
+    if (m === null || m === undefined) return null;
+    if (m.indexOf('partes:') !== 0) return JSON.parse(m);
+    let s = '';
+    for (let i = 0, n = Number(m.slice(7)); i < n; i++) { const p = c.get(clave + '#' + i); if (p === null || p === undefined) return null; s += p; }
+    return JSON.parse(s);
+  } catch (e) { return null; }
+}
+function cacheGuardar_(clave, valor, seg) {
+  try {
+    const s = JSON.stringify(valor), c = CacheService.getScriptCache(), T = 90000;
+    if (s.length <= T) { c.put(clave, s, seg); return; }
+    if (s.length > 20 * T) return;   // demasiado grande: no se guarda
+    let n = 0;
+    for (let i = 0; i < s.length; i += T) c.put(clave + '#' + (n++), s.slice(i, i + T), seg);
+    c.put(clave, 'partes:' + n, seg);
+  } catch (e) {}
 }
 
 function responder(objeto) {
@@ -793,6 +851,10 @@ function restaurarDemo() {
     usuarios: [{ id: 'demo1', clave: hashGuardar('1111'), rol: 'empleado', nombre: 'Lucía' }, { id: 'demo2', clave: hashGuardar('2222'), rol: 'gerente', nombre: 'Martín' }],
     negocio: { nombre: 'Kiosco Demo', subtitulo: 'Datos de ejemplo · se reinicia cada noche', logo: '', colorPrincipal: '#7c3aed', colorAcento: '#facc15' }
   }));
+  cacheInvalidar_('kio_' + CODIGO_DEMO);
+  try { return restaurarDemoDatos_(); } finally { cacheInvalidar_('kio_' + CODIGO_DEMO); }
+}
+function restaurarDemoDatos_() {
   return conCandado(function () {
     // Vaciar todo lo que cargan los visitantes
     Object.keys(ESQUEMA).forEach(function (tipo) {
@@ -2263,8 +2325,10 @@ function conCandado(funcion) {
   }
 }
 
+const ZONA_MEMO = {};
 function zonaHoraria() {
-  return libroActual().getSpreadsheetTimeZone();
+  const k = KIOSCO ? KIOSCO.codigo : '_';
+  return ZONA_MEMO[k] || (ZONA_MEMO[k] = libroActual().getSpreadsheetTimeZone());
 }
 
 /** La planilla con los datos del kiosco: esta misma, o (con varios kioscos) la del kiosco del pedido. */
@@ -2275,10 +2339,20 @@ function libroActual() {
 }
 
 /** Devuelve la hoja; si no existe la crea, y si le faltan columnas nuevas las agrega al final. */
+const HOJAS_MEMO = {};
 function obtenerHoja(tipo) {
+  const memo = (KIOSCO ? KIOSCO.codigo : '_') + '|' + tipo;
+  if (HOJAS_MEMO[memo]) return HOJAS_MEMO[memo];
+  const hoja = obtenerHojaVerificada_(tipo, memo);
+  HOJAS_MEMO[memo] = hoja;
+  return hoja;
+}
+function obtenerHojaVerificada_(tipo, memo) {
   const libro = libroActual();
   const definicion = ESQUEMA[tipo];
   let hoja = libro.getSheetByName(definicion.hoja);
+  const marcaEsquema = 'esq_' + cacheHash_(memo + JSON.stringify(definicion.columnas));
+  if (hoja && CacheService.getScriptCache().get(marcaEsquema)) return hoja;   // encabezados ya revisados hace poco
   const titulos = definicion.columnas.map(function (c) { return c[1]; });
 
   if (!hoja) {
@@ -2304,6 +2378,8 @@ function obtenerHoja(tipo) {
     rango.setValues([faltantes]);
     darFormatoEncabezado(rango);
   }
+  CacheService.getScriptCache().put(marcaEsquema, '1', 21600);
+  MAPAS_MEMO.delete(hoja);
   return hoja;
 }
 
@@ -2319,10 +2395,13 @@ function darFormatoEncabezado(rango) {
 }
 
 /** { 'Título de columna': índice (0 = columna A) } */
+const MAPAS_MEMO = new Map();
 function mapaColumnas(hoja) {
+  if (MAPAS_MEMO.has(hoja)) return MAPAS_MEMO.get(hoja);
   const titulos = hoja.getRange(1, 1, 1, hoja.getLastColumn()).getValues()[0];
   const mapa = {};
   titulos.forEach(function (t, i) { if (t !== '' && mapa[t] === undefined) mapa[String(t)] = i; });
+  MAPAS_MEMO.set(hoja, mapa);
   return mapa;
 }
 
@@ -2334,9 +2413,9 @@ function leerTodos(tipo) {
 function leerConFilas(tipo, hoja, mapa) {
   hoja = hoja || obtenerHoja(tipo);
   mapa = mapa || mapaColumnas(hoja);
-  const ultimaFila = hoja.getLastRow();
-  if (ultimaFila < 2) return [];
-  const valores = hoja.getRange(2, 1, ultimaFila - 1, hoja.getLastColumn()).getValues();
+  const todo = hoja.getDataRange().getValues();   // una sola llamada: encabezado + datos
+  if (todo.length < 2) return [];
+  const valores = todo.slice(1);
   const columnaId = mapa['ID'];
   const zona = zonaHoraria();
   const salida = [];

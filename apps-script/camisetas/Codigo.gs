@@ -87,7 +87,7 @@ function doPost(e) {
         return responder({ ok: false, error: "clave" });
       }
       if (!conPase) PASE_NUEVO = crearPase("", guardadoDueno);
-      LIBRO = SpreadsheetApp.getActiveSpreadsheet();
+      LIBRO = SpreadsheetApp.getActiveSpreadsheet(); NEGOCIO_MEMO = "_dueno";
     } else {
       let n = buscarNegocio(slug);
       if (!n) { if (!conPase) controlIntentos(slug, equipo, true); return responder({ ok: false, error: "clave" }); }
@@ -100,11 +100,21 @@ function doPost(e) {
         PASE_NUEVO = crearPase(slug, n.clave_hash);
       }
       if (!negocioActivo(n)) return responder({ ok: false, error: "suspendido", mensaje: "Tu cuenta está suspendida o vencida." });
-      LIBRO = SpreadsheetApp.openById(n.planilla_id);
+      LIBRO = SpreadsheetApp.openById(n.planilla_id); NEGOCIO_MEMO = slug;
       if (pedido.accion === "cambiarClave") return responder(cambiarClave(n, pedido.claveNueva));
     }
 
-    if (pedido.accion === "leer") return responder({ ok: true, datos: leerTodo(), marca: leerMarca(slug), arca: arcaConfPublica(leerArcaNegocio(slug)) });
+    // Lecturas guardadas por negocio; cualquier otra acción (escribir, marca, ARCA, fotos…) las renueva
+    const ambitoCache = "ves_" + (slug || "_dueno");
+    if (pedido.accion === "leer") {
+      const claveLeer = cacheClave_(ambitoCache, ["leer"]);
+      const guardado = cacheLeer_(claveLeer);
+      if (guardado) { guardado.cache = true; return responder(guardado); }
+      const r = { ok: true, datos: leerTodo(), marca: leerMarca(slug), arca: arcaConfPublica(leerArcaNegocio(slug)) };
+      cacheGuardar_(claveLeer, r, CACHE_LECT_SEG);
+      return responder(r);
+    }
+    if (["tiendanubeEstado", "driveEstado"].indexOf(pedido.accion) === -1) AMBITO_INVALIDAR = ambitoCache;
     if (pedido.accion === "arcaGuardar") return responder({ ok: true, arca: guardarArcaNegocio(slug, pedido.datos || {}) });
     if (pedido.accion === "arcaProbar") return responder(Object.assign({ ok: true }, arcaProbar(leerArcaNegocio(slug), PropertiesService.getScriptProperties())));
     if (pedido.accion === "facturarVenta") return responder({ ok: true, factura: facturarVenta(slug, pedido.datos || {}) });
@@ -134,7 +144,9 @@ function doPost(e) {
 
 let PASE_NUEVO = "";   // se llena cuando alguien entra con su clave: la página lo guarda en lugar de la clave
 
+let AMBITO_INVALIDAR = "";
 function responder(objeto) {
+  if (AMBITO_INVALIDAR) { cacheInvalidar_(AMBITO_INVALIDAR); AMBITO_INVALIDAR = ""; }
   if (PASE_NUEVO && objeto && objeto.ok) objeto.sesion = PASE_NUEVO;
   return ContentService.createTextOutput(JSON.stringify(objeto)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -192,10 +204,10 @@ function catalogoPublico(slug) {
   const n = buscarNegocio(slug);
   if (!n) return { ok: false, error: "No encontramos ese catálogo" };
   if (!negocioActivo(n)) return { ok: false, error: "Este catálogo no está disponible por ahora." };
-  const cache = CacheService.getScriptCache(), clave = "cat_" + slug;
-  const guardado = cache.get(clave);
-  if (guardado) return JSON.parse(guardado);
-  LIBRO = SpreadsheetApp.openById(n.planilla_id);
+  const clave = cacheClave_("ves_" + slug, ["catalogo"]);
+  const guardado = cacheLeer_(clave);
+  if (guardado) return guardado;
+  LIBRO = SpreadsheetApp.openById(n.planilla_id); NEGOCIO_MEMO = slug;
   const productos = leerColeccion("productos").map(p => {
     const talles = {};
     Object.keys(p.talles || {}).forEach(t => { const c = Math.floor(Number(p.talles[t]) || 0); if (c > 0) talles[t] = c; });
@@ -204,7 +216,7 @@ function catalogoPublico(slug) {
       precio: Number(p.precio) || 0, talles: talles, colores: Array.isArray(p.colores) ? p.colores : [], imagen: /^https:\/\/lh3\.googleusercontent\.com\//.test(p.imagen || "") ? p.imagen : "" };
   }).filter(p => Object.keys(p.talles).length && p.precio > 0);
   const r = { ok: true, marca: leerMarca(slug), productos: productos };
-  try { cache.put(clave, JSON.stringify(r), 120); } catch (e) { /* muy grande para la caché: se arma cada vez */ }
+  cacheGuardar_(clave, r, CACHE_LECT_SEG);
   return r;
 }
 
@@ -463,7 +475,7 @@ function crearNegocio(d) {
   try {
     if (leerNegocios().some(n => n.slug === slug)) throw new Error("Ya existe el negocio " + slug);
     const ss = SpreadsheetApp.create("Vestuario · " + nombre + " (" + slug + ")");
-    LIBRO = ss;
+    LIBRO = ss; NEGOCIO_MEMO = "nuevo_" + Date.now();
     Object.keys(ESQUEMA).forEach(obtenerHoja);
     ss.getSheets().forEach(h => { if (!Object.keys(ESQUEMA).some(k => ESQUEMA[k].hoja === h.getName()) && ss.getSheets().length > 1) ss.deleteSheet(h); });
     try { DriveApp.getFileById(ss.getId()).moveTo(carpeta()); } catch (e) { console.warn("No se pudo mover: " + e.message); }
@@ -533,9 +545,18 @@ function igualSeguro(a, b) {
 /* ===================== Datos (igual que antes, sobre LIBRO) ===================== */
 
 /** Devuelve la hoja de una colección, creándola o completando columnas si hace falta. */
+const HOJAS_MEMO = {};
 function obtenerHoja(coleccion) {
-  const def = ESQUEMA[coleccion];
   const libro = LIBRO || SpreadsheetApp.getActiveSpreadsheet();
+  const memo = (LIBRO ? "n" : "a") + "|" + coleccion + "|" + (NEGOCIO_MEMO || "");
+  if (HOJAS_MEMO[memo]) return HOJAS_MEMO[memo];
+  const r = obtenerHojaVerificada_(coleccion, libro);
+  HOJAS_MEMO[memo] = r;
+  return r;
+}
+let NEGOCIO_MEMO = "";
+function obtenerHojaVerificada_(coleccion, libro) {
+  const def = ESQUEMA[coleccion];
   let hoja = libro.getSheetByName(def.hoja);
   if (!hoja) hoja = libro.insertSheet(def.hoja);
   if (hoja.getLastRow() === 0) {
@@ -558,11 +579,32 @@ function leerTodo() {
   return datos;
 }
 
+/** Camino rápido: si los encabezados se revisaron hace poco, 2 llamadas (buscar la hoja y traer todo). */
+function leerColeccionRapida_(coleccion) {
+  const def = ESQUEMA[coleccion], marca = marcaEsquema_(coleccion);
+  if (!CacheService.getScriptCache().get(marca)) return null;
+  const libro = LIBRO || SpreadsheetApp.getActiveSpreadsheet();
+  const hoja = libro.getSheetByName(def.hoja);
+  if (!hoja) return null;
+  const todo = hoja.getDataRange().getValues();
+  const enc = (todo[0] || []).map(String), columnas = def.campos.map(c => enc.indexOf(c[2]));
+  if (columnas.some(i => i < 0)) return null;   // alguien tocó los encabezados: camino completo
+  return todo.slice(1).filter(f => String(f[columnas[0]]).trim() !== "").map(f => {
+    const objeto = {};
+    def.campos.forEach((c, i) => { objeto[c[0]] = valorLeido(f[columnas[i]], c[1]); });
+    return objeto;
+  });
+}
+function marcaEsquema_(coleccion) { return "esq_" + cacheHash_((NEGOCIO_MEMO || "_") + "|" + coleccion + "|" + JSON.stringify(ESQUEMA[coleccion].campos)); }
+
 function leerColeccion(coleccion) {
-  const { hoja, def, columnas, ancho } = obtenerHoja(coleccion);
-  const cantidad = hoja.getLastRow() - 1;
-  if (cantidad < 1) return [];
-  const filas = hoja.getRange(2, 1, cantidad, ancho).getValues();
+  const rapida = leerColeccionRapida_(coleccion);
+  if (rapida) return rapida;
+  const { hoja, def, columnas } = obtenerHoja(coleccion);
+  CacheService.getScriptCache().put(marcaEsquema_(coleccion), "1", 21600);
+  const todo = hoja.getDataRange().getValues();   // una sola llamada: encabezado + datos
+  if (todo.length < 2) return [];
+  const filas = todo.slice(1);
   return filas
     .filter(f => String(f[columnas[0]]).trim() !== "")
     .map(f => {
@@ -876,4 +918,44 @@ function baulGuardar(k, v) {
   else if (fila) h.getRange(fila, 2).setValue(String(v));
   else h.appendRow([k, String(v)]);
   CacheService.getScriptCache().remove('baul_' + k);
+}
+
+/* ═════════════ RAPIDEZ: cache de lecturas entre pedidos ═════════════
+ * Las respuestas de lectura se guardan unos minutos por negocio. Cualquier cambio hecho desde la app
+ * renueva la "versión" del negocio y descarta todo lo guardado. Si alguien edita la planilla a mano,
+ * el cambio se ve como mucho en CACHE_LECT_SEG segundos. Valores grandes se parten en pedazos. */
+const CACHE_LECT_SEG = 300;
+function cacheHash_(t) {
+  let a = 0x811c9dc5, b = 0x01000193; t = String(t);
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; }
+  return a.toString(36) + b.toString(36) + t.length.toString(36);
+}
+function cacheVersion_(ambito) {
+  const c = CacheService.getScriptCache(); let v = c.get('ver_' + ambito);
+  if (!v) { v = Date.now().toString(36); c.put('ver_' + ambito, v, 21600); }
+  return v;
+}
+function cacheInvalidar_(ambito) {
+  try { CacheService.getScriptCache().put('ver_' + ambito, Date.now().toString(36) + Math.random().toString(36).slice(2, 6), 21600); } catch (e) {}
+}
+function cacheClave_(ambito, partes) { return 'lect_' + cacheHash_(ambito) + '_' + cacheVersion_(ambito) + '_' + cacheHash_(JSON.stringify(partes)); }
+function cacheLeer_(clave) {
+  try {
+    const c = CacheService.getScriptCache(), m = c.get(clave);
+    if (m === null || m === undefined) return null;
+    if (m.indexOf('partes:') !== 0) return JSON.parse(m);
+    let s = '';
+    for (let i = 0, n = Number(m.slice(7)); i < n; i++) { const p = c.get(clave + '#' + i); if (p === null || p === undefined) return null; s += p; }
+    return JSON.parse(s);
+  } catch (e) { return null; }
+}
+function cacheGuardar_(clave, valor, seg) {
+  try {
+    const s = JSON.stringify(valor), c = CacheService.getScriptCache(), T = 90000;
+    if (s.length <= T) { c.put(clave, s, seg); return; }
+    if (s.length > 20 * T) return;   // demasiado grande: no se guarda
+    let n = 0;
+    for (let i = 0; i < s.length; i += T) c.put(clave + '#' + (n++), s.slice(i, i + T), seg);
+    c.put(clave, 'partes:' + n, seg);
+  } catch (e) {}
 }

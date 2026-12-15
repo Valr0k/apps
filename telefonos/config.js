@@ -41,7 +41,18 @@ if (typeof window !== 'undefined') {
   setInterval(subirColaTec, 20000);
 }
 
-async function llamarScript(datos) {
+/**
+ * alRefrescar (opcional): si este equipo ya tiene la lectura guardada, sale al instante y la nueva se pide por detrás;
+ * cuando llega y es distinta, se llama alRefrescar(respuestaNueva) para volver a dibujar.
+ */
+async function llamarScript(datos, alRefrescar) {
+  if (alRefrescar && TEC_LECTURAS.includes(datos.accion) && datos.accion !== 'ingresar' && !colaTec().length) {
+    const g = leerTec('lectura_' + datos.accion, null);
+    if (g) {
+      llamarScript(datos).then(nuevo => { if (JSON.stringify(nuevo) !== JSON.stringify(g)) alRefrescar(nuevo); }).catch(() => {});
+      return Object.assign({ guardado: true }, g);
+    }
+  }
   const cuerpo = Object.assign({ negocio: NEGOCIO, equipo: EQUIPO_ID }, datos);
   if (TEC_ESCRITURAS.includes(datos.accion) && colaTec().length) {   // respetar el orden: va detrás de lo que espera
     guardarTec('cola', colaTec().concat([sinClave(cuerpo)])); subirColaTec();
@@ -60,7 +71,7 @@ async function llamarScript(datos) {
     throw new Error('Sin conexión a internet. Probá de nuevo cuando vuelva.');
   }
   const json = await respuesta.json();
-  if (json.ok && TEC_LECTURAS.includes(datos.accion)) guardarTec('lectura_' + datos.accion, json);
+  if (json.ok && TEC_LECTURAS.includes(datos.accion)) { const g = Object.assign({}, json); delete g.cache; delete g.sesion; guardarTec('lectura_' + datos.accion, g); delete json.cache; }
   if (!json.ok) {
     const error = new Error(json.error || 'Error desconocido');
     error.suspendido = !!json.suspendido;

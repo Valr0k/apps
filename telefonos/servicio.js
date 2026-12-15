@@ -30,7 +30,7 @@
   /* ───────── datos ───────── */
   async function cargar() {
     try {
-      const r = await ST_API.llamar({ accion: 'stDatos' });
+      const r = await ST_API.llamar({ accion: 'stDatos' }, nuevo => { D = nuevo; aplicarPendientes(); pintar(); });   // al instante si hay datos guardados
       D = r; aplicarPendientes(); pintar();
       if (r.offline) aviso('Sin conexión: ves lo último que se cargó en este equipo.');
     } catch (e) { $('st-cuerpo').innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; }

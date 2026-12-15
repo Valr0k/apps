@@ -466,7 +466,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     $('login').classList.add('oculto');
     $('app').classList.remove('oculto');
     // Servicio técnico: la pantalla usa estas funciones del panel
-    window.ST_API = { llamar: d => llamarScript(Object.assign({ clave: clave }, d)), avisar: avisar, achicarImagen: achicarImagen, rol: r.rol || 'dueno', usuario: r.usuario || '', negocio: (r.negocio && r.negocio.nombre) || '' };
+    window.ST_API = { llamar: (d, alRefrescar) => llamarScript(Object.assign({ clave: clave }, d), alRefrescar), avisar: avisar, achicarImagen: achicarImagen, rol: r.rol || 'dueno', usuario: r.usuario || '', negocio: (r.negocio && r.negocio.nombre) || '' };
     if (r.rol === 'tecnico') {
       // el técnico solo ve el servicio técnico
       document.querySelectorAll('.tabs button').forEach(b => { b.hidden = b.dataset.vista !== 'st'; });
@@ -525,7 +525,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   let movimientosCC = [], clienteAbiertoCC = '';
   async function cargarCuentas() {
     $('resumen-cuentas').textContent = 'Cargando…';
-    try { movimientosCC = (await llamarScript({ accion: 'cuentas', clave: clave })).movimientos || []; pintarCuentas(); }
+    try { movimientosCC = (await llamarScript({ accion: 'cuentas', clave: clave }, r => { movimientosCC = r.movimientos || []; pintarCuentas(); })).movimientos || []; pintarCuentas(); }
     catch (e) { $('resumen-cuentas').textContent = 'No pude cargar las cuentas: ' + e.message; }
   }
   function pintarCuentas() {
@@ -979,10 +979,8 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   async function cargarStock() {
     $('lista-stock').innerHTML = '<div class="vacio puntos">Cargando stock</div>';
     try {
-      const r = await llamarScript({ accion: 'stock', clave: clave });
-      imagenes = r.imagenes || {};
-      stock = r.items;
-      pintarStock();
+      const aplicar = r => { imagenes = r.imagenes || {}; stock = r.items; pintarStock(); };
+      aplicar(await llamarScript({ accion: 'stock', clave: clave }, aplicar));   // con datos guardados: al instante
     } catch (err) {
       $('lista-stock').innerHTML = '<div class="vacio">' + escaparHtml(err.message) + '</div>';
     }

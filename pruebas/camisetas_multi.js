@@ -1,5 +1,5 @@
 const crypto=require('crypto'),fs=require('fs'),vm=require('vm');
-class H{constructor(n){this.n=n;this.c=[];}getLastRow(){return this.c.length}getLastColumn(){return Math.max(0,...this.c.map(r=>r.length))}getName(){return this.n}setFrozenRows(){}deleteRow(r){this.c.splice(r-1,1)}
+class H{constructor(n){this.n=n;this.c=[];}getLastRow(){return this.c.length}getLastColumn(){return Math.max(0,...this.c.map(r=>r.length))}getDataRange(){const R=this.getLastRow(),C=this.getLastColumn();return this.getRange(1,1,Math.max(R,1),Math.max(C,1))}getName(){return this.n}setFrozenRows(){}deleteRow(r){this.c.splice(r-1,1)}
 appendRow(v){this.c.push(v.slice())}
 getRange(r,col,nr=1,nc=1){const h=this;return{getValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>{const v=(h.c[r-1+i]||[])[col-1+j];return v===undefined?'':v})),
 getNumberFormats:()=>Array.from({length:nr},()=>Array(nc).fill('General')),setNumberFormats(){return this},setNumberFormat(){return this},setFontWeight(){return this},
@@ -76,4 +76,15 @@ cache={};
 const fila=act.h.Negocios.c[1];const salv=crypto.randomUUID();fila[5]=crypto.createHash('sha256').update(salv+'|'+'vieja-clave-1').digest('hex');fila[6]=salv;
 const mig=P({accion:'leer',negocio:'la-cancha-a1b2',clave:'vieja-clave-1',equipo:'pc'});
 c('clave vieja entra y se convierte',mig.ok&&/^v2\$/.test(act.h.Negocios.c[1][5]),mig.error);
+// ── Rapidez: "leer" sale de la cache hasta que algo cambia, y el catálogo ve los cambios al instante ──
+{const ses=P({accion:'leer',negocio:'la-cancha-a1b2',clave:'vieja-clave-1',equipo:'pc'}).sesion||mig.sesion;
+ const l1=P({accion:'leer',negocio:'la-cancha-a1b2',clave:ses}),l2=P({accion:'leer',negocio:'la-cancha-a1b2',clave:ses});
+ c('cache: la 2ª lectura sale guardada',l1.ok&&l2.cache===true&&JSON.stringify(l1.datos)===JSON.stringify(l2.datos),[l1.cache,l2.cache]);
+ P({accion:'escribir',negocio:'la-cancha-a1b2',clave:ses,ops:[{col:'productos',tipo:'guardar',obj:{id:'pcache',club:'Cache FC',precio:500,talles:{M:2}}}]});
+ const l3=P({accion:'leer',negocio:'la-cancha-a1b2',clave:ses});
+ c('cache: después de escribir se lee lo nuevo',!l3.cache&&l3.datos.productos.some(x=>x.id==='pcache'),l3.cache);
+ const cat=P({accion:'catalogo',negocio:'la-cancha-a1b2'});
+ c('cache: el catálogo ve el producto nuevo',cat.ok&&cat.productos.some(x=>x.id==='pcache'),cat.error);
+ const d1=P({accion:'leer',clave:'duenio-123'});
+ c('cache: el dueño no ve datos del negocio',d1.ok&&!d1.datos.productos.some(x=>x.id==='pcache'));}
 console.log(n,'ok',m,'mal');

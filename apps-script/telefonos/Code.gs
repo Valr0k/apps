@@ -142,7 +142,23 @@ function hojaNegocios() {
   return hoja;
 }
 
+/** Hoja Negocios con cache de 2 minutos para leer. Las escrituras releen la hoja (fila exacta) y renuevan la cache. */
 function leerNegocios() {
+  const c = CacheService.getScriptCache(), g = c.get('negocios_tec');
+  if (g) { try { return JSON.parse(g); } catch (e) {} }
+  const lista = leerNegociosHoja_();
+  try { c.put('negocios_tec', JSON.stringify(lista), 120); } catch (e) {}
+  return lista;
+}
+function negociosCambiaron_() { try { CacheService.getScriptCache().remove('negocios_tec'); } catch (e) {} }
+/** El negocio leído directo de la hoja (para escribir en su fila sin riesgo). */
+function negocioFresco_(slug) {
+  const s = String(slug || '').toLowerCase().trim();
+  const n = leerNegociosHoja_().find(x => String(x.slug).toLowerCase() === s);
+  if (!n) throw new Error('No existe ese negocio');
+  return n;
+}
+function leerNegociosHoja_() {
   const hoja = hojaNegocios();
   if (hoja.getLastRow() < 2) return [];
   return hoja.getRange(2, 1, hoja.getLastRow() - 1, COLUMNAS_NEGOCIOS.length).getValues().map((fila, i) => {
@@ -196,6 +212,9 @@ function doGet(e) {
     if ((p.accion || 'catalogo') !== 'catalogo') return responderJson({ ok: false, error: 'Acción desconocida' });
     const n = abrirNegocio(p.n || p.negocio);
     if (!negocioActivo(n)) return responderJson({ ok: false, suspendido: true, error: 'Este catálogo no está disponible por el momento.' });
+    CLAVE_RESPUESTA = cacheClave_('tec_' + n.slug, ['catalogo']);
+    const guardado = cacheLeer_(CLAVE_RESPUESTA);
+    if (guardado) { CLAVE_RESPUESTA = ''; return responderJson(guardado); }
     seleccionarNegocio(n);
     return responderJson(obtenerCatalogo());
   } catch (err) {
@@ -213,6 +232,7 @@ function doPost(e) {
       const nc = leerNegocios().find(x => String(x.slug).toLowerCase() === String(pedido.negocio || '').toLowerCase().trim().slice(0, 60));
       if (!nc || !negocioActivo(nc)) return responderJson({ ok: false, error: 'Este servicio no está disponible.' });
       seleccionarNegocio(nc);
+      if (accion === 'stConsultaResponder') AMBITO_INVALIDAR = 'tec_' + nc.slug;   // el cliente aprobó o rechazó: el taller tiene que verlo
       return responderJson(stConsultaPublica(nc, pedido));
     }
     // ---- Panel de cada negocio ----
@@ -243,6 +263,13 @@ function doPost(e) {
     }
     if (USUARIO_ACTUAL.rol === 'tecnico' && ST_ACCIONES_TECNICO.indexOf(accion) < 0) return responderJson({ ok: false, error: 'Tu usuario de técnico no tiene acceso a esto.' });
     if (!negocioActivo(n)) return responderJson({ ok: false, suspendido: true, error: 'Tu cuenta está suspendida o vencida. Comunicate con tu proveedor del sistema.' });
+    // Lecturas guardadas: salen sin abrir la planilla
+    const ambitoCache = 'tec_' + n.slug;
+    if (LECTURAS_CACHEABLES_TEC.indexOf(accion) !== -1) {
+      CLAVE_RESPUESTA = cacheClave_(ambitoCache, [accion, USUARIO_ACTUAL.rol, USUARIO_ACTUAL.id, String(pedido.desde || ''), String(pedido.hasta || '')]);
+      const guardado = cacheLeer_(CLAVE_RESPUESTA);
+      if (guardado) { CLAVE_RESPUESTA = ''; guardado.cache = true; return responderJson(guardado); }
+    } else if (SIN_CAMBIOS_TEC.indexOf(accion) === -1) AMBITO_INVALIDAR = ambitoCache;   // va a cambiar algo
     seleccionarNegocio(n);
     if (n.slug === SLUG_DEMO && ['guardarConfig', 'subirLogo', 'quitarLogo', 'cambiarClave', 'interpretar', 'recalcularPrecios', 'subirImagenProducto', 'quitarImagenProducto'].indexOf(accion) !== -1) {
       return responderJson({ ok: false, error: 'En la demostración esto no se puede usar. Registrate gratis para cargar tu propio stock.' });
@@ -302,7 +329,13 @@ function doPost(e) {
 
 let PASE_NUEVO = '';   // se llena cuando alguien entra con su clave: la página lo guarda en lugar de la clave
 
+const LECTURAS_CACHEABLES_TEC = ['stDatos', 'stCaja', 'stock', 'config', 'cuentas'];
+const SIN_CAMBIOS_TEC = ['ingresar', 'driveEstado', 'tiendanubeEstado', 'interpretar', 'arcaProbar'];
+let CLAVE_RESPUESTA = '', AMBITO_INVALIDAR = '';
 function responderJson(objeto) {
+  if (CLAVE_RESPUESTA && objeto && objeto.ok) cacheGuardar_(CLAVE_RESPUESTA, objeto, CACHE_LECT_SEG);
+  if (AMBITO_INVALIDAR) cacheInvalidar_(AMBITO_INVALIDAR);
+  CLAVE_RESPUESTA = ''; AMBITO_INVALIDAR = '';
   if (PASE_NUEVO && objeto && objeto.ok) objeto.sesion = PASE_NUEVO;
   return ContentService.createTextOutput(JSON.stringify(objeto))
     .setMimeType(ContentService.MimeType.JSON);
@@ -354,6 +387,7 @@ function maestroCrear(d) {
     const vence = d.vence ? fechaTexto(d.vence) : '';
     hojaNegocios().appendRow([slug, nombre, ss.getId(), 'ACTIVO', vence, hashGuardar(d.clave), '',
       limpiarTexto(d.contacto), limpiarTexto(d.notas), hoyTexto()]);
+    negociosCambiaron_();
     return { ok: true, slug: slug, planilla: ss.getUrl() };
   } finally {
     candado.releaseLock();
@@ -362,7 +396,10 @@ function maestroCrear(d) {
 
 /** Suspender/activar, vencimiento, contacto, notas o nueva clave de un negocio. */
 function maestroActualizar(slug, c) {
-  const n = abrirNegocio(slug);
+  try { return maestroActualizarHoja_(slug, c); } finally { negociosCambiaron_(); }
+}
+function maestroActualizarHoja_(slug, c) {
+  const n = negocioFresco_(slug);
   const hoja = hojaNegocios();
   const col = nombre => COLUMNAS_NEGOCIOS.indexOf(nombre) + 1;
   if (c.estado) {
@@ -402,8 +439,10 @@ function verificarClaveNegocio(n, clave) {
   if (!comparaSegura_(hashClave(clave, n.sal), n.clave_hash)) return null;
   const guardado = hashGuardar(clave);
   const hoja = hojaNegocios(), col = c => COLUMNAS_NEGOCIOS.indexOf(c) + 1;
-  hoja.getRange(n.fila, col('clave_hash')).setValue(guardado);
-  hoja.getRange(n.fila, col('sal')).setValue('');
+  const fila = negocioFresco_(n.slug).fila;
+  hoja.getRange(fila, col('clave_hash')).setValue(guardado);
+  hoja.getRange(fila, col('sal')).setValue('');
+  negociosCambiaron_();
   return Object.assign({}, n, { clave_hash: guardado, sal: '' });
 }
 
@@ -1022,6 +1061,7 @@ function prepararDemo() {
   return restaurarDemo();
 }
 function restaurarDemo() {
+  cacheInvalidar_('tec_' + SLUG_DEMO);
   const n = abrirNegocio(SLUG_DEMO);
   seleccionarNegocio(n);
   escribirConfig({ NOMBRE_TIENDA: 'Tienda Demo', SUBTITULO: 'Catálogo de ejemplo · precios en dólares', WHATSAPP: '', INSTAGRAM: 'tuappdenegocio',
@@ -2388,4 +2428,44 @@ function baulGuardar(k, v) {
   else if (fila) h.getRange(fila, 2).setValue(String(v));
   else h.appendRow([k, String(v)]);
   CacheService.getScriptCache().remove('baul_' + k);
+}
+
+/* ═════════════ RAPIDEZ: cache de lecturas entre pedidos ═════════════
+ * Las respuestas de lectura se guardan unos minutos por negocio. Cualquier cambio hecho desde la app
+ * renueva la "versión" del negocio y descarta todo lo guardado. Si alguien edita la planilla a mano,
+ * el cambio se ve como mucho en CACHE_LECT_SEG segundos. Valores grandes se parten en pedazos. */
+const CACHE_LECT_SEG = 300;
+function cacheHash_(t) {
+  let a = 0x811c9dc5, b = 0x01000193; t = String(t);
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 16777619) >>> 0; b = Math.imul(b ^ c, 2246822519) >>> 0; }
+  return a.toString(36) + b.toString(36) + t.length.toString(36);
+}
+function cacheVersion_(ambito) {
+  const c = CacheService.getScriptCache(); let v = c.get('ver_' + ambito);
+  if (!v) { v = Date.now().toString(36); c.put('ver_' + ambito, v, 21600); }
+  return v;
+}
+function cacheInvalidar_(ambito) {
+  try { CacheService.getScriptCache().put('ver_' + ambito, Date.now().toString(36) + Math.random().toString(36).slice(2, 6), 21600); } catch (e) {}
+}
+function cacheClave_(ambito, partes) { return 'lect_' + cacheHash_(ambito) + '_' + cacheVersion_(ambito) + '_' + cacheHash_(JSON.stringify(partes)); }
+function cacheLeer_(clave) {
+  try {
+    const c = CacheService.getScriptCache(), m = c.get(clave);
+    if (m === null || m === undefined) return null;
+    if (m.indexOf('partes:') !== 0) return JSON.parse(m);
+    let s = '';
+    for (let i = 0, n = Number(m.slice(7)); i < n; i++) { const p = c.get(clave + '#' + i); if (p === null || p === undefined) return null; s += p; }
+    return JSON.parse(s);
+  } catch (e) { return null; }
+}
+function cacheGuardar_(clave, valor, seg) {
+  try {
+    const s = JSON.stringify(valor), c = CacheService.getScriptCache(), T = 90000;
+    if (s.length <= T) { c.put(clave, s, seg); return; }
+    if (s.length > 20 * T) return;   // demasiado grande: no se guarda
+    let n = 0;
+    for (let i = 0; i < s.length; i += T) c.put(clave + '#' + (n++), s.slice(i, i + T), seg);
+    c.put(clave, 'partes:' + n, seg);
+  } catch (e) {}
 }
