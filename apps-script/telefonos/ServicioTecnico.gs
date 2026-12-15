@@ -479,10 +479,29 @@ function stConsultaVista_(slug, o) {
     historial: stLeer_('ST Historial', ST_HIST_COLS).filter(h => h.orden === o.id && h.hacia !== h.desde).map(h => ({ fecha: h.fecha, estado: h.hacia }))
   };
 }
+/** Tope de consultas por hora del negocio (cuenta también las que salen de la cache). */
+function stConsultaTope_(slug) {
+  if (!stConsultaContar_('stch_' + slug + '_' + Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyyMMddHH'), ST_CONSULTA_POR_HORA, 3600))
+    throw new Error('Hay muchas consultas en este momento. Probá en un rato.');
+}
+/** Orden bloqueada por intentos fallidos (vale también para lo que sale de la cache). */
+function stConsultaBloqueada_(slug, p) {
+  const numero = Math.round(Number(String(p.orden || '').replace(/\D/g, '')));
+  if (numero > 0 && Number(CacheService.getScriptCache().get('stcf_' + slug + '_' + numero) || 0) >= ST_CONSULTA_MAX_FALLOS)
+    throw new Error('Demasiados intentos con esa orden. Probá de nuevo en una hora.');
+}
+/** Clave de cache de una consulta: solo con datos completos (token, o número + últimos 4 del teléfono). */
+function stConsultaClaveCache_(slug, p) {
+  if (p.accion !== 'stConsulta') return '';
+  const token = String(p.t || '').replace(/[^a-f0-9]/gi, '').slice(0, 40);
+  const numero = Math.round(Number(String(p.orden || '').replace(/\D/g, '')));
+  const ult4 = String(p.tel || '').replace(/\D/g, '').slice(-4);
+  const datos = token.length >= 24 ? 't:' + token : (numero > 0 && ult4.length === 4 ? 'n:' + numero + '|' + ult4 : '');
+  return datos ? cacheClave_('tec_' + slug, ['stConsulta', datos]) : '';
+}
 /** Entrada pública: { accion:'stConsulta', negocio, t } o { negocio, orden, tel }; { accion:'stConsultaResponder', t, respuesta:'aprobar'|'rechazar' }. */
 function stConsultaPublica(n, p) {
-  if (!stConsultaContar_('stch_' + n.slug + '_' + Utilities.formatDate(new Date(), 'America/Argentina/Buenos_Aires', 'yyyyMMddHH'), ST_CONSULTA_POR_HORA, 3600))
-    throw new Error('Hay muchas consultas en este momento. Probá en un rato.');
+  stConsultaTope_(n.slug);
   const o = stConsultaBuscar_(n.slug, p);
   if (!o) throw new Error('No encontramos esa orden. Revisá el número y los últimos 4 de tu teléfono.');
   if (p.accion === 'stConsultaResponder') {
@@ -499,7 +518,10 @@ function stConsultaPublica(n, p) {
       return Object.assign({ ok: true, respondido: resp }, stConsultaVista_(n.slug, x));
     } finally { candado.releaseLock(); }
   }
-  return Object.assign({ ok: true }, stConsultaVista_(n.slug, o));
+  const vista = Object.assign({ ok: true }, stConsultaVista_(n.slug, o));
+  const clave = stConsultaClaveCache_(n.slug, p);   // solo se guarda una consulta que salió bien
+  if (clave) cacheGuardar_(clave, vista, CACHE_LECT_SEG);
+  return vista;
 }
 
 

@@ -220,14 +220,30 @@ const EJEMPLO_CALZADO = {
 };
 
 (async () => {
+  // Rapidez: si este equipo ya vio el catálogo, se muestra al instante y se actualiza por detrás
+  const LLAVE_CAT = "cat_ves_" + NEGOCIO;
+  let guardado = null;
+  const aplicarCatalogo = r => {
+    aplicarMarca(r.marca);
+    productos = (r.productos || []).filter(p => p && p.id);
+    const previos = ["liga", "talle"].map(id => $(id) ? $(id).value : "");
+    pintarFiltros();
+    ["liga", "talle"].forEach((id, i) => { const el = $(id); if (el && previos[i] && [...el.options].some(o => o.value === previos[i])) el.value = previos[i]; });
+    pintar();
+  };
   try {
     let r;
     if (DEMO || !NEGOCIO) r = Object.assign({ ok: true }, DEMO_CALZADO ? EJEMPLO_CALZADO : EJEMPLO);
-    else r = await fetch(URL_SERVIDOR, { method: "POST", body: JSON.stringify({ accion: "catalogo", negocio: NEGOCIO }) }).then(x => x.json());
+    else {
+      try { const g = JSON.parse(localStorage.getItem(LLAVE_CAT) || "null"); if (g && g.r && Date.now() - g.t < 7 * 864e5) guardado = g.r; } catch (e) {}
+      if (guardado) aplicarCatalogo(guardado);
+      try { r = await fetch(URL_SERVIDOR, { method: "POST", body: JSON.stringify({ accion: "catalogo", negocio: NEGOCIO }) }).then(x => x.json()); }
+      catch (e) { if (guardado) return; throw e; }   // sin conexión: queda lo último que se vio
+      if (r.ok) { try { localStorage.setItem(LLAVE_CAT, JSON.stringify({ t: Date.now(), r: r })); } catch (e) {} }
+      else { try { localStorage.removeItem(LLAVE_CAT); } catch (e) {} }
+    }
     if (!r.ok) throw new Error(r.error || "No se pudo cargar el catálogo");
-    aplicarMarca(r.marca);
-    productos = (r.productos || []).filter(p => p && p.id);
-    pintarFiltros(); pintar();
+    if (!guardado || JSON.stringify(guardado) !== JSON.stringify(r)) aplicarCatalogo(r);
   } catch (e) {
     $("resumen").textContent = "";
     $("grilla").innerHTML = '<div class="vacio" style="grid-column:1/-1">' + esc(e.message || "No se pudo cargar el catálogo. Probá de nuevo en unos minutos.") + '</div>';

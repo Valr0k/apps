@@ -231,6 +231,11 @@ function doPost(e) {
     if (accion === 'stConsulta' || accion === 'stConsultaResponder') {
       const nc = leerNegocios().find(x => String(x.slug).toLowerCase() === String(pedido.negocio || '').toLowerCase().trim().slice(0, 60));
       if (!nc || !negocioActivo(nc)) return responderJson({ ok: false, error: 'Este servicio no está disponible.' });
+      const claveConsulta = stConsultaClaveCache_(nc.slug, pedido);
+      if (claveConsulta) {   // consulta ya respondida con estos mismos datos: sale sin abrir la planilla
+        const guardada = cacheLeer_(claveConsulta);
+        if (guardada) { stConsultaTope_(nc.slug); if (!String(pedido.t || '')) stConsultaBloqueada_(nc.slug, pedido); return responderJson(guardada); }
+      }
       seleccionarNegocio(nc);
       if (accion === 'stConsultaResponder') AMBITO_INVALIDAR = 'tec_' + nc.slug;   // el cliente aprobó o rechazó: el taller tiene que verlo
       return responderJson(stConsultaPublica(nc, pedido));

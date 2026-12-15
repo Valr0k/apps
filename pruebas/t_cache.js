@@ -21,6 +21,15 @@ let n = 0, m = 0; const c = (t, v, x) => { v ? n++ : (m++, console.log('✘', t,
   c('tec: otro negocio no ve órdenes ajenas', x1.ok && !x1.cache && x1.ordenes.length === 0, x1);
   const g1 = JSON.parse(S.ctx.doGet({ parameter: { n: 'taller' } }).t), g2 = JSON.parse(S.ctx.doGet({ parameter: { n: 'taller' } }).t);
   c('tec: catálogo público guardado', g1.ok && g2.ok && JSON.stringify(g1) === JSON.stringify(g2));
+  // consulta pública: se guarda solo con datos correctos y ve los cambios de estado
+  const Q = o2 => S.post(Object.assign({ accion: 'stConsulta', negocio: 'taller' }, o2));
+  const q1 = Q({ orden: '1', tel: '6666' }), q2 = Q({ orden: '1', tel: '6666' });
+  c('tec: consulta pública repetida responde igual', q1.ok && q2.ok && JSON.stringify(q1) === JSON.stringify(q2), [q1.error, q2.error]);
+  c('tec: con otro teléfono no sale lo guardado', !Q({ orden: '1', tel: '1234' }).ok);
+  const idOrden = d2.ordenes[0].id;
+  P({ accion: 'stEstado', clave: D, id: idOrden, estado: 'En reparación' });
+  const q3 = Q({ orden: '1', tel: '6666' });
+  c('tec: la consulta ve el estado nuevo', q3.ok && q3.orden.estado === 'En reparación', q3.orden && q3.orden.estado);
   // la cache de negocios se renueva al cambiar la clave
   const cc = P({ accion: 'cambiarClave', clave: D, claveNueva: 'clave-nueva-22' });
   c('tec: con la clave nueva se entra enseguida', cc.ok && P({ accion: 'ingresar', clave: 'clave-nueva-22', equipo: 'otro-equipo' }).ok, cc.error);

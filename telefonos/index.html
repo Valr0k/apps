@@ -478,13 +478,12 @@ footer a{color:var(--acento-texto)}
 
   if (!NEGOCIO) {
     mostrarCerrado('Catálogo', 'El link está incompleto. Pedile el link correcto al negocio.');
-  } else fetch(URL_SCRIPT + '?accion=catalogo&n=' + encodeURIComponent(NEGOCIO))
-    .then(r => r.json())
-    .then(r => {
-      if (!r.ok) {
-        if (r.suspendido) { mostrarCerrado('Catálogo no disponible', 'Este catálogo no está disponible por el momento.'); return; }
-        throw new Error(r.error);
-      }
+  } else {
+    // Rapidez: si este equipo ya vio el catálogo, se muestra al instante y se actualiza por detrás
+    const LLAVE_CAT = 'cat_tec_' + NEGOCIO;
+    let guardado = null;
+    try { const g = JSON.parse(localStorage.getItem(LLAVE_CAT) || 'null'); if (g && g.r && Date.now() - g.t < 7 * 864e5) guardado = g.r; } catch (e) {}
+    const aplicarCatalogo = r => {
       pintarTienda(r.tienda || {});
       equipos = r.equipos; imagenes = r.imagenes || {};
       whatsapp = (r.tienda || {}).whatsapp || '';
@@ -498,11 +497,25 @@ footer a{color:var(--acento-texto)}
       cargarCategorias();
       cargarModelos();
       pintar();
-    })
-    .catch(() => {
-      grilla.classList.remove('cargando');
-      grilla.innerHTML = '<div class="vacio">No se pudo cargar el catálogo. Probá de nuevo en un rato.</div>';
-    });
+    };
+    if (guardado) aplicarCatalogo(guardado);
+    fetch(URL_SCRIPT + '?accion=catalogo&n=' + encodeURIComponent(NEGOCIO))
+      .then(r => r.json())
+      .then(r => {
+        if (!r.ok) {
+          try { localStorage.removeItem(LLAVE_CAT); } catch (e) {}
+          if (r.suspendido) { mostrarCerrado('Catálogo no disponible', 'Este catálogo no está disponible por el momento.'); return; }
+          throw new Error(r.error);
+        }
+        try { localStorage.setItem(LLAVE_CAT, JSON.stringify({ t: Date.now(), r: r })); } catch (e) {}
+        if (!guardado || JSON.stringify(guardado) !== JSON.stringify(r)) aplicarCatalogo(r);
+      })
+      .catch(() => {
+        if (guardado) return;   // sin conexión: queda lo último que se vio
+        grilla.classList.remove('cargando');
+        grilla.innerHTML = '<div class="vacio">No se pudo cargar el catálogo. Probá de nuevo en un rato.</div>';
+      });
+  }
 }
 </script>
 </body>
