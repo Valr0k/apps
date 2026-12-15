@@ -105,7 +105,7 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
 .legales a.legal{border:1px solid currentColor;border-radius:999px;padding:3px 12px;text-decoration:none;font-weight:600}
 </style>
 <link rel="icon" href="../logo.svg" type="image/svg+xml">
-<script>try{const r=new URLSearchParams(location.search).get('ref');if(r&&/^[a-z0-9]{3,20}$/i.test(r))localStorage.setItem('tadn_ref',JSON.stringify({c:r.toLowerCase(),t:Date.now()}));}catch(e){}</script>
+<script>/* Link de vendedor (?ref=) = cliente suyo por 30 días y sitio sin precios (versión 2). ?v=2 la activa, ?v=1 la apaga. */try{const q=new URLSearchParams(location.search),r=q.get('ref'),v=q.get('v');if(r&&/^[a-z0-9]{3,20}$/i.test(r)){localStorage.setItem('tadn_ref',JSON.stringify({c:r.toLowerCase(),t:Date.now()}));localStorage.setItem('tadn_v2',String(Date.now()))}if(v==='2')localStorage.setItem('tadn_v2',String(Date.now()));if(v==='1')localStorage.removeItem('tadn_v2');const t=Number(localStorage.getItem('tadn_v2'));if(t&&Date.now()-t<2592e6)document.documentElement.classList.add('v2');}catch(e){}</script><style>.solo-v2{display:none}html.v2 .solo-v2{display:inline}html.v2 .solo-precios{display:none!important}</style>
 </head>
 <body>
 <header><div class="w"><a class="marca" href="../"><img src="../logo.svg" width="28" height="28" alt="">Tu App de Negocio</a><span class="prod">Gestión de Zapaterías</span><a class="btn" href="#probar">Probar gratis</a></div></header>
@@ -133,7 +133,7 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
 <section class="alt"><div class="w"><h2>Así se ve</h2><p class="lead">Deslizá para ver más pantallas.</p><div class="galeria"><figure><img src="../img/zapaterias-1.webp" width="1200" height="755" alt="Resumen del mes" loading="lazy" decoding="async"><figcaption>Resumen del mes</figcaption></figure><figure><img src="../img/zapaterias-2.webp" width="1200" height="755" alt="Stock por número y color" loading="lazy" decoding="async"><figcaption>Stock por número y color</figcaption></figure><figure><img src="../img/zapaterias-3.webp" width="1200" height="755" alt="Matriz de números" loading="lazy" decoding="async"><figcaption>Matriz de números</figcaption></figure><figure><img src="../img/zapaterias-4.webp" width="1200" height="755" alt="Ventas, reservas y cambios" loading="lazy" decoding="async"><figcaption>Ventas, reservas y cambios</figcaption></figure></div></div></section>
 
 <section id="probar"><div class="w registro">
-  <div><h2>Probala gratis 14 días</h2><p class="lead">Completá tus datos y te dejamos la app lista para tu negocio.</p><p class="precio-nota" style="font-weight:600;margin:-8px 0 16px">Sin tarjeta y sin compromiso. Antes de que termine la prueba te contamos los planes.</p>
+  <div><h2>Probala gratis 14 días</h2><p class="lead">Completá tus datos y te dejamos la app lista para tu negocio.</p><p class="precio solo-precios" data-precio="camisetas" hidden style="font-weight:700;margin:-8px 0 8px"></p><p class="precio-nota" style="font-weight:600;margin:0 0 16px">Sin tarjeta y sin compromiso.<span class="solo-v2"> Antes de que termine la prueba te contamos los planes.</span></p>
     <ul class="incluye"><li>Todas las funciones, sin límites</li><li>Sin tarjeta de crédito</li><li>Te ayudamos a cargar tus primeros datos</li><li>Si no seguís, no pagás nada</li></ul></div>
   <form id="form" novalidate>
     <label>Tu nombre<input name="nombre" autocomplete="name" maxlength="60" required></label>
@@ -153,6 +153,7 @@ header .prod{color:var(--mut);font-weight:600;font-size:15px;border-left:1px sol
 <footer><div class="w"><span>Gestión de Zapaterías · Desarrollado por Nicolás Ríos</span><span>Contacto: <a href="mailto:hola@tuappdenegocio.com.ar">hola@tuappdenegocio.com.ar</a></span><div class="legales" style="display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;margin-top:10px;width:100%"><a href="../terminos.html">Términos y condiciones</a><a href="../privacidad.html">Política de privacidad</a><a href="../arrepentimiento.html?tipo=arrepentimiento" class="legal">Botón de arrepentimiento</a><a href="../arrepentimiento.html?tipo=baja" class="legal">Botón de baja</a></div></div></footer>
 
 <script src="../config.js"></script>
+<script src="../precios.js" defer></script>
 <script src="../dinamica.js" defer></script>
 <script>
 {

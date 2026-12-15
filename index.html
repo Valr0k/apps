@@ -165,13 +165,13 @@ footer a{color:inherit}footer p{margin:0 0 10px}
 @media (max-width:700px){.precios td.cta{text-align:left;padding-top:4px}.precios td.cta::before{content:none!important}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
-<script>try{const r=new URLSearchParams(location.search).get('ref');if(r&&/^[a-z0-9]{3,20}$/i.test(r))localStorage.setItem('tadn_ref',JSON.stringify({c:r.toLowerCase(),t:Date.now()}));}catch(e){}</script>
+<script>/* Link de vendedor (?ref=) = cliente suyo por 30 días y sitio sin precios (versión 2). ?v=2 la activa, ?v=1 la apaga. */try{const q=new URLSearchParams(location.search),r=q.get('ref'),v=q.get('v');if(r&&/^[a-z0-9]{3,20}$/i.test(r)){localStorage.setItem('tadn_ref',JSON.stringify({c:r.toLowerCase(),t:Date.now()}));localStorage.setItem('tadn_v2',String(Date.now()))}if(v==='2')localStorage.setItem('tadn_v2',String(Date.now()));if(v==='1')localStorage.removeItem('tadn_v2');const t=Number(localStorage.getItem('tadn_v2'));if(t&&Date.now()-t<2592e6)document.documentElement.classList.add('v2');}catch(e){}</script><style>.solo-v2{display:none}html.v2 .solo-v2{display:inline}html.v2 .solo-precios{display:none!important}</style>
 </head>
 <body>
 
 <nav aria-label="Principal"><div class="w">
   <a class="marca" href="./"><img src="logo.svg" width="32" height="32" alt="">Tu App de Negocio</a>
-  <ul><li><a href="#rubros">Rubros</a></li><li><a href="#como">Cómo funciona</a></li><li><a href="#probar">Probar gratis</a></li><li><a href="#preguntas">Preguntas</a></li></ul>
+  <ul><li><a href="#rubros">Rubros</a></li><li><a href="#como">Cómo funciona</a></li><li class="solo-precios"><a href="#planes">Planes</a></li><li><a href="#probar">Probar gratis</a></li><li><a href="#preguntas">Preguntas</a></li></ul>
   <a class="btn pri" href="#rubros">Probar gratis</a>
 </div></nav>
 
@@ -218,6 +218,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
         <li>¿Tenés varios kioscos? Pasás de uno a otro sin volver a entrar, los comparás en una sola pantalla y pagás un solo plan por todos.</li>
       </ul>
       <p class="dif"><b>La diferencia:</b> Un sistema genérico te da una caja general. Acá el cierre separa efectivo, Mercado Pago y cigarrillos, y cada empleado ve solo lo suyo. <a href="kioscos.html#por-que">Comparar →</a></p>
+      <p class="solo-precios" data-precio="kioscos" data-modo="desde" hidden style="font-weight:700;margin:-6px 0 14px"></p>
       <a class="btn" href="kioscos.html">Ver la app para kioscos →</a>
     </div>
   </article>
@@ -236,6 +237,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
         <li><b>¿Vendés calzado?</b> Stock por curva y número, matriz por color, cambios, reservas con seña y saldo a favor. <a href="zapaterias/">Ver zapaterías →</a></li>
       </ul>
       <p class="dif"><b>La diferencia:</b> Los sistemas de ropa comunes manejan talle y color. Este también guarda nombre y número estampado, encargos y ventas por redes. <a href="camisetas.html#por-que">Comparar →</a></p>
+      <p class="solo-precios" data-precio="camisetas" data-modo="desde" hidden style="font-weight:700;margin:-6px 0 14px"></p>
       <a class="btn" href="camisetas.html">Ver la app para indumentaria →</a>
       <small>Sirve para cualquier prenda que se venda por modelo y talle, y para calzado.</small>
     </div>
@@ -255,6 +257,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
         <li><b>¿Tenés servicio técnico?</b> Órdenes con IMEI, presupuestos que el cliente aprueba por link, garantía, factura ARCA y registro Ley 6.009. <a href="servicio-tecnico/">Ver servicio técnico →</a></li>
       </ul>
       <p class="dif"><b>La diferencia:</b> En vez de cargar precio por precio, pegás el listado de WhatsApp de cualquier proveedor y la app lo lee y lo controla por vos. <a href="telefonos.html#por-que">Comparar →</a></p>
+      <p class="solo-precios" data-precio="telefonos" data-modo="desde" hidden style="font-weight:700;margin:-6px 0 14px"></p>
       <a class="btn" href="telefonos.html" style="background:#0a0a0a;box-shadow:inset 0 0 0 2px var(--ta)">Ver la app para tecnología →</a>
     </div>
   </article>
@@ -286,6 +289,17 @@ footer a{color:inherit}footer p{margin:0 0 10px}
   </div>
 </div></section>
 
+<section class="alt solo-precios" id="planes"><div class="w revelar">
+  <span class="eti">Planes</span>
+  <h2>Pagás solo si te sirve</h2>
+  <p class="lead">Probás gratis 14 días con todas las funciones. Después elegís cómo seguir, y te das de baja cuando quieras.</p>
+  <table class="precios">
+    <thead><tr><th scope="col">App</th><th scope="col">Mensual</th><th scope="col">Trimestral</th><th scope="col" class="reco">Anual <span>Recomendado</span></th><th scope="col"><span class="sr">Probar</span></th></tr></thead>
+    <tbody><tr data-precio="kioscos" data-modo="fila" data-link="kioscos.html#probar" data-nombre="Gestión de Kioscos"></tr><tr data-precio="camisetas" data-modo="fila" data-link="camisetas.html#probar" data-nombre="Indumentaria y Calzado"></tr><tr data-precio="telefonos" data-modo="fila" data-link="telefonos.html#probar" data-nombre="Tecnología y Servicio Técnico"></tr></tbody>
+  </table>
+  <p class="nota">Precios en pesos argentinos, con todas las funciones incluidas. Primero la probás 14 días gratis, sin tarjeta.</p>
+</div></section>
+
 <section class="alt" id="probar"><div class="w revelar">
   <span class="eti">Empezá hoy</span>
   <h2>Probala gratis 14 días</h2>
@@ -296,7 +310,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
     <a class="probar-app" href="zapaterias/#probar" data-evento="cta_inicio"><b>Zapaterías</b><span>Curvas, cambios y reservas con seña</span><em>Probar gratis →</em></a>
     <a class="probar-app" href="telefonos.html#probar" data-evento="cta_inicio"><b>Tecnología</b><span>Catálogo, stock y servicio técnico</span><em>Probar gratis →</em></a>
   </div>
-  <p class="nota">Antes de que termine la prueba te contamos los planes. Si no seguís, no se te cobra nada y tus datos quedan guardados.</p>
+  <p class="nota"><span class="solo-v2">Antes de que termine la prueba te contamos los planes. </span>Si no seguís, no se te cobra nada y tus datos quedan guardados.</p>
 </div></section>
 
 <section id="preguntas"><div class="w revelar" style="max-width:820px">
@@ -326,6 +340,7 @@ footer a{color:inherit}footer p{margin:0 0 10px}
 </div></footer>
 
 <script src="config.js"></script>
+<script src="precios.js"></script>
 <script>
 // ── Rubros como pestañas: se ve uno a la vez ──
 document.documentElement.classList.add('js');

@@ -95,7 +95,7 @@ function pintar(d) {
       <div class="card kpi"><div class="mut">Prospectos anotados</div><div class="n">${d.prospectos.length}</div><div class="mut">${d.prospectos.filter(x => x.estado === 'REGISTRADO').length} ya se registraron</div></div>
     </div>
     <div class="card"><h3>Tu link para compartir</h3><div class="link"><code>${esc(link)}</code><button class="btn sec" id="copiar">Copiar</button></div>
-      <p class="mut">Quien se registre desde tu link queda como cliente tuyo. Si alguien se registra sin el link, anotalo abajo con su mail <b>antes</b> de que se registre. ${regla}</p></div>
+      <p class="mut">Tu link abre la <b>versión sin precios</b> del sitio, así el precio lo ponés vos. Quien se registre desde tu link queda como cliente tuyo. Si alguien se registra sin el link, anotalo abajo con su mail <b>antes</b> de que se registre. ${regla}</p></div>
     <div class="card"><h3>Anotar un cliente que traés</h3><form id="fAnotar" class="form">
       <label>Negocio<input name="negocio" required maxlength="80"></label><label>Nombre<input name="nombre" maxlength="60"></label>
       <label>Mail del cliente<input name="email" type="email" required></label><label>Teléfono<input name="telefono" maxlength="30"></label>

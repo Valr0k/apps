@@ -97,8 +97,8 @@ function doPost(e) {
       if (p.accion === 'equipoSalir') { CacheService.getScriptCache().remove('eqs_' + p.token); return json({ ok: true }); }
       return json({ ok: false, error: 'Acción desconocida' });
     }
-    // Los precios no se publican en el sitio (estrategia de prueba gratis). Para volver a mostrarlos: propiedad MOSTRAR_PRECIOS = si
-    if (p.accion === 'preciosPublicos') return json(PropertiesService.getScriptProperties().getProperty('MOSTRAR_PRECIOS') === 'si' ? { ok: true, datos: preciosPublicos() } : { ok: false, error: 'Precios no disponibles' });
+    // Precios del sitio (la versión 2, la de los vendedores, no los pide). Para ocultarlos en todo el sitio: propiedad MOSTRAR_PRECIOS = no
+    if (p.accion === 'preciosPublicos') return json(PropertiesService.getScriptProperties().getProperty('MOSTRAR_PRECIOS') === 'no' ? { ok: false, error: 'Precios no disponibles' } : { ok: true, datos: preciosPublicos() });
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
     switch (p.accion) {

@@ -3,6 +3,7 @@
 // En pesos se muestran tal cual; en dólares, con el equivalente aproximado en pesos (dolarapi.com).
 (function () {
   if (typeof PRECIOS_PUBLICOS !== 'object') return;
+  if (document.documentElement.classList.contains('v2')) return;   // versión 2: sin precios
   let MONEDA_PUB = typeof MONEDA_PUBLICA === 'string' ? MONEDA_PUBLICA : 'USD';
   const us = n => MONEDA_PUB === 'ARS' ? '$ ' + Math.round(n).toLocaleString('es-AR') : 'US$ ' + (Math.round(n * 100) / 100).toLocaleString('es-AR');
   let dolar = typeof DOLAR_REFERENCIA === 'number' ? DOLAR_REFERENCIA : 0;
