@@ -1975,10 +1975,16 @@ function abrirKiosco(codigoCrudo) {
   if (!cliente || !cliente.planilla) return { ok: false, codigo: 'KIOSCO', error: 'No existe un kiosco con el código "' + codigo + '"' };
   const estado = estadoServicio(cliente);
   if (estado.bloqueado) return { ok: false, codigo: 'SUSPENDIDO', error: estado.mensaje, negocio: cliente.negocio };
-  let libro;
-  try { libro = SpreadsheetApp.openById(cliente.planilla); }
-  catch (e) { return { ok: false, codigo: 'KIOSCO', error: 'No se pudo abrir la planilla de este kiosco. Avisale a soporte.' }; }
-  KIOSCO = { codigo: codigo, libro: libro, cliente: cliente, almacen: null };
+  // La planilla se abre recién cuando hace falta: si la respuesta ya está guardada, ni se abre
+  let libro = null;
+  KIOSCO = { codigo: codigo, cliente: cliente, almacen: null };
+  Object.defineProperty(KIOSCO, 'libro', { enumerable: true, get: function () {
+    if (!libro) {
+      try { libro = SpreadsheetApp.openById(cliente.planilla); }
+      catch (e) { throw new Error('No se pudo abrir la planilla de este kiosco. Avisale a soporte.'); }
+    }
+    return libro;
+  } });
   marcarUso(codigo);
   return null;
 }

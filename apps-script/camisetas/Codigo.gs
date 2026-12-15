@@ -100,6 +100,10 @@ function doPost(e) {
         PASE_NUEVO = crearPase(slug, n.clave_hash);
       }
       if (!negocioActivo(n)) return responder({ ok: false, error: "suspendido", mensaje: "Tu cuenta está suspendida o vencida." });
+      if (pedido.accion === "leer") {   // respuesta guardada: sale sin abrir la planilla
+        const g = cacheLeer_(cacheClave_("ves_" + slug, ["leer"]));
+        if (g) { g.cache = true; return responder(g); }
+      }
       LIBRO = SpreadsheetApp.openById(n.planilla_id); NEGOCIO_MEMO = slug;
       if (pedido.accion === "cambiarClave") return responder(cambiarClave(n, pedido.claveNueva));
     }
