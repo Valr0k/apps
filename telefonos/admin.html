@@ -451,6 +451,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
   /* ---------- Login ---------- */
   const LLAVE_CLAVE = LLAVE_SESION_TEC;
   let datosNegocio = {};
+  let ES_EMPLEADO = false;
   try {
     clave = localStorage.getItem(LLAVE_CLAVE) || localStorage.getItem('catalogo_clave_' + NEGOCIO) || '';
     localStorage.removeItem('catalogo_clave_' + NEGOCIO);   // versiones anteriores guardaban la clave: ya no
@@ -467,6 +468,15 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
     $('app').classList.remove('oculto');
     // Servicio técnico: la pantalla usa estas funciones del panel
     window.ST_API = { llamar: (d, alRefrescar) => llamarScript(Object.assign({ clave: clave }, d), alRefrescar), avisar: avisar, achicarImagen: achicarImagen, rol: r.rol || 'dueno', usuario: r.usuario || '', negocio: (r.negocio && r.negocio.nombre) || '' };
+    ES_EMPLEADO = r.rol === 'empleado';
+    if (ES_EMPLEADO) {
+      // empleado: vende, atiende el servicio técnico y anota cuentas; no ve costos ni configuración
+      document.querySelectorAll('.tabs button').forEach(b => { b.hidden = b.dataset.vista === 'chat' || b.dataset.vista === 'config'; });
+      ['btn-importar', 'btn-tiendanube'].forEach(id => { const b = $(id); if (b) b.hidden = true; });
+      $('titulo-tienda').textContent = (datosNegocio.nombre || 'Panel') + ' · ' + r.usuario;
+      document.querySelector('.tabs button[data-vista="stock"]').click();
+      return;
+    }
     if (r.rol === 'tecnico') {
       // el técnico solo ve el servicio técnico
       document.querySelectorAll('.tabs button').forEach(b => { b.hidden = b.dataset.vista !== 'st'; });
@@ -547,7 +557,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
         (abierto ? '<div style="margin-top:8px;font-size:14px">' + c.movs.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || b.creado - a.creado).map(m =>
           '<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--linea);padding:6px 0"><span style="min-width:84px;color:var(--suave)">' + escaparHtml(String(m.fecha).split('-').reverse().join('/')) + '</span>' +
           '<span style="flex:1">' + (m.tipo === 'venta' ? 'Venta' : 'Pago') + (m.detalle ? ': ' + escaparHtml(m.detalle) : '') + (m.medio ? ' <small style="color:var(--suave)">(' + escaparHtml(m.medio) + ')</small>' : '') + '</span>' +
-          '<b>' + (m.tipo === 'venta' ? '+' : '−') + formatoUsd(m.monto) + '</b><button class="btn-sec" data-borrar-cc="' + escaparHtml(m.id) + '" title="Borrar movimiento">✕</button></div>').join('') + '</div>' : '') +
+          '<b>' + (m.tipo === 'venta' ? '+' : '−') + formatoUsd(m.monto) + '</b>' + (ES_EMPLEADO ? '' : '<button class="btn-sec" data-borrar-cc="' + escaparHtml(m.id) + '" title="Borrar movimiento">✕</button>') + '</div>').join('') + '</div>' : '') +
         '</div><div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn-sec" data-ver-cc="' + escaparHtml(c.nombre) + '">' + (abierto ? 'Ocultar' : 'Ver') + '</button>' +
         (c.saldo > 0.005 ? '<button class="btn" data-cobrar-cc="' + escaparHtml(c.nombre) + '" data-saldo="' + c.saldo + '">Cobrar</button>' : '') + '</div></div>';
     }).join('');
@@ -1066,17 +1076,18 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
         const disponible = eq.disponible === 'SI' && Number(eq.cantidad) > 0;
         const variante = [configDe(eq.detalle), textoCapacidad(eq.capacidad_gb), eq.color, eq.bateria ? '🔋 ' + eq.bateria + '%' : '']
           .filter(Boolean).join(' · ') || 'Única';
-        const det = [eq.estado, 'Stock: ' + eq.cantidad, 'Costo ' + formatoUsd(eq.precio_proveedor)].filter(Boolean).map(escaparHtml).join(' · ');
+        const det = [eq.estado, 'Stock: ' + eq.cantidad, ES_EMPLEADO ? '' : 'Costo ' + formatoUsd(eq.precio_proveedor)].filter(Boolean).map(escaparHtml).join(' · ');
         return '<div class="equipo' + (disponible ? '' : ' apagado') + '" data-id="' + escaparHtml(eq.id) + '">' +
           '<div><div style="font-weight:600">' + escaparHtml(variante) + '</div><div style="font-size:13px;color:var(--suave)">' + det + '</div>' +
           (eq.imeis ? '<div class="imeis">IMEI: ' + escaparHtml(eq.imeis) + '</div>' : '') + '</div>' +
           '<div class="precio">' + formatoUsd(eq.precio_venta) + '</div>' +
           '<div class="acciones">' +
-          (disponible ? '<button class="btn" data-acc="vendido">Vendí 1</button>' : '<button class="btn" data-acc="reponer">Volver a stock (1)</button>') +
+          (disponible ? '<button class="btn" data-acc="vendido">Vendí 1</button>' : ES_EMPLEADO ? '' : '<button class="btn" data-acc="reponer">Volver a stock (1)</button>') +
+          (ES_EMPLEADO ? '' :
           '<button class="btn-sec" data-acc="precio">Cambiar precio</button>' +
           '<button class="btn-sec" data-acc="imeis">IMEI</button>' +
           (disponible ? '<button class="btn-sec" data-acc="sacar">Sacar de stock</button>' : '') +
-          (eq.categoria === 'Repuestos' ? '<button class="btn-sec" data-acc="publicar" title="Vuelve a su categoría y al catálogo">Publicar en el catálogo</button>' : '<button class="btn-sec" data-acc="repuesto" title="No sale en el catálogo ni en Tiendanube; aparece primero en el servicio técnico">Usar como repuesto</button>') +
+          (eq.categoria === 'Repuestos' ? '<button class="btn-sec" data-acc="publicar" title="Vuelve a su categoría y al catálogo">Publicar en el catálogo</button>' : '<button class="btn-sec" data-acc="repuesto" title="No sale en el catálogo ni en Tiendanube; aparece primero en el servicio técnico">Usar como repuesto</button>')) +
           '</div></div>';
       }).join('');
       return '<details class="producto" data-g="' + escaparHtml(g.clave) + '"' + (abiertos.has(g.clave) ? ' open' : '') + '>' +
@@ -1084,7 +1095,7 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
         '<div class="prod-sub"><span class="chip c-gris">' + escaparHtml(g.categoria || 'Otros') + '</span> <span class="chip c-azul">' + escaparHtml(g.tipo) + '</span> ' +
         g.items.length + (g.items.length === 1 ? ' variante' : ' variantes') + ' · ' + unidades + ' u.</div></div>' +
         '<div class="precio">' + (min === max ? formatoUsd(min) : formatoUsd(min) + ' – ' + formatoUsd(max)) + '</div></div></summary>' +
-        '<div class="variantes">' + filaFoto(g) + filas + '</div></details>';
+        '<div class="variantes">' + (ES_EMPLEADO ? '' : filaFoto(g)) + filas + '</div></details>';
     }).join('');
   }
 

@@ -88,28 +88,31 @@ function stTecnicos_(slug) {
   try { return (JSON.parse(baulLeer('ST_TEC_' + slug) || '[]') || []).filter(t => t && t.id && t.hash); } catch (e) { return []; }
 }
 /** Lista para la pantalla: nunca devuelve las claves. */
-function stTecnicosPublicos(slug) { return stTecnicos_(slug).map(t => ({ id: t.id, nombre: t.nombre })); }
+function stTecnicosPublicos(slug) { return stTecnicos_(slug).filter(t => t.rol !== 'empleado').map(t => ({ id: t.id, nombre: t.nombre })); }
+/** Todos los usuarios (técnicos y empleados) para la pantalla del dueño. */
+function stUsuariosPublicos(slug) { return stTecnicos_(slug).map(t => ({ id: t.id, nombre: t.nombre, rol: t.rol === 'empleado' ? 'empleado' : 'tecnico' })); }
 /** Guarda la lista de técnicos. Cada uno: { id?, nombre, clave? } (clave vacía = no se cambia). */
 function stGuardarTecnicos(slug, lista, claveNegocioGuardada) {
   if (!Array.isArray(lista) || lista.length > 30) throw new Error('Lista de técnicos inválida');
   const actuales = stTecnicos_(slug);
   const nuevos = lista.map((t, i) => {
     const nombre = limpiarTexto(t.nombre).slice(0, 40);
-    if (!nombre) throw new Error('Falta el nombre del técnico ' + (i + 1));
+    if (!nombre) throw new Error('Falta el nombre del usuario ' + (i + 1));
     const previo = actuales.find(x => t.id && x.id === String(t.id));
-    if (!t.clave && previo) return { id: previo.id, nombre: nombre, hash: previo.hash };
+    const rol = t.rol === 'empleado' ? 'empleado' : 'tecnico';
+    if (!t.clave && previo) return { id: previo.id, nombre: nombre, hash: previo.hash, rol: rol };
     if (!t.clave) throw new Error('Falta la clave de ' + nombre);
     if (String(t.clave).length < 8) throw new Error('La clave de ' + nombre + ' tiene que tener al menos 8 caracteres');
     if (claveCoincide(String(t.clave), claveNegocioGuardada)) throw new Error('La clave de ' + nombre + ' no puede ser igual a la del negocio');
-    return { id: (previo && previo.id) || Utilities.getUuid().slice(0, 8), nombre: nombre, hash: hashGuardar(String(t.clave)), _plano: String(t.clave) };
+    return { id: (previo && previo.id) || Utilities.getUuid().slice(0, 8), nombre: nombre, hash: hashGuardar(String(t.clave)), rol: rol, _plano: String(t.clave) };
   });
   // dos técnicos no pueden tener la misma clave (la clave identifica a cada uno)
   nuevos.forEach((t, i) => {
     if (!t._plano) return;
-    nuevos.forEach((o, j) => { if (i !== j && (o._plano ? o._plano === t._plano : claveCoincide(t._plano, o.hash))) throw new Error('Dos técnicos no pueden tener la misma clave'); });
+    nuevos.forEach((o, j) => { if (i !== j && (o._plano ? o._plano === t._plano : claveCoincide(t._plano, o.hash))) throw new Error('Dos usuarios no pueden tener la misma clave'); });
   });
-  baulGuardar('ST_TEC_' + slug, JSON.stringify(nuevos.map(t => ({ id: t.id, nombre: t.nombre, hash: t.hash }))));
-  return stTecnicosPublicos(slug);
+  baulGuardar('ST_TEC_' + slug, JSON.stringify(nuevos.map(t => ({ id: t.id, nombre: t.nombre, hash: t.hash, rol: t.rol }))));
+  return { tecnicos: stTecnicosPublicos(slug), usuarios: stUsuariosPublicos(slug) };
 }
 /** Busca el técnico dueño de esa clave. */
 function stBuscarTecnicoPorClave(slug, clave) {
@@ -147,7 +150,7 @@ function stDatos(slug) {
     ok: true, rol: USUARIO_ACTUAL.rol, usuario: USUARIO_ACTUAL.nombre,
     ordenes: ordenes.map(stLimpiarParaPantalla_), historial: hist,
     clientes: stLeer_('Clientes', CLI_COLS).map(c => ({ id: c.id, nombre: c.nombre, telefono: c.telefono, dni: c.dni })),
-    tecnicos: stTecnicosPublicos(slug), conf: stConf(slug),
+    tecnicos: stTecnicosPublicos(slug), usuarios: USUARIO_ACTUAL.rol === 'dueno' ? stUsuariosPublicos(slug) : [], conf: stConf(slug),
     estados: ST_ESTADOS, tipos: ST_TIPOS, accesorios: ST_ACCESORIOS, fisico: ST_FISICO, medios: ST_MEDIOS,
     // repuestos del stock (solo el dueño: el técnico no ve stock ni precios de costo)
     stock: USUARIO_ACTUAL.rol === 'tecnico' ? [] : stStockParaRepuestos_(),
@@ -223,7 +226,7 @@ function stCliente_(nombre, telefono, dni) {
 }
 
 function stHistorial_(orden, desde, hacia, nota) {
-  stEscribir_('ST Historial', ST_HIST_COLS, { orden: orden, fecha: stAhora_(), usuario: USUARIO_ACTUAL.nombre + (USUARIO_ACTUAL.rol === 'tecnico' ? ' (técnico)' : ''), desde: desde, hacia: hacia, nota: limpiarTexto(nota).slice(0, 300) });
+  stEscribir_('ST Historial', ST_HIST_COLS, { orden: orden, fecha: stAhora_(), usuario: USUARIO_ACTUAL.nombre + (USUARIO_ACTUAL.rol === 'tecnico' ? ' (técnico)' : USUARIO_ACTUAL.rol === 'empleado' ? ' (empleado)' : ''), desde: desde, hacia: hacia, nota: limpiarTexto(nota).slice(0, 300) });
 }
 
 /* ───────── cambio de estado ───────── */
@@ -372,7 +375,7 @@ function stEntregar(slug, id, d) {
 
 /** Caja del servicio técnico: lo cobrado en un rango de fechas, por medio de pago (solo dueño). */
 function stCaja(desde, hasta) {
-  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('Solo el dueño ve la caja');
+  if (USUARIO_ACTUAL.rol === 'tecnico' || USUARIO_ACTUAL.rol === 'empleado') throw new Error('Solo el dueño ve la caja');
   const ok = f => /^\d{4}-\d{2}-\d{2}$/.test(String(f || ''));
   const d = ok(desde) ? desde : stHoy_(), h = ok(hasta) ? hasta : d;
   const movs = [];
@@ -388,7 +391,7 @@ function stCaja(desde, hasta) {
  * Configuración de cada negocio en el Baúl (arca_tec_<slug>). La clave privada nunca vuelve al navegador. */
 function stArcaConf_(slug) { try { return JSON.parse(baulLeer('arca_tec_' + slug) || 'null'); } catch (e) { return null; } }
 function stArcaGuardar(slug, d) {
-  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('Solo el dueño configura la factura');
+  if (USUARIO_ACTUAL.rol === 'tecnico' || USUARIO_ACTUAL.rol === 'empleado') throw new Error('Solo el dueño configura la factura');
   const anterior = stArcaConf_(slug) || {};
   const conf = arcaValidarConf(d || {}, anterior);
   if (d.clave && d.clave !== anterior.clave) conf.cert = d.cert || '';   // pedido nuevo: el certificado viejo ya no sirve
@@ -424,7 +427,7 @@ function stFacturar(slug, id, d) {
 }
 /** Nota de crédito que anula la factura de la orden. */
 function stNotaCredito(slug, id) {
-  if (USUARIO_ACTUAL.rol === 'tecnico') throw new Error('La nota de crédito la hace el dueño');
+  if (USUARIO_ACTUAL.rol === 'tecnico' || USUARIO_ACTUAL.rol === 'empleado') throw new Error('La nota de crédito la hace el dueño');
   const conf = stArcaConf_(slug);
   if (!conf || !conf.cert || !conf.clave) throw new Error('La factura electrónica no está configurada');
   const o = stOrden_(id);
@@ -532,7 +535,7 @@ function stSembrarDemo(slug, claveNegocioGuardada) {
   ['ST Ordenes', 'ST Historial', 'Clientes'].forEach(n => { const h = libro().getSheetByName(n); if (h && h.getLastRow() > 1) h.deleteRows(2, h.getLastRow() - 1); });
   stGuardarConf(slug, { domicilio: 'Av. Siempreviva 742, CABA (local de ejemplo)', caba: true, garantiaDias: 90, plazoRetiroDias: 90,
     condiciones: 'Presupuesto sin cargo. Garantía de 90 días sobre la reparación realizada; no cubre golpes, humedad ni intervención de terceros. Pasados 90 días desde el aviso, el equipo se considera abandonado.' });
-  const tecs = stGuardarTecnicos(slug, [{ nombre: 'Lean', clave: 'tecnico1234' }, { nombre: 'Sofi', clave: 'tecnico5678' }], claveNegocioGuardada);
+  const tecs = stGuardarTecnicos(slug, [{ nombre: 'Lean', clave: 'tecnico1234' }, { nombre: 'Sofi', clave: 'tecnico5678' }, { nombre: 'Caro', clave: 'empleado1234', rol: 'empleado' }], claveNegocioGuardada).tecnicos;
   // IMEI de ejemplo con dígito verificador válido
   const imei = base => { const d = String(base).slice(0, 14).split('').map(Number); let s = 0; d.forEach((x, i) => { let v = i % 2 ? x * 2 : x; if (v > 9) v -= 9; s += v; }); return base.slice(0, 14) + ((10 - s % 10) % 10); };
   const ord = (o) => { const r = stGuardarOrden(slug, o); return r.ordenes.find(x => x.cliente === o.cliente); };

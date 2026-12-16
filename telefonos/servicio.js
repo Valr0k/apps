@@ -53,10 +53,10 @@
   function pintar() {
     if (!D) return;
     document.querySelectorAll('#st-sub button[data-st]').forEach(b => b.classList.toggle('activa', b.dataset.st === vista));
-    $('st-ajustes-btn').hidden = D.rol === 'tecnico';
-    const bc = $('st-caja-btn'); if (bc) bc.hidden = D.rol === 'tecnico';
+    $('st-ajustes-btn').hidden = D.rol !== 'dueno';
+    const bc = $('st-caja-btn'); if (bc) bc.hidden = D.rol !== 'dueno';
     const br = $('st-registro-btn'); if (br) br.hidden = D.rol === 'tecnico';
-    const bp = $('st-reportes-btn'); if (bp) bp.hidden = D.rol === 'tecnico';
+    const bp = $('st-reportes-btn'); if (bp) bp.hidden = D.rol !== 'dueno';
     $('st-filtros').hidden = !(vista === 'lista' || vista === 'tablero');
     // filtro de técnicos
     const ft = $('st-f-tecnico'), val = ft.value;
@@ -347,7 +347,7 @@
     if (D.rol === 'tecnico' || !D.arca) return '';
     const cerrada = ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0;
     if (o.factura && o.factura.cae) return '<h4>Factura</h4><p>Factura ' + esc(o.facturaId || o.factura.letra + ' ' + o.factura.numero) + ' · CAE ' + esc(o.factura.cae) + ' · ' + plata(o.factura.total) + (o.factura.ambiente === 'Pruebas' ? ' <span class="chip c-warn">pruebas</span>' : '') + '</p>' +
-      '<div class="st-acciones"><button class="btn-sec" id="st-fac-imp">🧾 Imprimir factura</button>' + (o.notaCredito && o.notaCredito.cae ? ' <button class="btn-sec" id="st-nc-imp">Imprimir nota de crédito</button>' : ' <button class="btn-sec" id="st-nc">Anular con nota de crédito</button>') + '</div>';
+      '<div class="st-acciones"><button class="btn-sec" id="st-fac-imp">🧾 Imprimir factura</button>' + (o.notaCredito && o.notaCredito.cae ? ' <button class="btn-sec" id="st-nc-imp">Imprimir nota de crédito</button>' : D.rol === 'dueno' ? ' <button class="btn-sec" id="st-nc">Anular con nota de crédito</button>' : '') + '</div>';
     if (!cerrada || !pagado(o)) return '';
     if (!D.arca.configurada) return '<p class="st-nota">Para facturar, configurá ARCA en Servicio técnico › Ajustes.</p>';
     return '<h4>Factura</h4><form id="st-fac" class="st-grid"><label class="campo">DNI o CUIT (vacío = consumidor final)<input name="docNro" inputmode="numeric" maxlength="13" value="' + esc(o.dni || '') + '"></label><button class="btn-sec">Emitir factura ' + esc(D.arca.tipo) + ' por ' + plata(pagado(o)) + '</button></form>';
@@ -560,8 +560,8 @@
       '<label class="st-chk"><input type="checkbox" name="caba"' + (c.caba ? ' checked' : '') + '> El local está en CABA (Ley 6.009: DNI obligatorio y casillas de ENACOM y AGC)</label>' +
       '<label class="campo">Condiciones que salen en el comprobante<textarea name="condiciones" rows="4" maxlength="1200">' + esc(c.condiciones) + '</textarea></label>' +
       '<button class="btn" type="submit">Guardar</button></form>' +
-      '<form id="st-tec" class="st-form"><h3>Técnicos</h3><p class="st-nota">Cada técnico entra al panel con su propia clave y solo ve sus órdenes (no ve caja, stock ni reportes de ingresos).</p><div id="st-tec-lista">' +
-      D.tecnicos.map(t => filaTecnico(t)).join('') + '</div><button class="btn-sec" type="button" id="st-tec-mas">+ Agregar técnico</button> <button class="btn" type="submit">Guardar técnicos</button></form>' + panelArca();
+      '<form id="st-tec" class="st-form"><h3>Usuarios: técnicos y empleados</h3><p class="st-nota">Cada uno entra al panel con el mismo link y su propia clave. <b>Técnico</b>: solo ve sus órdenes (no ve caja, stock ni plata). <b>Empleado</b>: vende, atiende el servicio técnico, cobra y anota cuentas; no ve costos ni ganancias, no carga listados, no cambia precios ni configuración y no ve la caja.</p><div id="st-tec-lista">' +
+      (D.usuarios && D.usuarios.length ? D.usuarios : D.tecnicos).map(t => filaTecnico(t)).join('') + '</div><button class="btn-sec" type="button" id="st-tec-mas">+ Agregar usuario</button> <button class="btn" type="submit">Guardar usuarios</button></form>' + panelArca();
     $('st-conf').addEventListener('submit', async e => {
       e.preventDefault(); const f = e.target;
       try { const r = await ST_API.llamar({ accion: 'stConf', datos: { domicilio: f.domicilio.value, garantiaDias: f.garantiaDias.value, plazoRetiroDias: f.plazoRetiroDias.value, caba: f.caba.checked, condiciones: f.condiciones.value } }); D.conf = r.conf; ST_API.avisar('Datos del local guardados'); }
@@ -570,8 +570,8 @@
     $('st-tec-mas').addEventListener('click', () => $('st-tec-lista').insertAdjacentHTML('beforeend', filaTecnico({ id: '', nombre: '' })));
     $('st-tec').addEventListener('submit', async e => {
       e.preventDefault();
-      const lista = [...document.querySelectorAll('.st-tec-fila')].map(f => ({ id: f.dataset.id, nombre: f.querySelector('.t-nombre').value, clave: f.querySelector('.t-clave').value })).filter(t => t.nombre || t.clave);
-      try { const r = await ST_API.llamar({ accion: 'stTecnicos', lista: lista }); D.tecnicos = r.tecnicos; ST_API.avisar('Técnicos guardados'); pintarAjustes(); }
+      const lista = [...document.querySelectorAll('.st-tec-fila')].map(f => ({ id: f.dataset.id, nombre: f.querySelector('.t-nombre').value, clave: f.querySelector('.t-clave').value, rol: f.querySelector('.t-rol').value })).filter(t => t.nombre || t.clave);
+      try { const r = await ST_API.llamar({ accion: 'stTecnicos', lista: lista }); D.tecnicos = r.tecnicos; D.usuarios = r.usuarios || []; ST_API.avisar('Usuarios guardados'); pintarAjustes(); }
       catch (err) { ST_API.avisar(err.message); }
     });
     document.getElementById('st-tec-lista').addEventListener('click', e => { const b = e.target.closest('[data-quitar]'); if (b) b.closest('.st-tec-fila').remove(); });
@@ -579,6 +579,7 @@
   }
   function filaTecnico(t) {
     return '<div class="st-tec-fila st-grid" data-id="' + esc(t.id) + '"><label class="campo">Nombre<input class="t-nombre" maxlength="40" value="' + esc(t.nombre) + '"></label>' +
+      '<label class="campo">Perfil<select class="t-rol"><option value="tecnico"' + (t.rol !== 'empleado' ? ' selected' : '') + '>Técnico</option><option value="empleado"' + (t.rol === 'empleado' ? ' selected' : '') + '>Empleado</option></select></label>' +
       '<label class="campo">Clave<input class="t-clave" type="password" minlength="8" autocomplete="new-password" placeholder="' + (t.id ? 'Vacío = no se cambia' : 'Mínimo 8') + '"></label>' +
       '<button class="btn-sec" type="button" data-quitar>Quitar</button></div>';
   }

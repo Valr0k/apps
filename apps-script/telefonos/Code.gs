@@ -254,7 +254,7 @@ function doPost(e) {
         // ¿pase de un técnico? (lleva su id y la huella de su propia clave)
         const dp = datosPase(credencial), t = dp && dp.u ? stTecnicoPorId(n.slug, dp.u) : null;
         if (!t || !paseValido(credencial, n.slug, t.hash, t.id)) return responderJson({ ok: false, error: 'Tu sesión venció. Ingresá tu clave de nuevo.', sesionVencida: true });
-        USUARIO_ACTUAL = { rol: 'tecnico', id: t.id, nombre: t.nombre };
+        USUARIO_ACTUAL = { rol: t.rol === 'empleado' ? 'empleado' : 'tecnico', id: t.id, nombre: t.nombre };
       }
     } else {
       const v = verificarClaveNegocio(n, credencial);
@@ -262,11 +262,12 @@ function doPost(e) {
       else {
         const t = stBuscarTecnicoPorClave(n.slug, credencial);
         if (!t) { controlIntentos(slugPedido, equipo, true); return responderJson({ ok: false, error: 'Clave incorrecta' }); }
-        USUARIO_ACTUAL = { rol: 'tecnico', id: t.id, nombre: t.nombre };
+        USUARIO_ACTUAL = { rol: t.rol === 'empleado' ? 'empleado' : 'tecnico', id: t.id, nombre: t.nombre };
         PASE_NUEVO = crearPase(n.slug, t.hash, t.id);
       }
     }
     if (USUARIO_ACTUAL.rol === 'tecnico' && ST_ACCIONES_TECNICO.indexOf(accion) < 0) return responderJson({ ok: false, error: 'Tu usuario de técnico no tiene acceso a esto.' });
+    if (USUARIO_ACTUAL.rol === 'empleado' && ACCIONES_EMPLEADO_TEC.indexOf(accion) < 0) return responderJson({ ok: false, error: 'Tu usuario de empleado no tiene acceso a esto. Pedíselo al dueño.' });
     if (!negocioActivo(n)) return responderJson({ ok: false, suspendido: true, error: 'Tu cuenta está suspendida o vencida. Comunicate con tu proveedor del sistema.' });
     // Lecturas guardadas: salen sin abrir la planilla
     const ambitoCache = 'tec_' + n.slug;
@@ -281,7 +282,7 @@ function doPost(e) {
     }
 
     switch (accion) {
-      case 'ingresar': return responderJson({ ok: true, config: leerConfig(), negocio: { slug: n.slug, nombre: n.nombre, vence: n.vence }, rol: USUARIO_ACTUAL.rol, usuario: USUARIO_ACTUAL.nombre });
+      case 'ingresar': return responderJson({ ok: true, config: configParaRol_(leerConfig()), negocio: { slug: n.slug, nombre: n.nombre, vence: n.vence }, rol: USUARIO_ACTUAL.rol, usuario: USUARIO_ACTUAL.nombre });
       // ── Servicio técnico ──
       case 'stDatos': return responderJson(stDatos(n.slug));
       case 'stGuardarOrden': return responderJson(stGuardarOrden(n.slug, pedido.datos || {}));
@@ -297,18 +298,18 @@ function doPost(e) {
       case 'stConf': return responderJson({ ok: true, conf: stGuardarConf(n.slug, pedido.datos || {}) });
       case 'stTecnicos':
         if (n.slug === SLUG_DEMO) return responderJson({ ok: false, error: 'En la demostración no se pueden crear técnicos.' });
-        return responderJson({ ok: true, tecnicos: stGuardarTecnicos(n.slug, pedido.lista, n.clave_hash) });
+        return responderJson(Object.assign({ ok: true }, stGuardarTecnicos(n.slug, pedido.lista, n.clave_hash)));
       case 'interpretar': return responderJson(interpretarListado(pedido.texto, pedido.tipo));
       case 'aplicar': return responderJson(aplicarCarga(pedido.items, pedido.idsSinStock || []));
-      case 'stock': return responderJson({ ok: true, items: leerStock(), config: leerConfig(), imagenes: leerImagenes() });
+      case 'stock': return responderJson({ ok: true, items: stockParaRol_(leerStock()), config: configParaRol_(leerConfig()), imagenes: leerImagenes() });
       case 'driveEstado': return responderJson({ ok: true, drive: drvEstado(n.slug) });
       case 'driveConectar': return responderJson({ ok: true, drive: drvConectar(n.slug, pedido.codigo) });
       case 'driveQuitar': drvGuardar(n.slug, null); return responderJson({ ok: true, drive: drvEstado(n.slug) });
       case 'driveSubir': return responderJson({ ok: true, url: drvSubir(n.slug, pedido.archivo || {}, pedido.prefijo === 'logo' ? 'logo' : 'foto') });
       case 'subirImagenProducto': return responderJson(subirImagenProducto(String(pedido.claveFoto || ''), pedido.archivo || {}));
       case 'quitarImagenProducto': return responderJson(quitarImagenProducto(String(pedido.claveFoto || '')));
-      case 'editar': return responderJson(editarEquipo(pedido.id, pedido.cambios || {}));
-      case 'config': return responderJson({ ok: true, config: leerConfig() });
+      case 'editar': return responderJson(editarEquipo(pedido.id, pedido.cambios || {}, USUARIO_ACTUAL.rol === 'empleado'));
+      case 'config': return responderJson({ ok: true, config: configParaRol_(leerConfig()) });
       case 'guardarConfig': return responderJson(guardarConfig(pedido.cambios || {}));
       case 'subirLogo': return responderJson(subirLogo(pedido.archivo || {}));
       case 'quitarLogo': return responderJson(quitarLogo());
@@ -330,6 +331,21 @@ function doPost(e) {
   } catch (err) {
     return responderJson({ ok: false, error: mensajeParaUsuario(err) });
   }
+}
+
+/* Perfil empleado (vendedor de mostrador): vende, atiende el servicio técnico y anota cuentas.
+ * No ve costos ni ganancias, no carga listados, no cambia precios ni configuración, no ve la caja. */
+const ACCIONES_EMPLEADO_TEC = ['ingresar', 'stock', 'config', 'stDatos', 'stGuardarOrden', 'stEstado', 'stPresupuesto', 'stCobrar', 'stEntregar', 'stFacturar',
+  'driveEstado', 'driveSubir', 'cuentas', 'cuentaMovimiento', 'editar'];
+function configParaRol_(c) {
+  if (USUARIO_ACTUAL.rol !== 'empleado' || !c) return c;
+  const o = {};
+  Object.keys(c).forEach(k => { if (!/^MARGEN|^REDONDEO|^ALERTA/.test(k)) o[k] = c[k]; });
+  return o;
+}
+function stockParaRol_(items) {
+  if (USUARIO_ACTUAL.rol !== 'empleado') return items;
+  return items.map(e => { const o = Object.assign({}, e); delete o.precio_proveedor; delete o.linea_original; return o; });
 }
 
 let PASE_NUEVO = '';   // se llena cuando alguien entra con su clave: la página lo guarda en lugar de la clave
@@ -1978,7 +1994,7 @@ function aplicarCarga(items, idsSinStock) {
   }
 }
 
-function editarEquipo(id, cambios) {
+function editarEquipo(id, cambios, soloVenta) {
   const candado = LockService.getScriptLock();
   candado.waitLock(20000);
   try {
@@ -1991,6 +2007,13 @@ function editarEquipo(id, cambios) {
     const fila = rango.getValues()[0];
     const col = nombre => COLUMNAS.indexOf(nombre);
     const anterior = fila[col('precio_venta')];
+    if (soloVenta) {   // empleado: solo puede vender (bajar stock), no sumar ni cambiar precios
+      const actual = Math.round(Number(fila[col('cantidad')]) || 0);
+      if (cambios.cantidad !== undefined && Math.round(Number(cambios.cantidad) || 0) > actual) return { ok: false, error: 'Solo el dueño puede sumar stock' };
+      cambios = { cantidad: cambios.cantidad, venderImei: cambios.venderImei, motivo: String(cambios.motivo || 'Venta').slice(0, 40) + ' (' + USUARIO_ACTUAL.nombre + ')' };
+      if (cambios.cantidad === undefined) delete cambios.cantidad;
+      if (!cambios.venderImei) delete cambios.venderImei;
+    }
 
     if (cambios.cantidad !== undefined) {
       const cant = Math.max(0, Math.round(Number(cambios.cantidad) || 0));

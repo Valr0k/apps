@@ -66,6 +66,7 @@ function doGet() {
 function doPost(e) {
   try {
     const pedido = JSON.parse(e.postData.contents);
+    USUARIO_VES = { rol: "dueno", id: "", nombre: "Dueño" };
     if (pedido.accion === "hub") return responder(puenteHub(pedido));
 
     const slug = normalizarSlug(pedido.negocio);
@@ -83,40 +84,46 @@ function doPost(e) {
       if (claveDueno.length < 8) return responder({ ok: false, error: "clave", mensaje: "Falta configurar CLAVE_DUENO (8 caracteres o más) en las Propiedades del script." });
       const guardadoDueno = "dueno" + hashClave(claveDueno, "dueno");
       if (conPase ? !paseValido(credencial, "", guardadoDueno) : !igualSeguro(credencial, claveDueno)) {
-        if (!conPase) controlIntentos("dueno", equipo, true);
-        return responder({ ok: false, error: "clave" });
-      }
-      if (!conPase) PASE_NUEVO = crearPase("", guardadoDueno);
+        if (!entrarComoEmpleado_("", credencial, conPase)) {
+          if (!conPase) controlIntentos("dueno", equipo, true);
+          return responder({ ok: false, error: "clave" });
+        }
+      } else if (!conPase) PASE_NUEVO = crearPase("", guardadoDueno);
       LIBRO = SpreadsheetApp.getActiveSpreadsheet(); NEGOCIO_MEMO = "_dueno";
     } else {
       let n = buscarNegocio(slug);
       if (!n) { if (!conPase) controlIntentos(slug, equipo, true); return responder({ ok: false, error: "clave" }); }
       if (conPase) {
-        if (!paseValido(credencial, slug, n.clave_hash)) return responder({ ok: false, error: "clave" });
+        if (!paseValido(credencial, slug, n.clave_hash) && !entrarComoEmpleado_(slug, credencial, true)) return responder({ ok: false, error: "clave" });
       } else {
         const v = verificarClaveNegocio(n, credencial);
-        if (!v) { controlIntentos(slug, equipo, true); return responder({ ok: false, error: "clave" }); }
-        n = v;
-        PASE_NUEVO = crearPase(slug, n.clave_hash);
+        if (v) { n = v; PASE_NUEVO = crearPase(slug, n.clave_hash); }
+        else if (!entrarComoEmpleado_(slug, credencial, false)) { controlIntentos(slug, equipo, true); return responder({ ok: false, error: "clave" }); }
       }
       if (!negocioActivo(n)) return responder({ ok: false, error: "suspendido", mensaje: "Tu cuenta está suspendida o vencida." });
+      if (USUARIO_VES.rol === "empleado" && ACCIONES_EMPLEADO_VES.indexOf(pedido.accion) === -1) return responder({ ok: false, error: "Tu usuario de empleado no tiene acceso a esto. Pedíselo al dueño." });
       if (pedido.accion === "leer") {   // respuesta guardada: sale sin abrir la planilla
-        const g = cacheLeer_(cacheClave_("ves_" + slug, ["leer"]));
-        if (g) { g.cache = true; return responder(g); }
+        const g = cacheLeer_(cacheClave_("ves_" + slug, ["leer", USUARIO_VES.rol]));
+        if (g) { g.cache = true; return responder(conUsuario_(g)); }
       }
       LIBRO = SpreadsheetApp.openById(n.planilla_id); NEGOCIO_MEMO = slug;
       if (pedido.accion === "cambiarClave") return responder(cambiarClave(n, pedido.claveNueva));
     }
 
+    if (USUARIO_VES.rol === "empleado" && ACCIONES_EMPLEADO_VES.indexOf(pedido.accion) === -1) return responder({ ok: false, error: "Tu usuario de empleado no tiene acceso a esto. Pedíselo al dueño." });
     // Lecturas guardadas por negocio; cualquier otra acción (escribir, marca, ARCA, fotos…) las renueva
     const ambitoCache = "ves_" + (slug || "_dueno");
     if (pedido.accion === "leer") {
-      const claveLeer = cacheClave_(ambitoCache, ["leer"]);
+      const claveLeer = cacheClave_(ambitoCache, ["leer", USUARIO_VES.rol]);
       const guardado = cacheLeer_(claveLeer);
-      if (guardado) { guardado.cache = true; return responder(guardado); }
-      const r = { ok: true, datos: leerTodo(), marca: leerMarca(slug), arca: arcaConfPublica(leerArcaNegocio(slug)) };
+      if (guardado) { guardado.cache = true; return responder(conUsuario_(guardado)); }
+      const r = { ok: true, datos: datosParaRol_(leerTodo()), marca: leerMarca(slug), arca: arcaConfPublica(leerArcaNegocio(slug)) };
       cacheGuardar_(claveLeer, r, CACHE_LECT_SEG);
-      return responder(r);
+      return responder(conUsuario_(r));
+    }
+    if (pedido.accion === "empleados") {   // solo el dueño (el empleado no llega acá)
+      if (pedido.lista !== undefined) guardarEmpleadosVes_(slug, pedido.lista);
+      return responder({ ok: true, empleados: empleadosVes_(slug).map(e => ({ id: e.id, nombre: e.nombre })) });
     }
     if (["tiendanubeEstado", "driveEstado"].indexOf(pedido.accion) === -1) AMBITO_INVALIDAR = ambitoCache;
     if (pedido.accion === "arcaGuardar") return responder({ ok: true, arca: guardarArcaNegocio(slug, pedido.datos || {}) });
@@ -137,8 +144,12 @@ function doPost(e) {
     if (pedido.accion === "escribir") {
       const candado = LockService.getScriptLock();
       candado.waitLock(25000); // si escriben la PC y el celular a la vez, van de a uno
-      try { aplicarCambios((pedido.ops || []).filter(op => op && op.col !== "facturas" && op.col !== "tiendanube")); } finally { candado.releaseLock(); }   // las facturas solo las escribe ARCA
-      return responder({ ok: true, datos: leerTodo() });
+      try {
+        let ops = (pedido.ops || []).filter(op => op && op.col !== "facturas" && op.col !== "tiendanube");   // las facturas solo las escribe ARCA
+        if (USUARIO_VES.rol === "empleado") ops = opsDeEmpleado_(ops);
+        aplicarCambios(ops);
+      } finally { candado.releaseLock(); }
+      return responder(conUsuario_({ ok: true, datos: datosParaRol_(leerTodo()) }));
     }
     return responder({ ok: false, error: "accion" });
   } catch (err) {
@@ -699,6 +710,80 @@ function aplicarCambios(ops) {
   });
 }
 
+/* ===================== Perfil empleado =====================
+ * El dueño crea empleados (nombre + clave) en «Mi cuenta». Entran con el mismo link y su clave.
+ * Pueden: vender, cambios, reservas, clientes, ver el stock y facturar una venta.
+ * No ven costos, ganancias, gastos ni el resumen; no crean ni borran productos, no cambian precios,
+ * no tocan la marca, ARCA, Tiendanube ni la clave. Todo esto se controla acá (no solo en la pantalla).
+ */
+let USUARIO_VES = { rol: "dueno", id: "", nombre: "Dueño" };
+const ACCIONES_EMPLEADO_VES = ["leer", "escribir", "facturarVenta", "driveEstado"];
+const COLECCIONES_EMPLEADO = ["productos", "ventas", "clientes", "movimientos"];
+function empleadosVes_(slug) {
+  try { return (JSON.parse(baulLeer("EMP_" + (slug || "_dueno")) || "[]") || []).filter(e => e && e.id && e.hash); } catch (e) { return []; }
+}
+function guardarEmpleadosVes_(slug, lista) {
+  if (!Array.isArray(lista) || lista.length > 30) throw new Error("Lista de empleados inválida");
+  const actuales = empleadosVes_(slug);
+  const nuevos = lista.map((t, i) => {
+    const nombre = String(t.nombre || "").replace(/[<>]/g, "").trim().slice(0, 40);
+    if (!nombre) throw new Error("Falta el nombre del empleado " + (i + 1));
+    const previo = actuales.find(x => t.id && x.id === String(t.id));
+    if (!t.clave && previo) return { id: previo.id, nombre: nombre, hash: previo.hash };
+    if (!t.clave || String(t.clave).length < 8) throw new Error("La clave de " + nombre + " tiene que tener al menos 8 caracteres");
+    return { id: (previo && previo.id) || Utilities.getUuid().slice(0, 8), nombre: nombre, hash: hashGuardar(String(t.clave)), _plano: String(t.clave) };
+  });
+  nuevos.forEach((t, i) => { if (t._plano) nuevos.forEach((o, j) => { if (i !== j && (o._plano ? o._plano === t._plano : claveCoincide(t._plano, o.hash))) throw new Error("Dos empleados no pueden tener la misma clave"); }); });
+  baulGuardar("EMP_" + (slug || "_dueno"), JSON.stringify(nuevos.map(t => ({ id: t.id, nombre: t.nombre, hash: t.hash }))));
+}
+/** Intenta entrar como empleado con su clave o su pase. Deja USUARIO_VES y el pase nuevo. */
+function entrarComoEmpleado_(slug, credencial, conPase) {
+  const lista = empleadosVes_(slug);
+  if (!lista.length) return false;
+  let e = null;
+  if (conPase) { const d = datosPase(credencial); e = d && d.u ? lista.find(x => x.id === d.u) : null; if (e && !paseValido(credencial, slug, e.hash, e.id)) e = null; }
+  else { e = lista.find(x => claveCoincide(String(credencial), x.hash)) || null; if (e) PASE_NUEVO = crearPase(slug, e.hash, e.id); }
+  if (!e) return false;
+  USUARIO_VES = { rol: "empleado", id: e.id, nombre: e.nombre };
+  return true;
+}
+function conUsuario_(r) { r.rol = USUARIO_VES.rol; r.usuario = USUARIO_VES.nombre; return r; }
+/** Lo que ve el empleado: sin costos (en productos ni en ventas) y sin gastos. */
+function datosParaRol_(d) {
+  if (USUARIO_VES.rol !== "empleado") return d;
+  const o = Object.assign({}, d);
+  o.productos = (d.productos || []).map(p => { const x = Object.assign({}, p); delete x.costo; return x; });
+  o.ventas = (d.ventas || []).map(v => Object.assign({}, v, { items: (v.items || []).map(it => { const x = Object.assign({}, it); delete x.costo; return x; }) }));
+  o.gastos = [];
+  return o;
+}
+/** Cambios que manda un empleado: se conservan costos y precios, y no se crean ni borran productos. */
+function opsDeEmpleado_(ops) {
+  const prods = {}; leerColeccion("productos").forEach(p => { prods[String(p.id)] = p; });
+  const ventas = {}; if (ops.some(op => op.col === "ventas")) leerColeccion("ventas").forEach(v => { ventas[String(v.id)] = v; });
+  return ops.map(op => {
+    if (COLECCIONES_EMPLEADO.indexOf(op.col) === -1) throw new Error("Tu usuario de empleado no puede cambiar eso.");
+    if (op.tipo !== "guardar") throw new Error("Solo el dueño puede borrar.");
+    const obj = Object.assign({}, op.obj || {});
+    if (op.col === "productos") {
+      const prev = prods[String(obj.id)];
+      if (!prev) throw new Error("Solo el dueño puede cargar productos nuevos.");
+      obj.costo = prev.costo; obj.precio = prev.precio;
+    }
+    if (op.col === "ventas") {
+      const prev = ventas[String(obj.id)];
+      const previos = prev && Array.isArray(prev.items) ? prev.items : [];
+      obj.items = (Array.isArray(obj.items) ? obj.items : []).map(it => {
+        const x = Object.assign({}, it);
+        const igual = previos.find(p => p.productoId === x.productoId && p.talle === x.talle);
+        x.costo = igual ? Number(igual.costo) || 0 : prods[String(x.productoId)] ? Number(prods[String(x.productoId)].costo) || 0 : 0;
+        return x;
+      });
+    }
+    return { col: op.col, tipo: "guardar", obj: obj };
+  });
+}
+
 /* ===================== Puente con el Panel de suscripciones ===================== */
 
 function puenteHub(p) {
@@ -844,19 +929,24 @@ function secretoSesion_() {
 }
 function huellaClave_(guardado) { return String(guardado || '').slice(-12); }
 /** Pase de sesión firmado: { s: negocio, h: huella de la clave, v: vencimiento }. */
-function crearPase(negocio, guardado) {
-  const cuerpo = Utilities.base64EncodeWebSafe(JSON.stringify({ s: String(negocio || ''), h: huellaClave_(guardado), v: Date.now() + SESION_DIAS * 864e5 })).replace(/=+$/, '');
+function crearPase(negocio, guardado, usuario) {
+  const d = { s: String(negocio || ''), h: huellaClave_(guardado), v: Date.now() + SESION_DIAS * 864e5 };
+  if (usuario) d.u = String(usuario);   // pase de un empleado: lleva su id y la huella de su propia clave
+  const cuerpo = Utilities.base64EncodeWebSafe(JSON.stringify(d)).replace(/=+$/, '');
   return cuerpo + '.' + aHex_(Utilities.computeHmacSha256Signature(cuerpo, secretoSesion_()));
 }
 function esPase(t) { return /^[A-Za-z0-9_-]{20,400}\.[a-f0-9]{64}$/.test(String(t || '')); }
 /** Devuelve true si el pase es válido para ese negocio y esa clave guardada. */
-function paseValido(t, negocio, guardado) {
-  if (!esPase(t)) return false;
+function paseValido(t, negocio, guardado, usuario) {
+  const o = datosPase(t);
+  return !!o && o.s === String(negocio || '') && o.h === huellaClave_(guardado) && Number(o.v) > Date.now() && String(o.u || '') === String(usuario || '');
+}
+/** Contenido de un pase con firma válida (o null). */
+function datosPase(t) {
+  if (!esPase(t)) return null;
   const partes = String(t).split('.');
-  if (!comparaSegura_(aHex_(Utilities.computeHmacSha256Signature(partes[0], secretoSesion_())), partes[1])) return false;
-  let o;
-  try { o = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString()); } catch (e) { return false; }
-  return !!o && o.s === String(negocio || '') && o.h === huellaClave_(guardado) && Number(o.v) > Date.now();
+  if (!comparaSegura_(aHex_(Utilities.computeHmacSha256Signature(partes[0], secretoSesion_())), partes[1])) return null;
+  try { return JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(partes[0] + '==='.slice((partes[0].length + 3) % 4))).getDataAsString()); } catch (e) { return null; }
 }
 /** Intentos de clave: 5 errores desde un mismo equipo → 15 min; 40 en total por negocio → 1 hora.
  *  Los equipos que ya entraron siguen funcionando con su pase aunque haya un bloqueo. */

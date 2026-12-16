@@ -166,6 +166,7 @@ select.estado.e-entr{color:var(--menta);border-color:var(--menta-borde);backgrou
   .item,.items.encargo .item{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .item .campo.camiseta,.item .campo.pers{grid-column:1/-1}
 }
+body.rol-empleado .solo-dueno{display:none!important}
 </style>
 </head>
 <body>
@@ -175,16 +176,16 @@ select.estado.e-entr{color:var(--menta);border-color:var(--menta-borde);backgrou
       <b>Vest<span>uario</span></b>
     </div>
     <nav class="nav" id="nav">
-      <a href="#resumen" data-vista="resumen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Resumen</span></a>
+      <a href="#resumen" data-vista="resumen" class="solo-dueno"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Resumen</span></a>
       <a href="#ventas" data-vista="ventas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h2l2.4 10.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L21 8H6.2"/><circle cx="9" cy="20" r="1.3"/><circle cx="17" cy="20" r="1.3"/></svg><span>Ventas</span></a>
       <a href="#stock" data-vista="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 3 4 5 2 9l3 1.5V21h14V10.5L22 9l-2-4-4-2c-1 2-7 2-8 0Z"/></svg><span>Stock</span></a>
       <a href="#clientes" data-vista="clientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.8c1.8.7 3 2.5 3.5 5.2"/></svg><span>Clientes</span></a>
-      <a href="#gastos" data-vista="gastos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Gastos</span></a>
-      <a href="#marca" data-vista="marca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9c0 2.5-2 3.5-3.5 3.5H16a2 2 0 0 0-1.5 3.3c.4.5.5 1.2.2 1.7-.5.7-1.6.5-2.7.5Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/></svg><span>Mi marca</span></a>
+      <a href="#gastos" data-vista="gastos" class="solo-dueno"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/></svg><span>Gastos</span></a>
+      <a href="#marca" data-vista="marca" class="solo-dueno"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9c0 2.5-2 3.5-3.5 3.5H16a2 2 0 0 0-1.5 3.3c.4.5.5 1.2.2 1.7-.5.7-1.6.5-2.7.5Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="12" cy="7.5" r="1"/><circle cx="16.5" cy="11" r="1"/></svg><span>Mi marca</span></a>
       <a href="#conexion" data-vista="conexion"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></svg><span id="navCuenta">Conexión</span></a>
     </nav>
     <div class="pie">
-      <button class="btn chico" data-accion="respaldo">Respaldo</button>
+      <button class="btn chico solo-dueno" data-accion="respaldo">Respaldo</button>
       <div class="estado-datos" id="estadoDatos"><span class="punto"></span><span>Conectando…</span></div>
     </div>
   </aside>
@@ -287,6 +288,15 @@ const ICONO_BORRAR = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none
 const CLAVE_CONEXION = "vestuario-sheets-v1" + SUFIJO;
 const CLAVE_SIN_CONEXION = "vestuario-sin-conexion" + SUFIJO;
 let conexion = null;          // { url, clave } de este dispositivo
+let ROL = "dueno", USUARIO = "";   // perfil de quien entró: "dueno" o "empleado" (sin costos, ganancias ni configuración)
+const VISTAS_EMPLEADO = ["ventas", "stock", "clientes", "conexion"];
+const ACCIONES_SOLO_DUENO = ["nuevo-producto", "editar-producto", "borrar-producto", "borrar-venta", "importar-productos", "exportar-tiendanube", "respaldo", "nuevo-gasto", "editar-gasto", "borrar-gasto", "borrar-cliente"];
+function aplicarRol(r) {
+  if (r && r.rol) { ROL = r.rol === "empleado" ? "empleado" : "dueno"; USUARIO = r.usuario || ""; if (conexion && (conexion.rol !== ROL || conexion.usuario !== USUARIO)) { conexion.rol = ROL; conexion.usuario = USUARIO; grabarConexion(conexion); } }
+  document.body.classList.toggle("rol-empleado", ROL === "empleado");
+  if (ROL === "empleado" && !VISTAS_EMPLEADO.includes(vistaActual)) { location.hash = "ventas"; return true; }
+  return false;
+}
 let ultimaSync = 0;
 let ultimoRemoto = "";
 let cola = [], enviando = false, timerCola = null, refrescando = null;
@@ -352,6 +362,7 @@ function refrescar() {
   refrescando = (async () => {
     try {
       const d = await llamar({ accion: "leer" });
+      if (aplicarRol(d)) { /* cambió de vista */ }
       if (d.arca) arcaConf = d.arca;
       if (d.datos && Array.isArray(d.datos.facturas)) facturas = d.datos.facturas;
       if (!enviando && !cola.length && !pendientes.length) aplicarRemotos(d.datos);
@@ -499,6 +510,9 @@ function iniciarDatos() {
   if (NEGOCIO) { const n = document.getElementById("navCuenta"); if (n) n.textContent = "Mi cuenta"; }
   cargarLocal();
   conexion = leerConexion();
+  if (conexion && conexion.rol) { ROL = conexion.rol; USUARIO = conexion.usuario || ""; }
+  if (DEMO) { try { ROL = localStorage.getItem("tadn_demo_rol") === "empleado" ? "empleado" : "dueno"; USUARIO = ROL === "empleado" ? "Empleado de prueba" : ""; } catch (e) {} }
+  aplicarRol(null);
   if (conexion) { modo = "conectando"; pintarEstadoDatos(); render(); refrescar(); }
   else {
     modo = usaLocalSinConexion() ? "local" : "sin-configurar";
@@ -524,7 +538,7 @@ async function conectar() {
   const btn = document.getElementById("cxBoton"); btn.disabled = true; btn.textContent = "Conectando…"; aviso("");
   const con = { url, clave };
   let remoto;
-  try { const r = await llamar({ accion: "leer" }, con); remoto = r.datos; if (r.marca) aplicarMarca(r.marca, true); }
+  try { const r = await llamar({ accion: "leer" }, con); remoto = r.datos; if (r.marca) aplicarMarca(r.marca, true); ROL = r.rol === "empleado" ? "empleado" : "dueno"; USUARIO = r.usuario || ""; con.rol = ROL; con.usuario = USUARIO; }
   catch (e) {
     btn.disabled = false; btn.textContent = "Conectar";
     aviso(e.code === "suspendido" ? "Tu cuenta está suspendida o vencida. Escribinos para reactivarla." : e.code === "clave" ? (NEGOCIO ? "La clave no es correcta. Si la olvidaste, respondé el mail de bienvenida." : "La clave no coincide con la que pusiste en el script.") : "No pude conectarme. Revisá que la implementación tenga acceso «Cualquier usuario» y que la dirección sea la de la implementación (termina en /exec).");
@@ -535,7 +549,8 @@ async function conectar() {
   conexion = con; grabarConexion(con);
   try { localStorage.removeItem(CLAVE_SIN_CONEXION); } catch (e) {}
   ultimaSync = Date.now(); modo = "sheets"; pintarEstadoDatos();
-  location.hash = "resumen";
+  aplicarRol(null);
+  location.hash = ROL === "empleado" ? "ventas" : "resumen";
   if (remotoVacio && localTiene) {
     render();
     const resumen = `${datos.productos.length} ${TXT("varios")}, ${datos.ventas.length} ventas, ${datos.clientes.length} clientes y ${datos.gastos.length} gastos`;
@@ -856,10 +871,25 @@ function vistaConexion() {
         <div class="campo" style="justify-content:flex-end"><button class="btn principal-btn" type="submit" id="cxBoton">Conectar</button></div>
       </form></details><div id="cxAviso"></div></div>`);
   return cabecera(NEGOCIO ? "Mi cuenta" : "Conexión", NEGOCIO ? "Tu acceso y tus datos" : "Dónde se guardan tus datos", "") + bloque +
-    (conexion && NEGOCIO ? `<div class="panel" style="margin-bottom:16px"><h2>Cambiar clave</h2><form class="form" id="formClave" autocomplete="off">
+    (conexion && ROL === "empleado" ? `<div class="panel" style="margin-bottom:16px"><h2>Entraste como empleado${USUARIO ? ": " + esc(USUARIO) : ""}</h2><p class="tenue" style="margin:0">Podés vender, hacer cambios y reservas, cargar clientes, ver el stock y facturar. Los costos, las ganancias, los gastos y la configuración los ve solo el dueño.</p></div>` : "") +
+    (conexion && ROL === "dueno" ? panelEmpleados() : "") +
+    (DEMO ? `<div class="panel" style="margin-bottom:16px"><h2>Perfil empleado</h2><p class="tenue" style="margin:0 0 12px">En tu cuenta podés crear empleados con su propia clave. Probá cómo lo ven ellos: sin costos, ganancias, gastos ni configuración.</p><button class="btn" data-accion="demo-rol">${ROL === "empleado" ? "Volver a ver como dueño" : "Ver como empleado"}</button></div>` : "") +
+    (conexion && NEGOCIO && ROL === "dueno" ? `<div class="panel" style="margin-bottom:16px"><h2>Cambiar clave</h2><form class="form" id="formClave" autocomplete="off">
       <div class="campo"><label for="ccNueva">Clave nueva (8 o más caracteres)</label><input id="ccNueva" type="password" minlength="8" autocomplete="new-password"></div>
       <div class="campo" style="justify-content:flex-end"><button class="btn principal-btn" type="submit">Cambiar clave</button></div></form></div>` : "") +
-    `<div class="panel"><h2>Respaldo</h2><p class="tenue" style="margin:0 0 12px">Copiá todos tus datos como texto o restaurá un respaldo anterior.</p><button class="btn" data-accion="respaldo">Abrir respaldo</button></div>`;
+    (ROL === "empleado" ? "" : `<div class="panel"><h2>Respaldo</h2><p class="tenue" style="margin:0 0 12px">Copiá todos tus datos como texto o restaurá un respaldo anterior.</p><button class="btn" data-accion="respaldo">Abrir respaldo</button></div>`);
+}
+let empleadosUI = null, empleadosCargando = false;
+function panelEmpleados() {
+  if (empleadosUI === null && !empleadosCargando) {
+    empleadosCargando = true;
+    llamar({ accion: "empleados" }).then(r => { empleadosUI = r.empleados || []; if (vistaActual === "conexion") render(); }).catch(() => { empleadosUI = []; }).finally(() => { empleadosCargando = false; });
+  }
+  const fila = e => `<div class="form emp-fila" data-id="${esc(e.id || "")}" style="margin-bottom:8px"><div class="campo"><label>Nombre</label><input class="emp-nombre" maxlength="40" value="${esc(e.nombre || "")}"></div><div class="campo"><label>Clave</label><input class="emp-clave" type="password" minlength="8" autocomplete="new-password" placeholder="${e.id ? "Vacío = no se cambia" : "Mínimo 8"}"></div><div class="campo" style="justify-content:flex-end"><button class="btn" type="button" data-accion="emp-quitar">Quitar</button></div></div>`;
+  return `<div class="panel" style="margin-bottom:16px"><h2>Empleados</h2>
+    <p class="tenue" style="margin:0 0 12px">Cada empleado entra con este mismo link y su propia clave. Puede vender, hacer cambios y reservas, cargar clientes, ver el stock y facturar. No ve costos, ganancias, gastos ni el resumen, y no carga ni borra productos, no cambia precios ni la configuración.</p>
+    <div id="empLista">${empleadosUI === null ? `<div class="tenue">Cargando…</div>` : empleadosUI.map(fila).join("")}</div>
+    <div class="acciones" style="margin-top:10px"><button class="btn" data-accion="emp-agregar">+ Agregar empleado</button><button class="btn principal-btn" data-accion="emp-guardar">Guardar empleados</button></div></div>`;
 }
 function cabecera(titulo, sub, acciones) {
   return `<div class="cabecera"><div><h1>${titulo}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="acciones">${acciones || ""}</div></div>`;
@@ -961,7 +991,7 @@ function vistaVentas() {
       <td class="tenue">${esc(v.canal || "")}<br><span class="dato">${esc(v.medioPago || "")}</span></td>
       <td class="num">${pesos(v.total)}${Number(v.descuento) ? `<div class="tenue" style="font-size:12px">desc. ${pesos(v.descuento)}</div>` : ""}</td>
       <td><select class="estado ${v.estado === "Pendiente de pago" || v.estado === "Reservada" ? "e-pend" : v.estado === "Entregada" ? "e-entr" : ""}" data-estado-venta="${esc(v.id)}">${opciones(ESTADOS, v.estado)}</select>${v.estado === "Reservada" ? `<div class="tenue" style="font-size:12px">${Number(v.sena) ? "seña " + pesos(v.sena) + " · " : ""}vence ${fechaCorta(v.vence)}</div>` : ""}${(v.cambios || []).length ? `<div class="tenue" style="font-size:12px">${v.cambios.length} cambio${v.cambios.length === 1 ? "" : "s"}</div>` : ""}</td>
-      <td style="white-space:nowrap">${conexion && arcaConf.configurada ? `<button class="btn chico" data-accion="facturar-venta" data-id="${esc(v.id)}" title="Factura electrónica">${facturas.some(f => f.ventaId === v.id) ? "🧾 Ver" : "🧾 Facturar"}</button> ` : ""}${(v.items || []).length && v.estado !== "Reserva vencida" ? `<button class="btn chico" data-accion="cambio-venta" data-id="${esc(v.id)}" title="Cambio de talle o producto">↔ Cambio</button> ` : ""}<button class="icono-btn borrar" title="Borrar venta" aria-label="Borrar venta" data-accion="borrar-venta" data-id="${esc(v.id)}">${ICONO_BORRAR}</button></td>
+      <td style="white-space:nowrap">${conexion && arcaConf.configurada ? `<button class="btn chico" data-accion="facturar-venta" data-id="${esc(v.id)}" title="Factura electrónica">${facturas.some(f => f.ventaId === v.id) ? "🧾 Ver" : "🧾 Facturar"}</button> ` : ""}${(v.items || []).length && v.estado !== "Reserva vencida" ? `<button class="btn chico" data-accion="cambio-venta" data-id="${esc(v.id)}" title="Cambio de talle o producto">↔ Cambio</button> ` : ""}<button class="icono-btn borrar solo-dueno" title="Borrar venta" aria-label="Borrar venta" data-accion="borrar-venta" data-id="${esc(v.id)}">${ICONO_BORRAR}</button></td>
     </tr>`).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.ventas.length ? "No hay ventas con esos filtros." : "Todavía no hay ventas. Tocá «Nueva venta» para registrar la primera."}</div></div>`}`;
 }
 
@@ -974,14 +1004,14 @@ function vistaStock() {
     (!filtros.stockSoloConStock || stockTotal(p) > 0));
   lista.sort((a, c) => normalizar(a.club).localeCompare(normalizar(c.club)) || String(c.temporada || "").localeCompare(String(a.temporada || "")));
   const unidades = lista.reduce((a, p) => a + stockTotal(p), 0);
-  return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<button class="btn" data-accion="importar-productos">⬆ Importar Excel</button> <button class="btn" data-accion="exportar-tiendanube" title="Archivo para la carga masiva de Tiendanube">⬇ Para Tiendanube</button> <button class="btn principal-btn" data-accion="nuevo-producto">+ ${TXT("nuevo")}</button>`) + panelCentralesAgotados() + `
+  return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<span class="solo-dueno"><button class="btn" data-accion="importar-productos">⬆ Importar Excel</button> <button class="btn" data-accion="exportar-tiendanube" title="Archivo para la carga masiva de Tiendanube">⬇ Para Tiendanube</button> <button class="btn principal-btn" data-accion="nuevo-producto">+ ${TXT("nuevo")}</button></span>`) + panelCentralesAgotados() + `
   <div class="filtros">
     <input type="search" id="stockBuscar" placeholder="${rubro() === "calzado" ? "Buscar modelo, marca, artículo…" : rubro() === "ambos" ? "Buscar producto, marca, club…" : "Buscar club, liga, temporada…"}" value="${esc(filtros.stockBuscar)}">
     ${rubro() === "calzado" ? "" : `<select id="stockVersion">${opciones(VERSIONES, filtros.stockVersion, "Todas las versiones")}</select>`}
     <label class="check"><input type="checkbox" id="stockSoloConStock" ${filtros.stockSoloConStock ? "checked" : ""}> Solo con stock</label>
   </div>
   ${lista.length ? `<div class="tabla-envoltura"><table>
-    <thead><tr><th>${rubro() === "indumentaria" ? "Camiseta" : rubro() === "calzado" ? "Modelo" : "Producto"}</th><th>Talles</th><th class="num">Total</th><th class="num">Costo</th><th class="num">Precio</th><th class="num">Margen</th><th></th></tr></thead>
+    <thead><tr><th>${rubro() === "indumentaria" ? "Camiseta" : rubro() === "calzado" ? "Modelo" : "Producto"}</th><th>Talles</th><th class="num">Total</th><th class="num solo-dueno">Costo</th><th class="num">Precio</th><th class="num solo-dueno">Margen</th><th></th></tr></thead>
     <tbody>${lista.map(p => {
       const margen = Number(p.precio) > 0 ? Math.round((Number(p.precio) - Number(p.costo)) / Number(p.precio) * 100) : 0;
       const tl = tallesDe(p).filter(t => (p.tallesActivos || []).includes(t) || Number((p.talles || {})[t]) > 0);
@@ -989,10 +1019,10 @@ function vistaStock() {
       <td><div style="display:flex;gap:10px;align-items:center">${p.imagen ? `<img src="${esc(p.imagen)}" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none">` : ""}<div>${esCalzado(p) ? `<div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.marcaProd || "")}</span></div><div class="tenue" style="font-size:13px">${esc([p.articulo ? "Art. " + p.articulo : "", "Curva " + curvaDe(p).nombre, coloresDe(p).length ? coloresDe(p).length + " colores" : ""].filter(Boolean).join(" · "))}</div>` : `<div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.temporada || "")}</span></div><div class="tenue" style="font-size:13px">${esc([p.modelo, p.version, p.liga, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · ")) || "Completá modelo y versión"}</div>`}</div></div></td>
       <td><div class="talles">${tl.length ? tl.map(t => { const n = Number((p.talles || {})[t]) || 0; return `<span class="chip ${n === 0 ? "cero" : n <= UMBRAL_STOCK_BAJO ? "naranja" : "menta"}">${esc(t)} ${n}</span>`; }).join("") : `<span class="tenue">—</span>`}</div></td>
       <td class="num">${stockTotal(p)}</td>
-      <td class="num">${pesos(p.costo)}</td>
+      <td class="num solo-dueno">${pesos(p.costo)}</td>
       <td class="num">${pesos(p.precio)}</td>
-      <td class="num ${margen < 0 ? "" : "tenue"}" style="${margen < 0 ? "color:var(--naranja)" : ""}">${margen}%</td>
-      <td style="white-space:nowrap"><button class="icono-btn" title="Matriz de talles y colores" aria-label="Matriz de talles y colores" data-accion="matriz-producto" data-id="${esc(p.id)}">▦</button><button class="icono-btn" title="Editar" aria-label="Editar" data-accion="editar-producto" data-id="${esc(p.id)}">${ICONO_EDITAR}</button><button class="icono-btn borrar" title="Borrar" aria-label="Borrar" data-accion="borrar-producto" data-id="${esc(p.id)}">${ICONO_BORRAR}</button></td>
+      <td class="num solo-dueno ${margen < 0 ? "" : "tenue"}" style="${margen < 0 ? "color:var(--naranja)" : ""}">${margen}%</td>
+      <td style="white-space:nowrap"><button class="icono-btn" title="Matriz de talles y colores" aria-label="Matriz de talles y colores" data-accion="matriz-producto" data-id="${esc(p.id)}">▦</button><span class="solo-dueno"><button class="icono-btn" title="Editar" aria-label="Editar" data-accion="editar-producto" data-id="${esc(p.id)}">${ICONO_EDITAR}</button><button class="icono-btn borrar" title="Borrar" aria-label="Borrar" data-accion="borrar-producto" data-id="${esc(p.id)}">${ICONO_BORRAR}</button></span></td>
     </tr>`; }).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.productos.length ? "No hay " + TXT("varios") + " con esos filtros." : rubro() === "calzado" ? "Cargá tu primer modelo con «Nuevo modelo»: marca, artículo, curva, colores y cuántos pares tenés de cada número." : "Cargá tu primera camiseta con «Nueva camiseta»: club, temporada, costo, precio y cuántas tenés de cada talle."}</div></div>`}`;
 }
 
@@ -1196,7 +1226,7 @@ function vistaClientes() {
       <td class="num">${s.n}</td>
       <td class="num">${pesos(s.total)}</td>
       <td class="dato tenue">${s.ultima ? fechaCorta(s.ultima) : "—"}</td>
-      <td style="white-space:nowrap"><button class="icono-btn" title="Editar" aria-label="Editar" data-accion="editar-cliente" data-id="${esc(c.id)}">${ICONO_EDITAR}</button><button class="icono-btn borrar" title="Borrar" aria-label="Borrar" data-accion="borrar-cliente" data-id="${esc(c.id)}">${ICONO_BORRAR}</button></td>
+      <td style="white-space:nowrap"><button class="icono-btn" title="Editar" aria-label="Editar" data-accion="editar-cliente" data-id="${esc(c.id)}">${ICONO_EDITAR}</button><button class="icono-btn borrar solo-dueno" title="Borrar" aria-label="Borrar" data-accion="borrar-cliente" data-id="${esc(c.id)}">${ICONO_BORRAR}</button></td>
     </tr>`).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.clientes.length ? "No hay clientes con esa búsqueda." : "Los clientes se agregan solos al registrar una venta, o podés cargarlos acá."}</div></div>`}`;
 }
 
@@ -1499,7 +1529,7 @@ function modalVenta() {
       <div class="campo solo-encargo"><label>Talle</label><select data-f="talleLibre">${optsTodosTalles}</select></div>
       <div class="campo"><label>Cant.</label><input data-f="cant" type="number" min="1" step="1" value="1"></div>
       <div class="campo"><label>Precio c/u</label><input data-f="precio" type="number" min="0" step="1" value=""></div>
-      <div class="campo solo-encargo"><label>Costo c/u</label><input data-f="costo" type="number" min="0" step="1" value="" placeholder="0"></div>
+      <div class="campo solo-encargo solo-dueno"><label>Costo c/u</label><input data-f="costo" type="number" min="0" step="1" value="" placeholder="0"></div>
       <div class="campo pers"><label>Nombre y número</label><input data-f="pers" placeholder="Opcional, ej.: MESSI 10"></div>
       <button type="button" class="icono-btn borrar" title="Quitar" aria-label="Quitar" data-quitar style="margin-bottom:6px">${ICONO_BORRAR}</button>`;
     cont.appendChild(div);
@@ -1789,6 +1819,7 @@ function modalRespaldo() {
 document.addEventListener("click", e => {
   if (e.target.matches("[data-velo]") || e.target.closest("[data-cerrar]")) { cerrarModal(); return; }
   const b = e.target.closest("[data-accion]"); if (!b) return;
+  if (ROL === "empleado" && ACCIONES_SOLO_DUENO.includes(b.dataset.accion)) { toast("Eso lo hace el dueño desde su usuario.", true); return; }
   const id = b.dataset.id;
   switch (b.dataset.accion) {
     case "nueva-venta":
@@ -1798,7 +1829,7 @@ document.addEventListener("click", e => {
     case "usar-local": try { localStorage.setItem(CLAVE_SIN_CONEXION, "1"); } catch (e) {} setModo("local"); break;
     case "desconectar":
       confirmar("Desconectar este dispositivo", "Este dispositivo deja de usar la planilla. Tus datos siguen guardados en Google Sheets y podés volver a conectarte cuando quieras.", "Desconectar", async () => {
-        conexion = null; grabarConexion(null); ultimoRemoto = "";
+        conexion = null; grabarConexion(null); ultimoRemoto = ""; ROL = "dueno"; USUARIO = ""; empleadosUI = null; aplicarRol(null);
         COLECCIONES.forEach(c => { datos[c] = []; }); guardarLocal();
         modo = "sin-configurar"; pintarEstadoDatos(); render(); toast("Dispositivo desconectado.");
       });
@@ -1926,11 +1957,21 @@ document.addEventListener("input", e => { if (e.target.id === "tnTienda") tnBorr
 document.addEventListener("click", e => {
   const a = e.target.closest("[data-accion]"); if (!a) return;
   if (a.dataset.accion === "quitar-logo") guardarMarcaUI("");
+  if (a.dataset.accion === "demo-rol") { try { localStorage.setItem("tadn_demo_rol", ROL === "empleado" ? "dueno" : "empleado"); } catch (e2) {} location.hash = "conexion"; location.reload(); }
+  if (a.dataset.accion === "emp-quitar") a.closest(".emp-fila").remove();
+  if (a.dataset.accion === "emp-agregar") { empleadosUI = leerFilasEmpleados().map(x => ({ id: x.id, nombre: x.nombre })).concat([{ id: "", nombre: "" }]); render(); }
+  if (a.dataset.accion === "emp-guardar") {
+    const lista = leerFilasEmpleados().filter(x => x.nombre || x.clave);
+    a.disabled = true;
+    llamar({ accion: "empleados", lista }).then(r => { empleadosUI = r.empleados || []; render(); toast("Empleados guardados."); })
+      .catch(e2 => { a.disabled = false; toast("No se pudo guardar: " + (e2.message || "probá de nuevo"), true); });
+  }
   if (a.dataset.accion === "tn-sincronizar") tnSincronizarUI();
   if (a.dataset.accion === "tn-quitar") { if (confirm("¿Desconectar Tiendanube? Tus productos quedan en Tiendanube, solo se deja de sincronizar.")) llamar({ accion: "tiendanubeQuitar" }).then(r => { tnEstadoUI = r.tiendanube; render(); toast("Tiendanube desconectada."); }).catch(e2 => toast("No se pudo desconectar: " + (e2.message || e2), true)); }
   if (a.dataset.accion === "copiar-catalogo") { (navigator.clipboard ? navigator.clipboard.writeText(urlCatalogo()) : Promise.reject()).then(() => toast("Enlace copiado: " + urlCatalogo())).catch(() => toast(urlCatalogo())); }
   if (a.dataset.accion === "colores-originales") { document.getElementById("mmPrincipal").value = ORIGINALES.principal; document.getElementById("mmAcento").value = ORIGINALES.acento; vistaPreviaMarca(); }
 });
+function leerFilasEmpleados() { return [...document.querySelectorAll(".emp-fila")].map(f => ({ id: f.dataset.id, nombre: f.querySelector(".emp-nombre").value.trim(), clave: f.querySelector(".emp-clave").value })); }
 document.addEventListener("submit", async e => {
   if (e.target.id !== "formClave") return;
   e.preventDefault();
@@ -1964,7 +2005,7 @@ document.getElementById("vista").addEventListener("change", async e => {
 });
 
 const VISTAS = ["resumen", "ventas", "stock", "clientes", "gastos", "marca", "conexion"];
-function leerHash() { const h = location.hash.replace("#", ""); vistaActual = VISTAS.includes(h) ? h : "resumen"; render(); }
+function leerHash() { const h = location.hash.replace("#", ""); vistaActual = VISTAS.includes(h) ? h : (ROL === "empleado" ? "ventas" : "resumen"); if (ROL === "empleado" && !VISTAS_EMPLEADO.includes(vistaActual)) { vistaActual = "ventas"; try { history.replaceState(null, "", "#ventas"); } catch (e) {} } render(); }
 window.addEventListener("hashchange", leerHash);
 
 aplicarMarca(marca, false);
