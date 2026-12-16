@@ -647,7 +647,7 @@ function vistaMarca() {
         <p class="tenue" style="font-size:13px;margin:6px 0 0">PNG, JPG o WEBP de hasta 1 MB. Mejor si es cuadrado.</p>
         <div class="campo" style="margin-top:14px"><label for="mmWhatsapp">WhatsApp para el catálogo</label><input id="mmWhatsapp" inputmode="tel" maxlength="20" value="${esc(m.whatsapp || "")}" placeholder="5491112345678 (con 54 y 9, sin 0 ni 15)"></div>
         <div class="campo" style="margin-top:10px"><label for="mmInstagram">Instagram</label><input id="mmInstagram" maxlength="31" value="${esc(m.instagram || "")}" placeholder="usuario, sin @"></div>
-        <div class="campo" style="margin-top:10px"><label for="mmRubro">¿Qué vendés?</label><select id="mmRubro"><option value="indumentaria">Indumentaria</option><option value="calzado"${m.rubro === "calzado" ? " selected" : ""}>Calzado</option><option value="ambos"${m.rubro === "ambos" ? " selected" : ""}>Indumentaria y calzado</option></select></div>
+        <div class="campo" style="margin-top:10px"><label for="mmRubro">¿Qué vendés?</label><select id="mmRubro"><option value="indumentaria">Indumentaria</option><option value="calzado"${m.rubro === "calzado" ? " selected" : ""}>Calzado</option><option value="ambos"${m.rubro === "ambos" ? " selected" : ""}>Indumentaria y calzado (ropa + zapatillas)</option></select></div>
         <div class="campo mm-calz" style="margin-top:10px;${m.rubro === "calzado" || m.rubro === "ambos" ? "" : "display:none"}"><label for="mmCurvas">Curvas de calzado</label><textarea id="mmCurvas" rows="4" style="font-family:var(--mono);font-size:13px">${esc(textoCurvas(curvas()))}</textarea><small class="tenue">Una por línea: «Dama: 34-41», «Hombre: 38-46 medios» (con 38½…), «Dobles: 38/39, 40/41».</small></div>
         <div style="display:flex;gap:10px;margin-top:10px"><div class="campo" style="flex:1"><label for="mmPlazoCambio">Plazo para cambios (días)</label><input id="mmPlazoCambio" type="number" min="0" max="365" value="${esc(m.plazoCambioDias ?? 30)}"></div><div class="campo" style="flex:1"><label for="mmDiasReserva">Las reservas duran (días)</label><input id="mmDiasReserva" type="number" min="1" max="60" value="${esc(m.diasReserva || 3)}"></div></div>
         <div class="campo" style="margin-top:10px"><label for="mmAvisoCat">Aviso en el catálogo (opcional)</label><input id="mmAvisoCat" maxlength="200" value="${esc(m.aviso || "")}" placeholder="Ej.: Envíos a todo el país · Retiro en Palermo"></div>
@@ -795,6 +795,15 @@ async function guardarMarcaUI(logo) {
     const r = !conexion && DEMO ? { marca: { ...marca, ...nueva } } : await llamar({ accion: "guardarMarca", marca: nueva });
     aplicarMarca(r.marca, true); render(); toast("Tu marca quedó guardada.");
   } catch (e) { toast(e.message || "No se pudo guardar la marca.", true); if (btn) btn.disabled = false; }
+}
+
+/** Una tienda de ropa que carga zapatillas pasa sola a "Indumentaria y calzado" (curvas, textos y búsqueda de las dos cosas). */
+async function pasarARopaYCalzado() {
+  const nueva = { ...marca, rubro: "ambos", curvas: (marca && marca.curvas && marca.curvas.length) ? marca.curvas : CURVAS_BASE };
+  try {
+    const r = !conexion ? { marca: nueva } : await llamar({ accion: "guardarMarca", marca: nueva });
+    aplicarMarca(r.marca, true); render(); toast("Listo: tu tienda ahora maneja ropa y calzado. Las curvas de números se ajustan en Mi marca.");
+  } catch (e) {}
 }
 
 /** Achica una foto en el navegador (lado mayor = max px) y la devuelve como JPEG en base64. */
@@ -1282,7 +1291,7 @@ function modalProducto(p) {
   const pAnterior = { ...(p.talles || {}) };
   const marcasProd = [...new Set(datos.productos.map(x => x.marcaProd).filter(Boolean))];
   const optsTipo = (rubro() !== "calzado" || !esCalzado(p) && p.id ? `<option value="adulto"${p.tipoTalle === "adulto" || !p.tipoTalle ? " selected" : ""}>Ropa · adulto</option><option value="nino"${p.tipoTalle === "nino" ? " selected" : ""}>Ropa · niño</option>` : "") +
-    (rubro() !== "indumentaria" || esCalzado(p) ? `<optgroup label="Calzado">${curvas().map(c => `<option value="c:${esc(c.id)}"${p.tipoTalle === "c:" + c.id ? " selected" : ""}>${esc(c.nombre)} (${esc(c.talles[0])}–${esc(c.talles[c.talles.length - 1])})</option>`).join("")}</optgroup>` : "");
+    (`<optgroup label="${rubro() === "calzado" ? "Calzado" : "Calzado y zapatillas"}">${curvas().map(c => `<option value="c:${esc(c.id)}"${p.tipoTalle === "c:" + c.id ? " selected" : ""}>${esc(c.nombre)} (${esc(c.talles[0])}–${esc(c.talles[c.talles.length - 1])})</option>`).join("")}</optgroup>`);
   const ligas = [...new Set(datos.productos.map(x => x.liga).filter(Boolean))];
   const clubes = [...new Set(datos.productos.map(x => x.club).filter(Boolean))];
   const m = abrirModal(`<h2>${nuevo ? TXT("nuevo") : "Editar " + TXT("uno")}</h2>
@@ -1385,7 +1394,7 @@ function modalProducto(p) {
     // Ingresos de stock (para comparar la curva comprada con la vendida)
     const movs = Object.keys(talles).map(t => ({ t, d: (Number(talles[t]) || 0) - (Number(pAnterior[t]) || 0) })).filter(x => x.d > 0)
       .map(x => ({ id: nuevoId(), fecha: hoy(), productoId: obj.id, talle: x.t, cantidad: x.d, motivo: nuevo ? "Alta" : "Ingreso", creado: Date.now() }));
-    try { await Promise.all([guardar("productos", obj)].concat(movs.map(x => guardar("movimientos", x)))); cerrarModal(); toast(nuevo ? (calz ? "Modelo cargado." : "Camiseta cargada.") : "Cambios guardados."); }
+    try { await Promise.all([guardar("productos", obj)].concat(movs.map(x => guardar("movimientos", x)))); cerrarModal(); toast(nuevo ? (calz ? "Modelo cargado." : "Camiseta cargada.") : "Cambios guardados."); if (calz && rubro() === "indumentaria") pasarARopaYCalzado(); }
     catch (e) { btn.disabled = false; errorEscritura(e); }
   };
   m.querySelector("[data-guardar]").addEventListener("click", enviar);
