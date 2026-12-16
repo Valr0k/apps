@@ -254,7 +254,7 @@ function curvaDe(p) { const id = String((p && p.tipoTalle) || ""); if (!id.start
 function esCalzado(p) { return !!curvaDe(p); }
 function rubro() { return (typeof marca !== "undefined" && marca && marca.rubro) || "indumentaria"; }
 // Palabras según el rubro: camiseta / modelo / producto
-function TXT(k) { const r = rubro(); const t = { uno: { indumentaria: "camiseta", calzado: "modelo", ambos: "producto" }, varios: { indumentaria: "camisetas", calzado: "modelos", ambos: "productos" }, nuevo: { indumentaria: "Nueva camiseta", calzado: "Nuevo modelo", ambos: "Nuevo producto" } }; return t[k][r] || t[k].indumentaria; }
+function TXT(k) { const r = rubro(); const t = { uno: { indumentaria: "producto", calzado: "modelo", ambos: "producto" }, varios: { indumentaria: "productos", calzado: "modelos", ambos: "productos" }, nuevo: { indumentaria: "Nuevo producto", calzado: "Nuevo modelo", ambos: "Nuevo producto" } }; return t[k][r] || t[k].indumentaria; }
 function tallesBase(p) { const c = curvaDe(p); if (c) { const extra = Object.keys((p && p.talles) || {}).map(k => String(k).split(" · ").pop()).filter(t => !c.talles.includes(t)); return c.talles.concat([...new Set(extra)]); } return p && p.tipoTalle === "nino" ? TALLES_NINO : TALLES_ADULTO; }
 function coloresDe(p) { return Array.isArray(p && p.colores) ? p.colores.filter(Boolean) : []; }
 // Con colores, cada variante es "Color · Talle" (ej. "Negro · M") y lleva su propio stock
@@ -1032,7 +1032,7 @@ function vistaStock() {
       <td class="num">${pesos(p.precio)}</td>
       <td class="num solo-dueno ${margen < 0 ? "" : "tenue"}" style="${margen < 0 ? "color:var(--naranja)" : ""}">${margen}%</td>
       <td style="white-space:nowrap"><button class="icono-btn" title="Matriz de talles y colores" aria-label="Matriz de talles y colores" data-accion="matriz-producto" data-id="${esc(p.id)}">▦</button><span class="solo-dueno"><button class="icono-btn" title="Editar" aria-label="Editar" data-accion="editar-producto" data-id="${esc(p.id)}">${ICONO_EDITAR}</button><button class="icono-btn borrar" title="Borrar" aria-label="Borrar" data-accion="borrar-producto" data-id="${esc(p.id)}">${ICONO_BORRAR}</button></span></td>
-    </tr>`; }).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.productos.length ? "No hay " + TXT("varios") + " con esos filtros." : rubro() === "calzado" ? "Cargá tu primer modelo con «Nuevo modelo»: marca, artículo, curva, colores y cuántos pares tenés de cada número." : "Cargá tu primera camiseta con «Nueva camiseta»: club, temporada, costo, precio y cuántas tenés de cada talle."}</div></div>`}`;
+    </tr>`; }).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.productos.length ? "No hay " + TXT("varios") + " con esos filtros." : rubro() === "calzado" ? "Cargá tu primer modelo con «Nuevo modelo»: marca, artículo, curva, colores y cuántos pares tenés de cada número." : "Cargá tu primer producto con «Nuevo producto»: club, temporada, costo, precio y cuántas tenés de cada talle."}</div></div>`}`;
 }
 
 /* ---------- Calzado: matriz, talles centrales, curva comprada vs vendida ---------- */
@@ -1394,7 +1394,7 @@ function modalProducto(p) {
     // Ingresos de stock (para comparar la curva comprada con la vendida)
     const movs = Object.keys(talles).map(t => ({ t, d: (Number(talles[t]) || 0) - (Number(pAnterior[t]) || 0) })).filter(x => x.d > 0)
       .map(x => ({ id: nuevoId(), fecha: hoy(), productoId: obj.id, talle: x.t, cantidad: x.d, motivo: nuevo ? "Alta" : "Ingreso", creado: Date.now() }));
-    try { await Promise.all([guardar("productos", obj)].concat(movs.map(x => guardar("movimientos", x)))); cerrarModal(); toast(nuevo ? (calz ? "Modelo cargado." : "Camiseta cargada.") : "Cambios guardados."); if (calz && rubro() === "indumentaria") pasarARopaYCalzado(); }
+    try { await Promise.all([guardar("productos", obj)].concat(movs.map(x => guardar("movimientos", x)))); cerrarModal(); toast(nuevo ? (calz ? "Modelo cargado." : "Producto cargado.") : "Cambios guardados."); if (calz && rubro() === "indumentaria") pasarARopaYCalzado(); }
     catch (e) { btn.disabled = false; errorEscritura(e); }
   };
   m.querySelector("[data-guardar]").addEventListener("click", enviar);
