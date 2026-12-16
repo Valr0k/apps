@@ -202,6 +202,12 @@ body.rol-empleado .solo-dueno{display:none!important}
 const COLECCIONES = ["productos", "ventas", "clientes", "gastos", "movimientos"];
 const TALLES_ADULTO = ["XS", "S", "M", "L", "XL", "XXL", "3XL"];
 const TALLES_NINO = ["4", "6", "8", "10", "12", "14", "16"];
+const TALLES_NUMERO = ["34", "36", "38", "40", "42", "44", "46", "48", "50", "52"];   // jeans, pantalones de vestir
+const TALLES_UNICO = ["Único"];                                                        // gorras, medias, accesorios
+const CATEGORIAS_BASE = ["Camisetas", "Remeras", "Buzos", "Camperas", "Pantalones", "Shorts", "Calzas", "Medias", "Accesorios", "Calzado"];
+function categoriaDe(p) { return String((p && p.categoria) || "").trim() || (esCalzado(p) ? "Calzado" : "Camisetas"); }
+function esCamiseta(p) { return !esCalzado(p) && normalizar(categoriaDe(p)) === "camisetas"; }
+function categoriasUsadas() { return [...new Set(CATEGORIAS_BASE.concat(datos.productos.map(categoriaDe)))]; }
 const MODELOS = ["Titular", "Suplente", "Alternativa", "Arquero", "Entrenamiento", "Retro"];
 const VERSIONES = ["Hincha", "Jugador", "Retro", "Réplica"];
 const CANALES = ["Instagram", "WhatsApp", "Mercado Libre", "Feria / local", "Web", "Otro"];
@@ -255,13 +261,13 @@ function esCalzado(p) { return !!curvaDe(p); }
 function rubro() { return (typeof marca !== "undefined" && marca && marca.rubro) || "indumentaria"; }
 // Palabras según el rubro: camiseta / modelo / producto
 function TXT(k) { const r = rubro(); const t = { uno: { indumentaria: "producto", calzado: "modelo", ambos: "producto" }, varios: { indumentaria: "productos", calzado: "modelos", ambos: "productos" }, nuevo: { indumentaria: "Nuevo producto", calzado: "Nuevo modelo", ambos: "Nuevo producto" } }; return t[k][r] || t[k].indumentaria; }
-function tallesBase(p) { const c = curvaDe(p); if (c) { const extra = Object.keys((p && p.talles) || {}).map(k => String(k).split(" · ").pop()).filter(t => !c.talles.includes(t)); return c.talles.concat([...new Set(extra)]); } return p && p.tipoTalle === "nino" ? TALLES_NINO : TALLES_ADULTO; }
+function tallesBase(p) { const c = curvaDe(p); if (c) { const extra = Object.keys((p && p.talles) || {}).map(k => String(k).split(" · ").pop()).filter(t => !c.talles.includes(t)); return c.talles.concat([...new Set(extra)]); } const t = p && p.tipoTalle; return t === "nino" ? TALLES_NINO : t === "numero" ? TALLES_NUMERO : t === "unico" ? TALLES_UNICO : TALLES_ADULTO; }
 function coloresDe(p) { return Array.isArray(p && p.colores) ? p.colores.filter(Boolean) : []; }
 // Con colores, cada variante es "Color · Talle" (ej. "Negro · M") y lleva su propio stock
 function tallesDe(p) { const c = coloresDe(p), b = tallesBase(p); return c.length ? c.flatMap(col => b.map(t => col + " · " + t)) : b; }
 function listaColores(texto) { return [...new Set(String(texto || "").split(/[,;\n]/).map(x => x.trim().replace(/·/g, "-")).filter(Boolean))].slice(0, 12); }
 function stockTotal(p) { return Object.values(p.talles || {}).reduce((a, b) => a + (Number(b) || 0), 0); }
-function nombreProducto(p) { if (!p) return "Producto eliminado"; if (esCalzado(p)) return [p.marcaProd, p.club, p.articulo ? "art. " + p.articulo : ""].filter(Boolean).join(" · "); return [[p.club, p.temporada].filter(Boolean).join(" "), p.modelo, p.version, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · "); }
+function nombreProducto(p) { if (!p) return "Producto eliminado"; if (esCalzado(p)) return [p.marcaProd, p.club, p.articulo ? "art. " + p.articulo : ""].filter(Boolean).join(" · "); if (!esCamiseta(p)) return [p.club, p.marcaProd, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · "); return [[p.club, p.temporada].filter(Boolean).join(" "), p.modelo, p.version, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · "); }
 function opciones(lista, actual, vacio) {
   return (vacio !== undefined ? `<option value="">${esc(vacio)}</option>` : "") +
     lista.map(v => `<option value="${esc(v)}"${v === actual ? " selected" : ""}>${esc(v)}</option>`).join("");
@@ -458,7 +464,10 @@ function datosDemo() {
     P("Argentina", "2026", "Titular", "Jugador", 42000, 79000, { M: 2, L: 2, XL: 1 }, "Selecciones"),
     P("Real Madrid", "25/26", "Suplente", "Hincha", 30000, 55000, { S: 1, M: 0, L: 2 }, "España"),
     P("Barcelona", "25/26", "Titular", "Hincha", 30000, 55000, { M: 2, L: 1, XL: 0 }, "España"),
-    P("Racing Club", "1967", "Titular", "Retro", 25000, 48000, { M: 1, L: 1 }, "Argentina")
+    P("Racing Club", "1967", "Titular", "Retro", 25000, 48000, { M: 1, L: 1 }, "Argentina"),
+    { ...P("Short de entrenamiento", "", "", "", 9000, 18000, { S: 3, M: 4, L: 2 }), categoria: "Shorts", marcaProd: "Adidas" },
+    { ...P("Buzo con capucha", "", "", "", 22000, 42000, { M: 2, L: 3, XL: 1 }), categoria: "Buzos", marcaProd: "Puma" },
+    { ...P("Jean recto", "", "", "", 26000, 49000, { "38": 2, "40": 3, "42": 1 }), categoria: "Pantalones", tipoTalle: "numero", marcaProd: "Levi's" }
   ];
   ps[0].codigo = "7791234500017";
   const c = [{ id: nuevoId(), nombre: "Juan Pérez", telefono: "1155550001", instagram: "juanp", ciudad: "CABA", notas: "", creado: Date.now() },
@@ -1008,24 +1017,27 @@ function vistaVentas() {
 function vistaStock() {
   const b = normalizar(filtros.stockBuscar);
   let lista = datos.productos.filter(p =>
-    (!b || normalizar([p.club, p.liga, p.temporada, p.modelo, p.version, p.marcaProd, p.articulo, p.codigo].join(" ")).includes(b)) &&
+    (!b || normalizar([p.club, p.liga, p.temporada, p.modelo, p.version, p.marcaProd, p.articulo, p.codigo, categoriaDe(p)].join(" ")).includes(b)) &&
+    (!filtros.stockCategoria || categoriaDe(p) === filtros.stockCategoria) &&
     (!filtros.stockVersion || p.version === filtros.stockVersion) &&
     (!filtros.stockSoloConStock || stockTotal(p) > 0));
   lista.sort((a, c) => normalizar(a.club).localeCompare(normalizar(c.club)) || String(c.temporada || "").localeCompare(String(a.temporada || "")));
   const unidades = lista.reduce((a, p) => a + stockTotal(p), 0);
+  const catsStock = [...new Set(datos.productos.map(categoriaDe))].sort((a, c) => (CATEGORIAS_BASE.indexOf(a) + 1 || 99) - (CATEGORIAS_BASE.indexOf(c) + 1 || 99) || a.localeCompare(c));
   return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<span class="solo-dueno"><button class="btn" data-accion="importar-productos">⬆ Importar Excel</button> <button class="btn" data-accion="exportar-tiendanube" title="Archivo para la carga masiva de Tiendanube">⬇ Para Tiendanube</button> <button class="btn principal-btn" data-accion="nuevo-producto">+ ${TXT("nuevo")}</button></span>`) + panelCentralesAgotados() + `
   <div class="filtros">
     <input type="search" id="stockBuscar" placeholder="${rubro() === "calzado" ? "Buscar modelo, marca, artículo…" : rubro() === "ambos" ? "Buscar producto, marca, club…" : "Buscar club, liga, temporada…"}" value="${esc(filtros.stockBuscar)}">
-    ${rubro() === "calzado" ? "" : `<select id="stockVersion">${opciones(VERSIONES, filtros.stockVersion, "Todas las versiones")}</select>`}
+    ${catsStock.length > 1 ? `<select id="stockCategoria">${opciones(catsStock, filtros.stockCategoria, "Todas las categorías")}</select>` : ""}
+    ${rubro() === "calzado" || !datos.productos.some(esCamiseta) ? "" : `<select id="stockVersion">${opciones(VERSIONES, filtros.stockVersion, "Todas las versiones")}</select>`}
     <label class="check"><input type="checkbox" id="stockSoloConStock" ${filtros.stockSoloConStock ? "checked" : ""}> Solo con stock</label>
   </div>
   ${lista.length ? `<div class="tabla-envoltura"><table>
-    <thead><tr><th>${rubro() === "indumentaria" ? "Camiseta" : rubro() === "calzado" ? "Modelo" : "Producto"}</th><th>Talles</th><th class="num">Total</th><th class="num solo-dueno">Costo</th><th class="num">Precio</th><th class="num solo-dueno">Margen</th><th></th></tr></thead>
+    <thead><tr><th>${rubro() === "calzado" ? "Modelo" : "Producto"}</th><th>Talles</th><th class="num">Total</th><th class="num solo-dueno">Costo</th><th class="num">Precio</th><th class="num solo-dueno">Margen</th><th></th></tr></thead>
     <tbody>${lista.map(p => {
       const margen = Number(p.precio) > 0 ? Math.round((Number(p.precio) - Number(p.costo)) / Number(p.precio) * 100) : 0;
       const tl = tallesDe(p).filter(t => (p.tallesActivos || []).includes(t) || Number((p.talles || {})[t]) > 0);
       return `<tr>
-      <td><div style="display:flex;gap:10px;align-items:center">${p.imagen ? `<img src="${esc(p.imagen)}" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none">` : ""}<div>${esCalzado(p) ? `<div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.marcaProd || "")}</span></div><div class="tenue" style="font-size:13px">${esc([p.articulo ? "Art. " + p.articulo : "", "Curva " + curvaDe(p).nombre, coloresDe(p).length ? coloresDe(p).length + " colores" : ""].filter(Boolean).join(" · "))}</div>` : `<div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.temporada || "")}</span></div><div class="tenue" style="font-size:13px">${esc([p.modelo, p.version, p.liga, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · ")) || "Completá modelo y versión"}</div>`}</div></div></td>
+      <td><div style="display:flex;gap:10px;align-items:center">${p.imagen ? `<img src="${esc(p.imagen)}" alt="" loading="lazy" style="width:40px;height:40px;object-fit:cover;border-radius:8px;flex:none">` : ""}<div>${esCalzado(p) ? `<div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.marcaProd || "")}</span></div><div class="tenue" style="font-size:13px">${esc([catsStock.length > 1 ? "Calzado" : "", p.articulo ? "Art. " + p.articulo : "", "Curva " + curvaDe(p).nombre, coloresDe(p).length ? coloresDe(p).length + " colores" : ""].filter(Boolean).join(" · "))}</div>` : !esCamiseta(p) ? `<div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.marcaProd || "")}</span></div><div class="tenue" style="font-size:13px">${esc([categoriaDe(p), p.articulo ? "Art. " + p.articulo : "", p.tipoTalle === "nino" ? "niño" : "", coloresDe(p).length ? coloresDe(p).length + " colores" : ""].filter(Boolean).join(" · "))}</div>` : `<div><b style="font-weight:600">${esc(p.club)}</b> <span class="dato tenue">${esc(p.temporada || "")}</span></div><div class="tenue" style="font-size:13px">${esc([catsStock.length > 1 ? "Camisetas" : "", p.modelo, p.version, p.liga, p.tipoTalle === "nino" ? "niño" : ""].filter(Boolean).join(" · ")) || "Completá modelo y versión"}</div>`}</div></div></td>
       <td><div class="talles">${tl.length ? tl.map(t => { const n = Number((p.talles || {})[t]) || 0; return `<span class="chip ${n === 0 ? "cero" : n <= UMBRAL_STOCK_BAJO ? "naranja" : "menta"}">${esc(t)} ${n}</span>`; }).join("") : `<span class="tenue">—</span>`}</div></td>
       <td class="num">${stockTotal(p)}</td>
       <td class="num solo-dueno">${pesos(p.costo)}</td>
@@ -1290,12 +1302,13 @@ function modalProducto(p) {
     : { club: "", liga: "", temporada: "", modelo: "Titular", version: "Hincha", tipoTalle: "adulto", talles: {}, tallesActivos: ["S", "M", "L", "XL", "XXL"], costo: "", precio: "", notas: "" });
   const pAnterior = { ...(p.talles || {}) };
   const marcasProd = [...new Set(datos.productos.map(x => x.marcaProd).filter(Boolean))];
-  const optsTipo = (rubro() !== "calzado" || !esCalzado(p) && p.id ? `<option value="adulto"${p.tipoTalle === "adulto" || !p.tipoTalle ? " selected" : ""}>Ropa · adulto</option><option value="nino"${p.tipoTalle === "nino" ? " selected" : ""}>Ropa · niño</option>` : "") +
+  const optsTipo = (rubro() !== "calzado" || !esCalzado(p) && p.id ? `<option value="adulto"${p.tipoTalle === "adulto" || !p.tipoTalle ? " selected" : ""}>Ropa · adulto</option><option value="nino"${p.tipoTalle === "nino" ? " selected" : ""}>Ropa · niño</option><option value="numero"${p.tipoTalle === "numero" ? " selected" : ""}>Ropa · números (34–52)</option><option value="unico"${p.tipoTalle === "unico" ? " selected" : ""}>Talle único</option>` : "") +
     (`<optgroup label="${rubro() === "calzado" ? "Calzado" : "Calzado y zapatillas"}">${curvas().map(c => `<option value="c:${esc(c.id)}"${p.tipoTalle === "c:" + c.id ? " selected" : ""}>${esc(c.nombre)} (${esc(c.talles[0])}–${esc(c.talles[c.talles.length - 1])})</option>`).join("")}</optgroup>`);
   const ligas = [...new Set(datos.productos.map(x => x.liga).filter(Boolean))];
   const clubes = [...new Set(datos.productos.map(x => x.club).filter(Boolean))];
   const m = abrirModal(`<h2>${nuevo ? TXT("nuevo") : "Editar " + TXT("uno")}</h2>
     <form class="form" id="formProducto" autocomplete="off">
+      <div class="campo"><label for="pCategoria">Categoría</label><input id="pCategoria" list="lCategorias" maxlength="30" value="${esc(p.id ? categoriaDe(p) : (p.categoria || (filtros.stockCategoria && filtros.stockCategoria !== "Calzado" ? filtros.stockCategoria : esCalzado(p) ? "Calzado" : "Camisetas")))}" placeholder="Ej.: Remeras, Pantalones"><datalist id="lCategorias">${categoriasUsadas().map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
       <div class="campo"><label for="pTipo">Talles</label><select id="pTipo">${optsTipo}</select></div>
       <div class="campo"><label for="pClub" id="pClubLabel">Club o selección</label><input id="pClub" list="lClubes" required value="${esc(p.club)}" placeholder="Ej.: Boca Juniors"></div>
       <div class="campo solo-calz"><label for="pMarcaProd">Marca</label><input id="pMarcaProd" list="lMarcasProd" value="${esc(p.marcaProd || "")}" placeholder="Ej.: Topper, Nike"></div>
@@ -1322,13 +1335,16 @@ function modalProducto(p) {
     </form>
     <div class="pie-modal"><button class="btn" data-cerrar>Cancelar</button><button class="btn principal-btn" data-guardar>${nuevo ? "Guardar " + TXT("uno") : "Guardar cambios"}</button></div>`);
   const cont = m.querySelector("#pTalles");
+  // Tres formas de cargar: camiseta (club, liga, temporada…), calzado (marca, artículo, curva) u otra prenda (nombre y marca)
   const aplicarModo = () => {
     const calz = m.querySelector("#pTipo").value.startsWith("c:");
-    m.querySelectorAll(".solo-calz").forEach(e => { e.style.display = calz ? "" : "none"; });
-    m.querySelectorAll(".solo-ind").forEach(e => { e.style.display = calz ? "none" : ""; });
-    m.querySelector("#pClubLabel").textContent = calz ? "Modelo" : "Club o selección";
-    m.querySelector("#pClub").placeholder = calz ? "Ej.: Zapatilla Running Pro" : "Ej.: Boca Juniors";
-    m.querySelector("#pClub").setAttribute("list", calz ? "" : "lClubes");
+    const cam = !calz && normalizar(m.querySelector("#pCategoria").value || "Camisetas") === "camisetas";
+    m.querySelectorAll(".solo-calz").forEach(e => { e.style.display = cam ? "none" : ""; });
+    m.querySelectorAll(".solo-ind").forEach(e => { e.style.display = cam ? "" : "none"; });
+    m.querySelector("#pClubLabel").textContent = calz ? "Modelo" : cam ? "Club o selección" : "Nombre del producto";
+    m.querySelector("#pClub").placeholder = calz ? "Ej.: Zapatilla Running Pro" : cam ? "Ej.: Boca Juniors" : "Ej.: Jean recto, Buzo con capucha";
+    m.querySelector("#pClub").setAttribute("list", cam ? "lClubes" : "");
+    const art = m.querySelector("#pArticulo"); if (art) art.closest(".campo").style.display = calz ? "" : cam ? "none" : "";
   };
   aplicarModo();
   const pintarTalles = () => {
@@ -1366,9 +1382,16 @@ function modalProducto(p) {
   });
   let tColores; m.querySelector("#pColores").addEventListener("input", () => { clearTimeout(tColores); tColores = setTimeout(pintarTalles, 350); });
   m.querySelector("[data-escanear-codigo]").addEventListener("click", () => window.Escaner && Escaner.abrir(c => { m.querySelector("#pCodigo").value = c; }));
+  m.querySelector("#pCategoria").addEventListener("input", () => {
+    const esCalzCat = normalizar(m.querySelector("#pCategoria").value) === "calzado", tipo = m.querySelector("#pTipo");
+    if (esCalzCat && !tipo.value.startsWith("c:")) { const op = [...tipo.options].find(o => o.value.startsWith("c:")); if (op) { tipo.value = op.value; tipo.dispatchEvent(new Event("change")); return; } }
+    if (!esCalzCat && tipo.value.startsWith("c:") && m.querySelector("#pCategoria").value.trim()) { tipo.value = "adulto"; tipo.dispatchEvent(new Event("change")); return; }
+    aplicarModo();
+  });
   m.querySelector("#pTipo").addEventListener("change", () => {
     const v = m.querySelector("#pTipo").value, cv = curvaDe({ tipoTalle: v });
-    p = { ...p, tipoTalle: v, talles: {}, tallesActivos: cv ? cv.talles.slice() : v === "nino" ? ["6", "8", "10", "12", "14"] : ["S", "M", "L", "XL", "XXL"] };
+    p = { ...p, tipoTalle: v, talles: {}, tallesActivos: cv ? cv.talles.slice() : v === "nino" ? ["6", "8", "10", "12", "14"] : v === "numero" ? ["38", "40", "42", "44", "46"] : v === "unico" ? ["Único"] : ["S", "M", "L", "XL", "XXL"] };
+    if (cv && normalizar(m.querySelector("#pCategoria").value) !== "calzado") m.querySelector("#pCategoria").value = "Calzado";
     cont.innerHTML = ""; pintarTalles(); aplicarModo();
   });
   const margen = () => {
@@ -1378,15 +1401,17 @@ function modalProducto(p) {
   m.querySelector("#pCosto").addEventListener("input", margen); m.querySelector("#pPrecio").addEventListener("input", margen); margen();
   const enviar = async () => {
     const club = m.querySelector("#pClub").value.trim(), calz = m.querySelector("#pTipo").value.startsWith("c:");
-    if (!club) { avisoEnModal(m, calz ? "Poné el nombre del modelo." : "Poné el nombre del club o la selección."); return; }
+    const categoria = m.querySelector("#pCategoria").value.trim().replace(/^./, x => x.toUpperCase()) || (calz ? "Calzado" : "Camisetas");
+    const cam = !calz && normalizar(categoria) === "camisetas";
+    if (!club) { avisoEnModal(m, calz ? "Poné el nombre del modelo." : cam ? "Poné el nombre del club o la selección." : "Poné el nombre del producto."); return; }
     if (m.querySelector("#pCosto").value === "" || m.querySelector("#pPrecio").value === "") { avisoEnModal(m, "Completá el costo y el precio de venta."); return; }
     const talles = {}, activos = [];
     m.querySelectorAll("[data-talle]").forEach(i => { if (i.value !== "") { talles[i.dataset.talle] = entero(i.value); activos.push(i.dataset.talle); } });
     if (!activos.length) { avisoEnModal(m, "Indicá al menos un talle (aunque sea con 0 unidades)."); return; }
     const obj = {
-      id: nuevo ? nuevoId() : p.id, club, liga: m.querySelector("#pLiga").value.trim(), temporada: m.querySelector("#pTemporada").value.trim(),
-      modelo: calz ? "" : m.querySelector("#pModelo").value, version: calz ? "" : m.querySelector("#pVersion").value, tipoTalle: m.querySelector("#pTipo").value,
-      marcaProd: calz ? m.querySelector("#pMarcaProd").value.trim() : "", articulo: calz ? m.querySelector("#pArticulo").value.trim() : "",
+      id: nuevo ? nuevoId() : p.id, club, categoria, liga: cam ? m.querySelector("#pLiga").value.trim() : "", temporada: cam ? m.querySelector("#pTemporada").value.trim() : "",
+      modelo: cam ? m.querySelector("#pModelo").value : "", version: cam ? m.querySelector("#pVersion").value : "", tipoTalle: m.querySelector("#pTipo").value,
+      marcaProd: cam ? "" : m.querySelector("#pMarcaProd").value.trim(), articulo: cam ? "" : m.querySelector("#pArticulo").value.trim(),
       talles, tallesActivos: activos, colores: listaColores(m.querySelector("#pColores").value), imagen: m.querySelector("#pImagen").value, costo: numero(m.querySelector("#pCosto").value), precio: numero(m.querySelector("#pPrecio").value),
       notas: m.querySelector("#pNotas").value.trim(), creado: p.creado || Date.now(), codigo: m.querySelector("#pCodigo").value.trim(),
     };
@@ -1410,6 +1435,8 @@ function importarCamisetas() {
     titulo: "Importar " + TXT("varios"),
     campos: [
       { clave: "club", nombre: "Club / producto", requerido: true, alias: ["club", "equipo", "seleccion", "producto", "articulo", "descripcion", "nombre"] },
+      { clave: "categoria", nombre: "Categoría (remeras, pantalones…)", alias: ["categoria", "categoría", "rubro", "tipo de prenda", "prenda"] },
+      { clave: "marca", nombre: "Marca", alias: ["marca", "brand"] },
       { clave: "temporada", nombre: "Temporada", alias: ["temporada", "año", "anio", "season"] },
       { clave: "modelo", nombre: "Modelo", alias: ["modelo", "tipo"] },
       { clave: "version", nombre: "Versión", alias: ["version", "calidad"] },
@@ -1435,12 +1462,16 @@ function importarCamisetas() {
         const nino = Object.keys(talles).length && Object.keys(talles).every(t => TALLES_NINO.includes(t));
         const modelo = MODELOS.find(x => normalizar(x) === normalizar(f.modelo)) || (f.modelo ? String(f.modelo).trim() : "Titular");
         const version = VERSIONES.find(x => normalizar(x) === normalizar(f.version)) || (f.version ? String(f.version).trim() : "Hincha");
-        const base = { club, temporada: String(f.temporada || "").trim(), modelo, version, tipoTalle: nino ? "nino" : "adulto" };
+        const catTxt = String(f.categoria || "").trim(), cat = CATEGORIAS_BASE.find(x => normalizar(x) === normalizar(catTxt)) || (catTxt ? catTxt.replace(/^./, x => x.toUpperCase()) : "");
+        const camImp = !cat || normalizar(cat) === "camisetas";
+        const base = camImp ? { club, temporada: String(f.temporada || "").trim(), modelo, version, tipoTalle: nino ? "nino" : "adulto" } : { club, temporada: "", modelo: "", version: "", tipoTalle: nino ? "nino" : Object.keys(talles).length && Object.keys(talles).every(t => TALLES_NUMERO.includes(t)) ? "numero" : "adulto" };
         const codigo = String(f.codigo || "").trim().replace(/\.0+$/, "");
         let p = (codigo && datos.productos.find(x => String(x.codigo || "").trim() === codigo)) || datos.productos.find(x => claveDe(x) === claveDe(base));
         const nuevo = !p;
         if (nuevo) { p = { id: nuevoId(), ...base, liga: String(f.liga || "").trim(), talles: {}, tallesActivos: [], costo: 0, precio: 0, notas: "", creado: Date.now(), codigo: "" }; datos.productos.push(p); }
         if (f.liga) p.liga = String(f.liga).trim();
+        if (cat) p.categoria = cat;
+        if (f.marca) p.marcaProd = String(f.marca).trim();
         if (f.costo !== undefined && f.costo !== "") p.costo = n(f.costo);
         if (f.precio !== undefined && f.precio !== "") p.precio = n(f.precio);
         if (codigo) p.codigo = codigo;
@@ -2009,7 +2040,7 @@ document.getElementById("vista").addEventListener("change", async e => {
     }
     return;
   }
-  if (["mesResumen", "ventasMes", "ventasEstado", "stockVersion", "gastosMes"].includes(t.id)) { filtros[t.id] = t.value; render(); }
+  if (["mesResumen", "ventasMes", "ventasEstado", "stockVersion", "stockCategoria", "gastosMes"].includes(t.id)) { filtros[t.id] = t.value; render(); }
   if (t.id === "stockSoloConStock") { filtros.stockSoloConStock = t.checked; render(); }
 });
 

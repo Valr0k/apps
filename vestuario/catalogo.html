@@ -69,6 +69,7 @@ footer a{color:var(--tenue)}
   <div class="aviso oculto" id="aviso"></div>
   <div class="filtros oculto" id="filtros">
     <input type="search" id="buscar" placeholder="Buscar club, selección, temporada…" aria-label="Buscar">
+    <select id="categoria" aria-label="Categoría" class="oculto"><option value="">Todas las categorías</option></select>
     <select id="liga" aria-label="Liga"><option value="">Todas las ligas</option></select>
     <select id="talle" aria-label="Talle"><option value="">Todos los talles</option></select>
     <select id="orden" aria-label="Orden"><option value="">Ordenar</option><option value="menor">Menor precio</option><option value="mayor">Mayor precio</option></select>
@@ -97,7 +98,10 @@ const colorDe = k => { const p = String(k).split(" · "); return p.length > 1 ? 
 const numTalle = t => { const m = /^(\d+)(½)?/.exec(t); return m ? Number(m[1]) + (m[2] ? .5 : 0) : NaN; };
 const ordenTalle = (a, b) => (ORDEN_TALLES.indexOf(a) + 1 || 99) - (ORDEN_TALLES.indexOf(b) + 1 || 99) || (numTalle(a) - numTalle(b)) || a.localeCompare(b);
 const esCalzado = p => String(p.tipoTalle || "").startsWith("c:");
-const grupoDe = p => esCalzado(p) ? (p.marcaProd || "") : (p.liga || "");
+const categoriaDe = p => String(p.categoria || "").trim() || (esCalzado(p) ? "Calzado" : "Camisetas");
+const esCamiseta = p => !esCalzado(p) && normalizar(categoriaDe(p)) === "camisetas";
+const ORDEN_CAT = ["Camisetas", "Remeras", "Buzos", "Camperas", "Pantalones", "Shorts", "Calzas", "Medias", "Accesorios", "Calzado"];
+const grupoDe = p => esCamiseta(p) ? (p.liga || "") : (p.marcaProd || "");
 const curvaNombre = p => { const c = (marca.curvas || []).find(x => "c:" + x.id === p.tipoTalle); return c ? c.nombre : ""; };
 
 function hexRgb(h) { const m = /^#?([0-9a-f]{6})$/i.exec(h || ""); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
@@ -123,15 +127,19 @@ function aplicarMarca(m) {
 
 function iniciales(p) { return esc(String(p.club || "?").split(/\s+/).slice(0, 2).map(w => w[0]).join("").toUpperCase()); }
 function fotoHtml(p) { return p.imagen ? '<img class="foto" src="' + esc(p.imagen) + '" alt="' + (esCalzado(p) ? "" : "Camiseta ") + esc(p.club) + '" loading="lazy">' : '<div class="sin-foto" aria-hidden="true">' + iniciales(p) + '</div>'; }
-function detalleTexto(p) { if (esCalzado(p)) return [p.marcaProd, curvaNombre(p)].filter(Boolean).join(" · "); return [p.temporada, p.modelo, p.version, p.tipoTalle === "nino" ? "Niño" : ""].filter(Boolean).join(" · "); }
+function detalleTexto(p) { if (esCalzado(p)) return [p.marcaProd, curvaNombre(p)].filter(Boolean).join(" · "); if (!esCamiseta(p)) return [p.marcaProd, categoriaDe(p), p.tipoTalle === "nino" ? "Niño" : ""].filter(Boolean).join(" · "); return [p.temporada, p.modelo, p.version, p.tipoTalle === "nino" ? "Niño" : ""].filter(Boolean).join(" · "); }
 function tallesDisponibles(p) { return [...new Set(Object.keys(p.talles || {}).map(talleDe))].sort(ordenTalle); }
 
 function pintarFiltros() {
   // Zapatos: se agrupan por marca; camisetas: por liga
   const ligas = [...new Set(productos.map(grupoDe).filter(Boolean))].sort();
   const soloCalzado = productos.length && productos.every(esCalzado);
-  $("liga").setAttribute("aria-label", soloCalzado ? "Marca" : "Liga");
-  $("liga").innerHTML = '<option value="">' + (soloCalzado ? "Todas las marcas" : "Todas las ligas") + '</option>' + ligas.map(l => '<option>' + esc(l) + '</option>').join("");
+  const cats = [...new Set(productos.map(categoriaDe))].sort((a, c) => (ORDEN_CAT.indexOf(a) + 1 || 99) - (ORDEN_CAT.indexOf(c) + 1 || 99) || a.localeCompare(c));
+  $("categoria").innerHTML = '<option value="">Todas las categorías</option>' + cats.map(c => '<option>' + esc(c) + '</option>').join("");
+  $("categoria").classList.toggle("oculto", cats.length < 2);
+  const soloCamisetas = productos.length && productos.every(esCamiseta);
+  $("liga").setAttribute("aria-label", soloCamisetas ? "Liga" : soloCalzado ? "Marca" : "Liga o marca");
+  $("liga").innerHTML = '<option value="">' + (soloCamisetas ? "Todas las ligas" : soloCalzado ? "Todas las marcas" : "Todas las ligas y marcas") + '</option>' + ligas.map(l => '<option>' + esc(l) + '</option>').join("");
   $("liga").classList.toggle("oculto", ligas.length < 2);
   const talles = [...new Set(productos.flatMap(tallesDisponibles))].sort(ordenTalle);
   $("talle").innerHTML = '<option value="">' + (soloCalzado ? "Todos los números" : "Todos los talles") + '</option>' + talles.map(t => '<option>' + esc(t) + '</option>').join("");
@@ -139,13 +147,13 @@ function pintarFiltros() {
   $("versiones").innerHTML = versiones.length > 1 ? ['', ...versiones].map(v => '<button class="chip' + (v === version ? ' activa' : '') + '" data-version="' + esc(v) + '">' + (v ? esc(v) : 'Todas') + '</button>').join("") : "";
   $("versiones").classList.toggle("oculto", versiones.length < 2);
   if (soloCalzado) $("buscar").placeholder = "Buscar modelo, marca, artículo…";
-  else if (productos.some(esCalzado)) $("buscar").placeholder = "Buscar producto, marca, club…";
+  else if (!soloCamisetas) $("buscar").placeholder = "Buscar producto, marca, club…";
   $("filtros").classList.remove("oculto");
 }
 
 function pintar() {
-  const b = normalizar($("buscar").value), liga = $("liga").value, talle = $("talle").value, orden = $("orden").value;
-  let lista = productos.filter(p => (!b || normalizar([p.club, p.liga, p.temporada, p.modelo, p.version, p.marcaProd, p.articulo].join(" ")).includes(b)) &&
+  const b = normalizar($("buscar").value), liga = $("liga").value, talle = $("talle").value, orden = $("orden").value, cat = $("categoria").value;
+  let lista = productos.filter(p => (!b || normalizar([p.club, p.liga, p.temporada, p.modelo, p.version, p.marcaProd, p.articulo, categoriaDe(p)].join(" ")).includes(b)) && (!cat || categoriaDe(p) === cat) &&
     (!liga || grupoDe(p) === liga) && (!version || p.version === version) && (!talle || tallesDisponibles(p).includes(talle)));
   if (orden === "menor") lista.sort((a, c) => a.precio - c.precio);
   else if (orden === "mayor") lista.sort((a, c) => c.precio - a.precio);
@@ -193,7 +201,7 @@ function abrir(p) {
 
 $("grilla").addEventListener("click", ev => { const t = ev.target.closest(".tarjeta"); if (t) abrir(productos.find(p => p.id === t.dataset.id)); });
 $("versiones").addEventListener("click", ev => { const c = ev.target.closest(".chip"); if (!c) return; version = c.dataset.version; pintarFiltros(); pintar(); });
-["buscar", "liga", "talle", "orden"].forEach(id => $(id).addEventListener("input", pintar));
+["buscar", "categoria", "liga", "talle", "orden"].forEach(id => $(id).addEventListener("input", pintar));
 $("detalle").addEventListener("click", ev => { if (ev.target === $("detalle")) $("detalle").close(); });
 
 const EJEMPLO = {
@@ -226,9 +234,9 @@ const EJEMPLO_CALZADO = {
   const aplicarCatalogo = r => {
     aplicarMarca(r.marca);
     productos = (r.productos || []).filter(p => p && p.id);
-    const previos = ["liga", "talle"].map(id => $(id) ? $(id).value : "");
+    const previos = ["categoria", "liga", "talle"].map(id => $(id) ? $(id).value : "");
     pintarFiltros();
-    ["liga", "talle"].forEach((id, i) => { const el = $(id); if (el && previos[i] && [...el.options].some(o => o.value === previos[i])) el.value = previos[i]; });
+    ["categoria", "liga", "talle"].forEach((id, i) => { const el = $(id); if (el && previos[i] && [...el.options].some(o => o.value === previos[i])) el.value = previos[i]; });
     pintar();
   };
   try {

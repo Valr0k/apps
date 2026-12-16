@@ -28,7 +28,7 @@ const ESQUEMA = {
     ["talles", "json", "Talles (no editar)"], ["tallesActivos", "json", "Talles que manejo (no editar)"],
     ["notas", "texto", "Notas"], ["creado", "numero", "Creado"], ["codigo", "texto", "Código de barras"],
     ["colores", "json", "Colores (no editar)"], ["imagen", "texto", "Imagen"],
-    ["marcaProd", "texto", "Marca"], ["articulo", "texto", "Código de artículo"]] },
+    ["marcaProd", "texto", "Marca"], ["articulo", "texto", "Código de artículo"], ["categoria", "texto", "Categoría"]] },
   ventas: { hoja: "Ventas", campos: [
     ["id", "texto", "ID"], ["fecha", "texto", "Fecha"], ["clienteNombre", "texto", "Cliente"], ["clienteId", "texto", "ID cliente"],
     ["detalle", "texto", "Detalle"], ["unidades", "numero", "Unidades"], ["total", "numero", "Total"],
@@ -226,7 +226,7 @@ function catalogoPublico(slug) {
   const productos = leerColeccion("productos").map(p => {
     const talles = {};
     Object.keys(p.talles || {}).forEach(t => { const c = Math.floor(Number(p.talles[t]) || 0); if (c > 0) talles[t] = c; });
-    return { id: p.id, club: p.club, liga: p.liga, temporada: p.temporada, modelo: p.modelo, version: p.version, tipoTalle: p.tipoTalle,
+    return { id: p.id, club: p.club, categoria: p.categoria || "", liga: p.liga, temporada: p.temporada, modelo: p.modelo, version: p.version, tipoTalle: p.tipoTalle,
       marcaProd: p.marcaProd || "", articulo: p.articulo || "", tallesActivos: Array.isArray(p.tallesActivos) ? p.tallesActivos.slice(0, 300) : [],
       precio: Number(p.precio) || 0, talles: talles, colores: Array.isArray(p.colores) ? p.colores : [], imagen: /^https:\/\/lh3\.googleusercontent\.com\//.test(p.imagen || "") ? p.imagen : "" };
   }).filter(p => Object.keys(p.talles).length && p.precio > 0);
