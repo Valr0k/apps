@@ -63,10 +63,10 @@ const MESES_EN_PLANILLA = 3;
 const PREFIJO_ARCHIVO = 'Archivo ventas ';
 
 // Qué puede hacer cada rol (administración puede todo)
-const ACCIONES_CAJA = ['datosVenta', 'registrarVenta', 'misVentas', 'resumenCaja', 'enviarCierre', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket'];
+const ACCIONES_CAJA = ['datosVenta', 'registrarVenta', 'misVentas', 'resumenCaja', 'enviarCierre', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket', 'registrarConteo'];
 const PERMISOS = {
   gerente: ['datosVenta', 'registrarVenta', 'misVentas', 'resumenCaja', 'enviarCierre', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket'],
-  empleado: ['datosVenta', 'registrarVenta', 'misVentas', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket']
+  empleado: ['registrarConteo', 'datosVenta', 'registrarVenta', 'misVentas', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket']
 };
 
 const NOMBRE_ROL = { admin: 'Administración', gerente: 'Gerente', empleado: 'Empleado' };
@@ -112,6 +112,7 @@ const ESQUEMA = {
       ['montoMercadoPago', 'Monto Mercado Pago', 'numero'],   // cuánto por Mercado Pago
       ['cierre', 'Cierre', 'texto'],             // ID del cierre de caja que la incluyó
       ['retiro', 'Retiro empleado', 'texto'],    // ID del retiro del empleado que la incluyó
+      ['conteo', 'Conteo', 'texto'],             // ID del conteo de efectivo que la incluyó (modo conteo)
       ['registrado', 'Registrado', 'fechaHora']
     ]
   },
@@ -147,6 +148,22 @@ const ESQUEMA = {
       ['id', 'ID', 'texto'],
       ['palabra', 'Palabra clave', 'texto'],
       ['categoria', 'Categoría', 'texto'],
+      ['registrado', 'Registrado', 'fechaHora']
+    ]
+  },
+  // Conteo de efectivo (modo "Conteo de caja"): el empleado o administración deja una caja inicial y separa el resto
+  conteos: {
+    hoja: 'Conteos de efectivo',
+    columnas: [
+      ['id', 'ID', 'texto'],
+      ['fecha', 'Fecha', 'fecha'],
+      ['hora', 'Hora', 'texto'],
+      ['conto', 'Contó', 'texto'],
+      ['rol', 'Rol', 'texto'],
+      ['cajaInicial', 'Caja inicial', 'numero'],      // lo que queda en la caja para seguir vendiendo
+      ['separado', 'Efectivo separado', 'numero'],    // el resto, contado y apartado
+      ['salidas', 'Salió de la caja', 'numero'],      // pagos a proveedores, gastos o retiros hechos con plata de la caja
+      ['detalle', 'Detalle de lo que salió', 'texto'],
       ['registrado', 'Registrado', 'fechaHora']
     ]
   },
@@ -410,7 +427,7 @@ function procesarPedido(pedido) {
     const esLectura = LECTURAS_CACHEABLES.indexOf(pedido.accion) !== -1;
     let claveLect = '';
     if (esLectura) {
-      claveLect = cacheClave_(ambitoCache, [pedido.accion, sesion.rol, sesion.nombre, sesion.equipo || '', pedido.mes || '', pedido.desde || '', pedido.hasta || '', pedido.cliente || '', pedido.cierre || '']);
+      claveLect = cacheClave_(ambitoCache, [pedido.accion, sesion.rol, sesion.nombre, sesion.equipo || '', pedido.mes || '', pedido.desde || '', pedido.hasta || '', pedido.cliente || '', pedido.cierre || '', pedido.conteo || '']);
       const guardado = cacheLeer_(claveLect);
       if (guardado) return { ok: true, datos: guardado.v, cache: true };
     }
@@ -428,6 +445,7 @@ function procesarPedido(pedido) {
         case 'saldosFiado': resultado = saldosFiado(); break;
         case 'cobrarFiado': resultado = cobrarFiado(pedido.datos, sesion); break;
         case 'facturarTicket': resultado = facturarTicket(pedido.datos || {}, sesion); break;
+        case 'registrarConteo': resultado = registrarConteo(pedido.datos, sesion); break;
       }
     } else {
       resultado = accionAdmin(pedido, sesion);   // solo llega acá administración
@@ -451,7 +469,8 @@ function accionAdmin(pedido, sesion) {
     case 'listarTodo': return listarTodo();
     case 'ventasDelMes': return ventasDelMes(pedido.mes);
     case 'ventasPorDia': return ventasPorDia(pedido.desde, pedido.hasta);
-    case 'ventasPorTurno': return ventasPorTurno(pedido.cierre);
+    case 'ventasPorTurno': return ventasPorTurno(pedido.cierre, pedido.conteo);
+    case 'modoCaja': return cambiarModoCaja(pedido.modo);
     case 'crear': return conCandado(function () {
       const creado = crearRegistro(pedido.tipo, pedido.datos);
       // Producto cargado a mano: aprende la palabra clave igual que en las ventas
@@ -637,10 +656,10 @@ function datosVenta() {
   productos.concat(palabras).forEach(function (x) {
     if (x.categoria && categorias.indexOf(x.categoria) === -1) categorias.push(x.categoria);
   });
-  // Caja inicial del turno (lo separado en el último cierre): la ven todos, también el empleado
-  const ultimo = ultimoCierre();
+  // Caja inicial del turno (último cierre o último conteo, lo más reciente): la ven todos, también el empleado
+  const caja = cajaInicialActual_();
   return { productos: productos, palabras: palabras, categorias: categorias, medios: MEDIOS_VENTA,
-    cajaInicial: ultimo ? ultimo.fondoSiguiente : 0, ultimoCierre: ultimo ? ultimo.registrado : '',
+    cajaInicial: caja.monto, ultimoCierre: caja.desde, origenCaja: caja.origen, modoCaja: modoCaja(),
     clientesFiado: saldosFiado().map(function (c) { return c.cliente; }),
     arca: (function () { const c = leerArca(); return c && c.cert && c.clave ? { activa: true, automatica: !!c.automatica, emisor: emisorFactura() } : { activa: false }; })() };
 }
@@ -707,6 +726,7 @@ function registrarVenta(datos, sesion) {
     });
     const palabras = leerTodos('palabras');
     const ahora = momentoReal(datos.momento);
+    const conteoAtrasado = conteoDeVentaAtrasada_(ahora);
     const zona = zonaHoraria();
     const fecha = Utilities.formatDate(ahora, zona, 'yyyy-MM-dd');
     const hora = Utilities.formatDate(ahora, zona, 'HH:mm');
@@ -739,7 +759,8 @@ function registrarVenta(datos, sesion) {
         vendedor: sesion.nombre, rol: NOMBRE_ROL[sesion.rol],
         producto: producto.nombre, categoria: producto.categoria,
         cantidad: cantidad, precio: precio, subtotal: subtotal, medio: datos.medio,
-        montoEfectivo: efectivoPorLinea[indice], montoMercadoPago: datos.medio === 'Fiado' ? 0 : redondear(subtotal - efectivoPorLinea[indice])
+        montoEfectivo: efectivoPorLinea[indice], montoMercadoPago: datos.medio === 'Fiado' ? 0 : redondear(subtotal - efectivoPorLinea[indice]),
+        conteo: conteoAtrasado
       }, ahora);
     });
     if (clienteFiado) {
@@ -758,9 +779,11 @@ function registrarVenta(datos, sesion) {
  *  - gerente: todas las que todavía no entraron en un cierre de caja
  */
 function misVentas(sesion) {
+  const enConteo = sesion.rol === 'empleado' && modoCaja() === 'conteo';
   const lineas = leerTodos('ventas').filter(function (v) {
-    if (sesion.rol === 'empleado') return v.rol === NOMBRE_ROL.empleado && v.vendedor === sesion.nombre && !v.retiro;
-    return !v.cierre;
+    // empleado: desde su último "me retiro"; en modo conteo, además arranca de cero después de cada conteo (o cierre)
+    if (sesion.rol === 'empleado') return v.rol === NOMBRE_ROL.empleado && v.vendedor === sesion.nombre && !v.retiro && !v.conteo && !(enConteo && v.cierre);
+    return sinTurno_(v);
   });
   const tickets = {};
   const orden = [];
@@ -815,7 +838,7 @@ function totalizar(lineas) {
  */
 const CODIGO_DEMO = 'demo';
 const CLAVE_DEMO = 'demo1234';
-const ACCIONES_BLOQUEADAS_DEMO = ['guardarConfiguracion', 'subirLogo', 'crearSucursal', 'abrirSucursal', 'archivarAhora', 'arcaGuardar', 'arcaProbar', 'facturarTicket', 'notaCreditoTicket'];
+const ACCIONES_BLOQUEADAS_DEMO = ['modoCaja', 'guardarConfiguracion', 'subirLogo', 'crearSucursal', 'abrirSucursal', 'archivarAhora', 'arcaGuardar', 'arcaProbar', 'facturarTicket', 'notaCreditoTicket'];
 
 function prepararDemo() {
   if (!MODO_MULTI) throw new Error('La demo es para el modo de varios kioscos');
@@ -875,24 +898,28 @@ function restaurarDemoDatos_() {
       ['Pilas AA x2', 'VARIOS', 2500, 0, '', 1500], ['Carga SUBE', 'SERVICIOS', 1000, 0, '', 0]
     ];
     escribirLote('productos', productos.map(function (p) { return { nombre: p[0], categoria: p[1], precio: p[2], stock: p[3], codigo: p[4], costo: p[5] }; }));
-    const ventas = [], cierres = [];
-    // Ventas de los últimos 20 días (las viejas ya están en cierres)
+    const ventas = [], cierres = [], conteos = [];
+    // Ventas de los últimos 20 días: las viejas entraron en cierres; las de los últimos 3 días, en conteos de efectivo (para ver la tabla)
     const medios = ['Efectivo', 'Efectivo', 'Mercado Pago', 'Efectivo', 'Mercado Pago'];
     let semilla = 7;
     const azar = function (n) { semilla = (semilla * 9301 + 49297) % 233280; return Math.floor(semilla / 233280 * n); };
     for (let d = 20; d >= 0; d--) {
       const cantidad = 6 + azar(8);
+      let efectivoDia = 0;
       for (let v = 0; v < cantidad; v++) {
         const p = productos[azar(productos.length - 1)], cant = 1 + azar(2), medio = medios[azar(medios.length)];
         const sub = p[2] * cant;
+        if (medio === 'Efectivo') efectivoDia += sub;
         ventas.push({ ticket: 'demo-' + d + '-' + v, fecha: dia(d), hora: String(8 + azar(13)).padStart(2, '0') + ':' + String(azar(60)).padStart(2, '0'),
           vendedor: v % 2 ? 'Lucía' : 'Martín', rol: v % 2 ? 'Empleado' : 'Gerente', producto: p[0], categoria: p[1], cantidad: cant, precio: p[2], subtotal: sub,
-          medio: medio, montoEfectivo: medio === 'Efectivo' ? sub : 0, montoMercadoPago: medio === 'Efectivo' ? 0 : sub, cierre: d > 0 ? 'cierre-demo-' + d : '' });
+          medio: medio, montoEfectivo: medio === 'Efectivo' ? sub : 0, montoMercadoPago: medio === 'Efectivo' ? 0 : sub, cierre: d > 3 ? 'cierre-demo-' + d : '', conteo: d > 0 && d <= 3 ? 'conteo-demo-' + d : '' });
       }
-      if (d > 0) cierres.push({ id: 'cierre-demo-' + d, fecha: dia(d), turno: 'Noche', responsable: 'Martín', fondoInicial: 5000,
-        efectivoContado: 5000, efectivoResto: 0, diferencia: d % 6 === 0 ? -200 : 0, fondoSiguiente: 5000, estado: d < 3 ? 'Sin revisar' : 'Revisado', origen: 'Gerente', observaciones: '' });
+      if (d > 0 && d <= 3) conteos.push({ id: 'conteo-demo-' + d, fecha: dia(d), hora: '21:' + String(10 + d * 7), conto: 'Lucía', rol: 'Empleado',
+        cajaInicial: 5000, separado: efectivoDia - (d === 2 ? 300 : 0), salidas: 0, detalle: '', registrado: new Date(ahora.getTime() - d * 864e5) });
+      if (d > 3) cierres.push({ id: 'cierre-demo-' + d, fecha: dia(d), turno: 'Noche', responsable: 'Martín', fondoInicial: 5000,
+        efectivoContado: 5000, efectivoResto: 0, diferencia: d % 6 === 0 ? -200 : 0, fondoSiguiente: 5000, estado: d < 6 ? 'Sin revisar' : 'Revisado', origen: 'Gerente', observaciones: '' });
     }
-    escribirLote('ventas', ventas); escribirLote('cierres', cierres);
+    escribirLote('ventas', ventas); escribirLote('cierres', cierres); escribirLote('conteos', conteos);
     // Fiados
     crearRegistro('fiados', { fecha: dia(5), hora: '18:20', cliente: 'Don José (vecino)', tipo: 'Fiado', monto: 6200, ticket: 'demo-f1', detalle: '2 × Coca-Cola 500 ml, 1 × Marlboro Box 20', usuario: 'Lucía' });
     crearRegistro('fiados', { fecha: dia(2), hora: '10:05', cliente: 'Don José (vecino)', tipo: 'Pago', monto: 3000, medio: 'Efectivo', ticket: 'demo-cf1', detalle: '', usuario: 'Martín' });
@@ -1106,15 +1133,18 @@ function numeroImportado(v) {
 function resumenCaja(sesion) {
   const ultimo = ultimoCierre();
   // El gerente cuenta "a ciegas": solo recibe la caja inicial, nunca lo vendido ni lo esperado
+  const caja = cajaInicialActual_();
   if (sesion && sesion.rol === 'gerente') {
-    return { cajaInicial: ultimo ? ultimo.fondoSiguiente : 0, hayCierreAnterior: !!ultimo, ultimoCierre: ultimo ? ultimo.registrado : '' };
+    return { cajaInicial: caja.monto, hayCierreAnterior: !!ultimo || caja.origen === 'conteo', ultimoCierre: caja.desde };
   }
-  const pendientes = leerTodos('ventas').filter(function (v) { return !v.cierre; });
+  const pendientes = leerTodos('ventas').filter(sinTurno_);
   const resumen = totalizar(pendientes);
+  resumen.modoCaja = modoCaja();
   // Caja inicial = lo que se separó en el último cierre
-  resumen.cajaInicial = ultimo ? ultimo.fondoSiguiente : 0;
-  resumen.hayCierreAnterior = !!ultimo;
-  resumen.ultimoCierre = ultimo ? ultimo.registrado : '';
+  resumen.cajaInicial = caja.monto;
+  resumen.origenCaja = caja.origen;
+  resumen.hayCierreAnterior = !!ultimo || caja.origen === 'conteo';
+  resumen.ultimoCierre = caja.desde;
   resumen.fondoSugerido = resumen.cajaInicial;   // compatibilidad con versiones anteriores de la página
   resumen.desde = pendientes.length ? pendientes[0].fecha + ' ' + pendientes[0].hora : '';
   return resumen;
@@ -1148,12 +1178,13 @@ function enviarCierre(datos, sesion) {
     }
     const hojaVentas = obtenerHoja('ventas');
     const mapaVentas = mapaColumnas(hojaVentas);
-    const pendientes = leerConFilas('ventas', hojaVentas, mapaVentas).filter(function (x) { return !x.registro.cierre; });
+    const pendientes = leerConFilas('ventas', hojaVentas, mapaVentas).filter(function (x) { return sinTurno_(x.registro); });
     const t = totalizar(pendientes.map(function (x) { return x.registro; }));
     const ahora = new Date();
 
-    const anterior = ultimoCierre();
-    const cajaInicial = anterior ? redondear(Number(anterior.fondoSiguiente) || 0) : n('fondoInicial');  // el primer cierre la tipea
+    const anterior = ultimoCierre(), caja = cajaInicialActual_();
+    // caja inicial: lo último que quedó (cierre o conteo); el primer cierre de todos la tipea
+    const cajaInicial = anterior || caja.origen === 'conteo' ? redondear(caja.monto) : n('fondoInicial');
     const separado = n('fondoSiguiente');
     const resto = conResto ? n('efectivoResto') : redondear(n('efectivoContado') - separado);
     const contadoTotal = redondear(separado + resto);
@@ -1299,6 +1330,8 @@ function listarTodo() {
   Object.keys(ESQUEMA).forEach(function (tipo) {
     if (tipo !== 'ventas') salida[tipo] = leerTodos(tipo);   // las ventas se piden por mes
   });
+  salida.modoCaja = modoCaja();
+  salida.ventasConteos = salida.conteos.length ? ventasPorConteo() : {};
   return salida;
 }
 
@@ -1311,14 +1344,15 @@ function ventasDelMes(mes) {
  * Ventas de un turno de caja: las que quedaron marcadas con ese cierre ('' = turno actual, todavía sin cierre).
  * Si el cierre es de hace varios meses, sus ventas pueden estar en "Archivo ventas AAAA" (ese año y el anterior).
  */
-function ventasPorTurno(idCierre) {
-  idCierre = String(idCierre || '');
+function ventasPorTurno(idCierre, idConteo) {
+  idCierre = String(idCierre || ''); idConteo = String(idConteo || '');
   const actuales = leerTodos('ventas');
-  if (!idCierre) return actuales.filter(function (v) { return !v.cierre; });
-  const cierre = leerTodos('cierres').find(function (c) { return c.id === idCierre; });
-  if (!cierre) throw new Error('No encontramos ese cierre de caja');
-  const lista = actuales.filter(function (v) { return v.cierre === idCierre; });
-  const fecha = String(cierre.fecha || '').slice(0, 10), corte = fechaCorteArchivo();
+  if (!idCierre && !idConteo) return actuales.filter(sinTurno_);
+  const campo = idConteo ? 'conteo' : 'cierre', id = idConteo || idCierre;
+  const evento = leerTodos(idConteo ? 'conteos' : 'cierres').find(function (c) { return c.id === id; });
+  if (!evento) throw new Error(idConteo ? 'No encontramos ese conteo de efectivo' : 'No encontramos ese cierre de caja');
+  const lista = actuales.filter(function (v) { return v[campo] === id; });
+  const fecha = String(evento.fecha || '').slice(0, 10), corte = fechaCorteArchivo();
   // un turno que terminó hasta un mes después del corte puede tener ventas ya archivadas
   const mesDespues = Number(corte.slice(5, 7)) === 12 ? (Number(corte.slice(0, 4)) + 1) + '-01-01' : corte.slice(0, 5) + ('0' + (Number(corte.slice(5, 7)) + 1)).slice(-2) + '-01';
   if (fecha && fecha < mesDespues) {
@@ -1328,11 +1362,97 @@ function ventasPorTurno(idCierre) {
       const hoja = hojaArchivo(String(anio), null, false);
       if (!hoja) return;
       leerConFilas('ventas', hoja, mapaColumnas(hoja)).forEach(function (x) {
-        if (x.registro.cierre === idCierre && !vistos[x.registro.id]) { vistos[x.registro.id] = true; lista.push(x.registro); }
+        if (x.registro[campo] === id && !vistos[x.registro.id]) { vistos[x.registro.id] = true; lista.push(x.registro); }
       });
     });
   }
   return lista;
+}
+
+/** Venta del turno en curso: todavía no entró en un cierre ni en un conteo. */
+function sinTurno_(v) { return !v.cierre && !v.conteo; }
+
+/* ───────────────────────── Modo de caja: cierre o conteo ─────────────────────────
+ * Cada kiosco (y cada sucursal) elige cómo controla la plata:
+ *  - "cierre": el gerente o administración cierran la caja (como siempre).
+ *  - "conteo": el empleado (o administración) cuenta el efectivo: deja una caja inicial y separa el resto.
+ * Las ventas quedan marcadas con el cierre o con el conteo que las incluyó, nunca con los dos.
+ */
+function modoCaja() { return almacen().getProperty('modoCaja') === 'conteo' ? 'conteo' : 'cierre'; }
+function cambiarModoCaja(modo) {
+  modo = modo === 'conteo' ? 'conteo' : 'cierre';
+  if (modo !== modoCaja()) {
+    almacen().setProperty('modoCaja', modo);
+    almacen().setProperty('modoCajaDesde', Utilities.formatDate(new Date(), zonaHoraria(), "yyyy-MM-dd HH:mm:ss"));
+  }
+  return { modoCaja: modo, desde: almacen().getProperty('modoCajaDesde') || '' };
+}
+
+/**
+ * Conteo de efectivo. datos = { id, cajaInicial, monto, salidas?, detalle?, momento? }
+ * Marca con este conteo todas las ventas que todavía no tenían cierre ni conteo. Si llega dos veces, no se duplica.
+ */
+function registrarConteo(datos, sesion) {
+  datos = datos || {};
+  const numero = function (k, obligatorio) {
+    const v = datos[k];
+    if (v === '' || v === undefined || v === null) { if (obligatorio) throw new Error(k === 'cajaInicial' ? 'Falta la caja inicial (lo que queda en la caja)' : 'Falta el efectivo separado'); return 0; }
+    const x = Number(v);
+    if (!isFinite(x) || x < 0) throw new Error('Los montos tienen que ser números de 0 para arriba');
+    return redondear(x);
+  };
+  const cajaInicial = numero('cajaInicial', true), separado = numero('monto', true), salidas = numero('salidas', false);
+  return conCandado(function () {
+    const hojaConteos = obtenerHoja('conteos');
+    if (datos.id) {
+      const fila = buscarFila(hojaConteos, mapaColumnas(hojaConteos), String(datos.id), false);
+      if (fila) return { id: String(datos.id), yaRegistrado: true };
+    }
+    const ahora = momentoReal(datos.momento), zona = zonaHoraria();
+    const conteo = crearRegistro('conteos', {
+      id: datos.id ? String(datos.id) : '', fecha: Utilities.formatDate(ahora, zona, 'yyyy-MM-dd'), hora: Utilities.formatDate(ahora, zona, 'HH:mm'),
+      conto: sesion.nombre, rol: NOMBRE_ROL[sesion.rol], cajaInicial: cajaInicial, separado: separado, salidas: salidas,
+      detalle: String(datos.detalle || '').slice(0, 300)
+    }, ahora);
+    const hojaVentas = obtenerHoja('ventas'), mapaVentas = mapaColumnas(hojaVentas);
+    const pendientes = leerConFilas('ventas', hojaVentas, mapaVentas).filter(function (x) { return sinTurno_(x.registro); });
+    marcarFilas(hojaVentas, mapaVentas, 'Conteo', pendientes.map(function (x) { return x.fila; }), conteo.id);
+    return { id: conteo.id, ventas: pendientes.length };
+  });
+}
+
+/**
+ * Una venta cargada sin internet que se sube DESPUÉS de un conteo, pero que se hizo antes, va a ese conteo
+ * (el primero registrado a la misma hora o después de la venta). Con internet no hace falta leer nada.
+ */
+function conteoDeVentaAtrasada_(ahora) {
+  if (Date.now() - ahora.getTime() < 60 * 1000 || modoCaja() !== 'conteo') return '';
+  const momento = Utilities.formatDate(ahora, zonaHoraria(), 'yyyy-MM-dd HH:mm');
+  const conteos = leerTodos('conteos').filter(function (c) { return String(c.registrado) >= momento; })
+    .sort(function (a, b) { return String(a.registrado).localeCompare(String(b.registrado)); });
+  return conteos.length ? conteos[0].id : '';
+}
+
+/** Totales de cada conteo: { idConteo: { efectivo (con puchos y cobros de fiado), mercadoPago, ventas, cantidad } } */
+function ventasPorConteo() {
+  const grupos = {};
+  leerTodos('ventas').forEach(function (v) { if (v.conteo) (grupos[v.conteo] = grupos[v.conteo] || []).push(v); });
+  const salida = {};
+  Object.keys(grupos).forEach(function (id) {
+    const t = totalizar(grupos[id]);
+    salida[id] = { efectivo: redondear(t.efectivo + t.puchosEfectivo), mercadoPago: redondear(t.mercadoPago + t.puchosMercadoPago),
+      ventas: redondear(t.efectivo + t.puchosEfectivo + t.mercadoPago + t.puchosMercadoPago), cantidad: t.cantidadVentas };
+  });
+  return salida;
+}
+
+/** Caja inicial del turno: lo más reciente entre lo separado en el último cierre y la caja que quedó en el último conteo. */
+function cajaInicialActual_() {
+  const cierre = ultimoCierre();
+  const conteos = leerTodos('conteos').sort(function (a, b) { return String(a.registrado).localeCompare(String(b.registrado)); });
+  const conteo = conteos[conteos.length - 1] || null;
+  if (conteo && (!cierre || String(conteo.registrado) >= String(cierre.registrado))) return { monto: Number(conteo.cajaInicial) || 0, desde: conteo.registrado, origen: 'conteo' };
+  return { monto: cierre ? Number(cierre.fondoSiguiente) || 0 : 0, desde: cierre ? cierre.registrado : '', origen: 'cierre' };
 }
 
 /** Totales por día (para los gráficos): [{ fecha, efectivo, mercadoPago, puchosEfectivo, puchosMercadoPago, total, cantidadVentas }] */
@@ -1619,12 +1739,12 @@ function archivarVentasViejas() {
     const rango = hoja.getRange(2, 1, ultimaFila - 1, ancho);
     const valores = rango.getValues();
     const formatos = rango.getNumberFormats();
-    const iFecha = mapa['Fecha'], iCierre = mapa['Cierre'], iId = mapa['ID'];
+    const iFecha = mapa['Fecha'], iCierre = mapa['Cierre'], iConteo = mapa['Conteo'], iId = mapa['ID'];
 
     const porAnio = {};       // { '2026': [{ valores, formatos }] }
     const filasAMover = [];   // números de fila en "Ventas"
     valores.forEach(function (fila, i) {
-      if (!fila[iId] || !fila[iCierre]) return;     // sin cierre todavía: se queda
+      if (!fila[iId] || (!fila[iCierre] && !(iConteo !== undefined && fila[iConteo]))) return;     // sin cierre ni conteo todavía: se queda
       const fecha = valorDesdeHoja(fila[iFecha], 'fecha', zona);
       if (!fecha || fecha >= corte) return;
       (porAnio[fecha.slice(0, 4)] = porAnio[fecha.slice(0, 4)] || []).push({ valores: fila, formatos: formatos[i] });

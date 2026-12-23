@@ -16,3 +16,4 @@ const t = P('listarTodo'); console.log('productos', t.datos.productos.length, 'f
 console.log('caja', JSON.stringify(P('resumenCaja').datos).slice(0, 200));
 console.log('saldos', JSON.stringify(P('saldosFiado').datos));
 console.log('2da vez', ex.prepararDemo());
+{ const t2 = P('listarTodo').datos; console.log('conteos demo', t2.conteos.length, Object.keys(t2.ventasConteos).length, t2.modoCaja, JSON.stringify(P('modoCaja', { modo: 'conteo' })).slice(0, 80)); }

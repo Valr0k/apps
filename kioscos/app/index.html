@@ -129,6 +129,15 @@ window.addEventListener("load", function() {
 
    
   .no-rol { display: none !important; }
+  /* Modo de caja y conteos */
+  .segmentado { display: inline-flex; border: 1px solid var(--borde, #d8dde6); border-radius: 12px; overflow: hidden; flex-wrap: wrap; }
+  .segmentado button { border: 0; background: #fff; padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; color: var(--suave, #5a6577); }
+  .segmentado button.activo { background: var(--primario, #226db4); color: #fff; }
+  #vista-caja.ver-conteo > .tarjeta:not(.sub-conteo):not(#tarjetaModoCaja) { display: none !important; }
+  #vista-caja:not(.ver-conteo) > .sub-conteo { display: none !important; }
+  .tabla-conteos td.verde, .tabla-conteos th.verde { background: #e8f6ee; font-weight: 700; }
+  .tabla-conteos tr.dia td { background: #f3f5f9; font-weight: 700; }
+  .ok-justo { color: var(--verde, #2a9d55); } .falta { color: var(--rojo, #d62828); } .sobra { color: #b7791f; }
   body.sin-menu .lateral, body.sin-menu #botonMenu, body.sin-menu .solo-sesion { display: none !important; }
   body.sin-menu .contenido { margin-left: 0 !important; }
   body.sin-menu .barra-superior { background: var(--lateral); color: #fff; border-bottom: 0; border-top: 5px solid;
@@ -453,6 +462,7 @@ window.addEventListener("load", function() {
     <button data-roles="admin gerente empleado" data-vista="vender" title="Registrar venta"><span class="icono">🛒</span><span class="texto-menu">Registrar venta</span></button>
     <button data-roles="admin" data-vista="ventas" title="Ventas"><span class="icono">🧾</span><span class="texto-menu">Ventas</span></button>
     <button data-roles="admin" data-vista="graficos" title="Gráficos"><span class="icono">📈</span><span class="texto-menu">Gráficos</span></button>
+    <button data-roles="empleado" data-vista="conteo" title="Conteo de efectivo" id="botonVistaConteo" class="oculto"><span class="icono">💵</span><span class="texto-menu">Conteo de efectivo</span></button>
     <button data-roles="admin gerente" data-vista="caja" title="Cierre de caja"><span class="icono">💰</span><span class="texto-menu">Cierre de caja</span><span class="contador oculto" id="contadorSinRevisar"></span></button>
     <button data-roles="admin" data-vista="stock" title="Stock"><span class="icono">📦</span><span class="texto-menu">Stock</span></button>
     <button data-roles="admin" data-vista="proveedores" title="Proveedores y deudas"><span class="icono">🚚</span><span class="texto-menu">Proveedores y deudas</span></button>
@@ -581,6 +591,24 @@ window.addEventListener("load", function() {
         <button class="boton" type="submit">➕ Crear sucursal</button>
       </form>
       <p class="nota" id="notaSucursal"></p>
+    </div>
+  </section>
+
+  <section class="vista" id="vista-conteo">
+    <div class="tarjeta">
+      <h2>💵 Conteo de efectivo</h2>
+      <p class="nota" id="notaConteoEmpleado" style="margin-top:-6px">Contá el efectivo de la caja cuando te lo pidan (por ejemplo, al terminar tu turno).</p>
+      <form id="formConteoEmpleado" class="form-conteo" autocomplete="off">
+        <div class="campos">
+          <label>Caja inicial (lo que queda en la caja) <input name="cajaInicial" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ej.: 10000" required></label>
+          <label>Efectivo separado (el resto, contado) <input name="monto" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+          <label>Salió de la caja (opcional) <input name="salidas" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Pagos a proveedores, gastos, retiros"></label>
+          <label>¿Qué salió? (opcional) <input name="detalle" maxlength="300" placeholder="Ej.: sodero $4.000"></label>
+        </div>
+        <p class="nota">Primero dejá en la caja el efectivo para seguir vendiendo (caja inicial). Después contá todo el resto y separalo.</p>
+        <div class="error-caja oculto" data-error-conteo></div>
+        <div class="acciones"><button class="boton grande" type="submit">Registrar conteo</button></div>
+      </form>
     </div>
   </section>
 
@@ -875,6 +903,35 @@ window.addEventListener("load", function() {
 
   
   <section class="vista" id="vista-caja">
+    <div class="tarjeta" data-roles="admin" id="tarjetaModoCaja">
+      <h3 style="margin-top:0">¿Cómo controlás la caja?</h3>
+      <div class="segmentado" id="interruptorModoCaja" role="radiogroup" aria-label="Modo de caja">
+        <button type="button" data-modo-caja="cierre">💰 Cierre de caja</button><button type="button" data-modo-caja="conteo">💵 Conteo de caja</button>
+      </div>
+      <p class="nota" id="notaModoCaja" style="margin:8px 0 14px"></p>
+      <div class="segmentado" id="selectorSubCaja">
+        <button type="button" data-sub-caja="cierre">💰 Cierre de caja</button><button type="button" data-sub-caja="conteo">💵 Conteo de efectivo</button>
+      </div>
+    </div>
+    <div class="tarjeta sub-conteo" data-roles="admin">
+      <h2>Contar el efectivo</h2>
+      <form id="formConteoAdmin" class="form-conteo" autocomplete="off">
+        <div class="campos">
+          <label>Caja inicial (lo que queda en la caja) <input name="cajaInicial" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ej.: 10000" required></label>
+          <label>Efectivo separado (el resto, contado) <input name="monto" type="number" min="0" step="0.01" inputmode="decimal" required></label>
+          <label>Salió de la caja (opcional) <input name="salidas" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Pagos a proveedores, gastos, retiros"></label>
+          <label>¿Qué salió? (opcional) <input name="detalle" maxlength="300" placeholder="Ej.: sodero $4.000"></label>
+        </div>
+        <p class="nota">Primero dejá en la caja el efectivo para seguir vendiendo (caja inicial). Después contá todo el resto y separalo.</p>
+        <div class="error-caja oculto" data-error-conteo></div>
+        <div class="acciones"><button class="boton grande" type="submit">Registrar conteo</button></div>
+      </form>
+    </div>
+    <div class="tarjeta sub-conteo" data-roles="admin">
+      <h2>Conteos del mes</h2>
+      <div class="indicadores" id="indicadoresConteos"></div>
+      <div class="tabla-contenedor" id="tablaConteos"></div>
+    </div>
     <div data-roles="admin" class="tarjeta oculto" id="tarjetaSinRevisar" style="border-color:#f6dc8f;border-left:5px solid var(--amarillo);background:var(--amarillo-claro)">
       <h2>Cierres sin revisar</h2>
       <div class="tabla-contenedor" id="tablaSinRevisar"></div>
@@ -1163,7 +1220,7 @@ window.addEventListener("load", function() {
 })();
 </script>
 <script>
-const TIPOS = [ "cierres", "deudas", "pagos", "gastos", "proveedores", "productos", "palabras", "retiros", "equipos", "ingresosStock" ];
+const TIPOS = [ "cierres", "conteos", "deudas", "pagos", "gastos", "proveedores", "productos", "palabras", "retiros", "equipos", "ingresosStock" ];
 
 let datos = datosVacios();
 
@@ -1174,6 +1231,9 @@ let mesSeleccionado = fechaLocal().slice(0, 7);
 function datosVacios() {
   return {
     cierres: [],
+    conteos: [],
+    modoCaja: "cierre",
+    ventasConteos: {},
     deudas: [],
     pagos: [],
     gastos: [],
@@ -1246,7 +1306,7 @@ function esAdmin() {
  * (el servidor no los duplica: cada venta tiene su ticket y cada cobro su id).
  */
 const LECTURAS_OFFLINE = [ "listarTodo", "ventasDelMes", "ventasPorTurno", "datosVenta", "misVentas", "saldosFiado", "leerConfiguracion", "datosPublicos", "resumenCaja", "ventasPorDia", "sucursales", "arcaConfig" ];
-const ESCRITURAS_OFFLINE = [ "registrarVenta", "cobrarFiado" ];
+const ESCRITURAS_OFFLINE = [ "registrarVenta", "cobrarFiado", "registrarConteo" ];
 let subiendoCola = false;
 
 function esErrorDeRed(e) {
@@ -1402,6 +1462,8 @@ function aplicarListado(recibido) {
   TIPOS.forEach(t => {
     datos[t] = recibido[t] || [];
   });
+  datos.modoCaja = recibido.modoCaja === "conteo" ? "conteo" : "cierre";
+  datos.ventasConteos = recibido.ventasConteos || {};
 }
 
 async function cargarTodo() {
@@ -2138,7 +2200,7 @@ function dibujarResumen() {
   const totalVentasMes = t.efectivo + t.mercadoPago + t.puchosEfectivo + t.puchosMercadoPago;
   dibujarComparacionProveedores(t);
   const sinRevisar = datos.cierres.filter(c => c.estado === "Sin revisar").length;
-  const diferenciasMes = sumar(cierresMes, "diferencia");
+  const diferenciasMes = redondearPesos(sumar(cierresMes, "diferencia") + cuentasConteos().filter(c => delMes(c.fecha)).reduce((t, c) => t + c.diferencia, 0));
   const pagadoMes = sumar(datos.pagos.filter(p => delMes(p.fecha)));
   const gastosMes = sumar(datos.gastos.filter(g => delMes(g.fecha)));
   const cuentas = todasLasCuentas();
@@ -2197,7 +2259,7 @@ function dibujarResumen() {
       </div>
       <div class="tarjeta">
         <h3>¿La caja cerró bien?</h3>
-        <p class="rs-ayuda">Suma de lo que sobró o faltó en todos los cierres de caja del mes.</p>
+        <p class="rs-ayuda">Suma de lo que sobró o faltó en todos los cierres y conteos de caja del mes.</p>
         <div class="rs-estado ${frasesCaja[1]}">${frasesCaja[0]}</div>
         <p class="rs-frase">${frasesCaja[2]}</p>
         <h3 style="margin-top:18px">¿Cuánto les debés a los proveedores?</h3>
@@ -2310,23 +2372,29 @@ function etiquetaCierre(c) {
   return "Cierre " + fechaLinda(String(c.fecha).slice(0, 10)) + (hora ? " " + hora[0] : "") + (c.responsable ? " · " + c.responsable : "") + (c.turno ? " (" + c.turno + ")" : "");
 }
 function cierresDelPeriodo() {
-  return datos.cierres.filter(c => String(c.fecha || "").slice(0, 7) === mesSeleccionado)
+  const delMes = c => String(c.fecha || "").slice(0, 7) === mesSeleccionado;
+  return datos.cierres.filter(delMes).map(c => ({ ...c, _tipo: "t" }))
+    .concat(datos.conteos.filter(delMes).map(c => ({ ...c, _tipo: "c" })))
     .sort((a, b) => String(b.registrado || b.fecha).localeCompare(String(a.registrado || a.fecha)));
 }
-async function cargarVentasTurno(id) {
-  ventasTurnoCargando = id;
+function etiquetaConteo(c) { return "Conteo " + fechaLinda(String(c.fecha).slice(0, 10)) + " " + (c.hora || "") + (c.conto ? " · " + c.conto : ""); }
+// clave: "t:<id>" (cierre; "t:" = turno actual) o "c:<id>" (conteo)
+async function cargarVentasTurno(clave) {
+  ventasTurnoCargando = clave;
+  const params = clave.startsWith("c:") ? { conteo: clave.slice(2) } : { cierre: clave.slice(2) };
   try {
-    ventasTurno[id] = await llamarApi("ventasPorTurno", { cierre: id }, lineas => { ventasTurno[id] = lineas; if (document.getElementById("filtroDiaVentas").value === "t:" + id) dibujarVentas(); });
-  } catch (e) { ventasTurno[id] = []; mostrarAviso("No se pudieron leer las ventas del turno: " + e.message, true); }
-  if (ventasTurnoCargando === id) ventasTurnoCargando = null;
-  if (document.getElementById("filtroDiaVentas").value === "t:" + id) dibujarVentas();
+    ventasTurno[clave] = await llamarApi("ventasPorTurno", params, lineas => { ventasTurno[clave] = lineas; if (document.getElementById("filtroDiaVentas").value === clave) dibujarVentas(); });
+  } catch (e) { ventasTurno[clave] = []; mostrarAviso("No se pudieron leer las ventas del turno: " + e.message, true); }
+  if (ventasTurnoCargando === clave) ventasTurnoCargando = null;
+  if (document.getElementById("filtroDiaVentas").value === clave) dibujarVentas();
 }
 function dibujarFiltrosVentas() {
   const selectDia = document.getElementById("filtroDiaVentas");
   const elegido = selectDia.value;
   const dias = [ ...new Set(ventasMes.map(v => v.fecha)) ].sort().reverse();
   const esMesActual = mesSeleccionado === fechaLocal().slice(0, 7);
-  const turnos = (esMesActual ? [ { v: "t:", t: "Turno actual (desde el último cierre)" } ] : []).concat(cierresDelPeriodo().map(c => ({ v: "t:" + c.id, t: etiquetaCierre(c) })));
+  const turnos = (esMesActual ? [ { v: "t:", t: "Turno actual (desde el último " + (datos.modoCaja === "conteo" ? "conteo" : "cierre") + ")" } ] : [])
+    .concat(cierresDelPeriodo().map(c => ({ v: c._tipo + ":" + c.id, t: c._tipo === "c" ? etiquetaConteo(c) : etiquetaCierre(c) })));
   selectDia.innerHTML = (turnos.length ? `<optgroup label="Turnos de caja">${turnos.map(x => `<option value="${escapar(x.v)}">${escapar(x.t)}</option>`).join("")}</optgroup>` : "") +
     `<optgroup label="Por día"><option value="">Todo el mes</option>${dias.map(d => `<option value="${d}">${fechaLinda(d)}</option>`).join("")}</optgroup>`;
   const valores = [ ...selectDia.options ].map(o => o.value);
@@ -2334,7 +2402,7 @@ function dibujarFiltrosVentas() {
   if (!selectDia.dataset.tocado || !valores.includes(elegido)) selectDia.value = esMesActual ? "t:" : "";
   const selectVendedor = document.getElementById("filtroVendedor");
   const vendedorElegido = selectVendedor.value;
-  const deTurno = selectDia.value.startsWith("t:") ? ventasTurno[selectDia.value.slice(2)] || [] : [];
+  const deTurno = /^[tc]:/.test(selectDia.value) ? ventasTurno[selectDia.value] || [] : [];
   const vendedores = [ ...new Set(ventasMes.concat(deTurno).map(v => v.vendedor)) ].sort();
   selectVendedor.innerHTML = '<option value="">Todos</option>' + vendedores.map(n => `<option>${escapar(n)}</option>`).join("");
   if (vendedores.includes(vendedorElegido)) selectVendedor.value = vendedorElegido;
@@ -2344,20 +2412,20 @@ function dibujarVentas() {
   dibujarFiltrosVentas();
   const dia = document.getElementById("filtroDiaVentas").value;
   const vendedor = document.getElementById("filtroVendedor").value;
-  const esTurno = dia.startsWith("t:"), idTurno = dia.slice(2);
-  if (esTurno && !ventasTurno[idTurno]) {
-    if (ventasTurnoCargando !== idTurno) cargarVentasTurno(idTurno);
+  const esTurno = /^[tc]:/.test(dia), idTurno = dia.slice(2);
+  if (esTurno && !ventasTurno[dia]) {
+    if (ventasTurnoCargando !== dia) cargarVentasTurno(dia);
     document.getElementById("indicadoresVentas").innerHTML = "";
     document.getElementById("tablaVentas").innerHTML = '<p class="vacio">Cargando las ventas del turno…</p>';
     return;
   }
-  const lineas = (esTurno ? ventasTurno[idTurno] : ventasMes.filter(v => !dia || v.fecha === dia)).filter(v => !vendedor || v.vendedor === vendedor);
+  const lineas = (esTurno ? ventasTurno[dia] : ventasMes.filter(v => !dia || v.fecha === dia)).filter(v => !vendedor || v.vendedor === vendedor);
   const t = totalizarVentas(lineas);
   document.getElementById("indicadoresVentas").innerHTML = `\n    <div class="indicador"><div class="etiqueta">💵 Efectivo</div><div class="valor">${pesos(t.efectivo)}</div><div class="detalle">Sin puchos</div></div>\n    <div class="indicador"><div class="etiqueta">📱 Mercado Pago</div><div class="valor">${pesos(t.mercadoPago)}</div><div class="detalle">Sin puchos</div></div>\n    <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(t.puchosEfectivo + t.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(t.puchosEfectivo)} · MP ${pesos(t.puchosMercadoPago)}</div></div>\n    <div class="indicador"><div class="etiqueta">Total</div><div class="valor">${pesos(t.total)}</div><div class="detalle">${t.cantidadVentas} ventas</div></div>`;
   const tickets = agruparTickets(lineas);
   const contenedor = document.getElementById("tablaVentas");
   if (!tickets.length) {
-    contenedor.innerHTML = `<p class="vacio">${esTurno && !idTurno ? "Todavía no hay ventas en este turno." : "No hay ventas registradas para ese filtro."}</p>`;
+    contenedor.innerHTML = `<p class="vacio">${dia === "t:" ? "Todavía no hay ventas en este turno." : "No hay ventas registradas para ese filtro."}</p>`;
     return;
   }
   contenedor.innerHTML = `<table>\n    <thead><tr><th>Fecha</th><th>Hora</th><th>Vendedor</th><th>Productos</th><th>Medio</th><th class="num">Monto</th><th></th></tr></thead>\n    <tbody>${tickets.map(tk => `<tr>\n      <td>${fechaLinda(tk.fecha)}</td><td>${escapar(tk.hora)}</td>\n      <td>${escapar(tk.vendedor)}<br><small style="color:var(--suave)">${escapar(tk.rol)}</small></td>\n      <td>${tk.items.map(i => `${num(i.cantidad)} × ${escapar(i.producto)} ${etiquetaCategoria(i.categoria)} <small style="color:var(--suave)">${pesos(i.precio)}</small>`).join("<br>")}</td>\n      <td>${textoMedio(tk)}</td>\n      <td class="num"><b>${pesos(tk.monto)}</b></td>\n      <td class="botones">${arcaInfo.activa ? botonFacturaTicket(tk.ticket) : ""}<button class="boton peligro chico" data-anular="${escapar(tk.ticket)}" title="Anular venta">Anular</button></td>\n    </tr>`).join("")}</tbody></table>`;
@@ -3207,7 +3275,11 @@ async function cargarCatalogoCaja() {
     datos.palabras = c.palabras || [];
     dibujarListaProductosVenta();
     document.getElementById("cajaInicialEmpleado").textContent = pesos(c.cajaInicial);
-    document.getElementById("notaCajaEmpleado").textContent = c.ultimoCierre ? `Con este efectivo arranca la caja (separado en el cierre del ${fechaLinda(c.ultimoCierre.slice(0, 10)).slice(0, 5)} a las ${c.ultimoCierre.slice(11, 16)}).` : "Con este efectivo arranca la caja.";
+    const enConteo = c.modoCaja === "conteo";
+    const botonConteo = document.getElementById("botonVistaConteo");
+    botonConteo.classList.toggle("oculto", !enConteo);
+    if (!enConteo && document.getElementById("vista-conteo").classList.contains("activa")) cambiarVista("vender");
+    document.getElementById("notaCajaEmpleado").textContent = c.ultimoCierre ? `Con este efectivo arranca la caja (${c.origenCaja === "conteo" ? "quedó en el conteo" : "separado en el cierre"} del ${fechaLinda(c.ultimoCierre.slice(0, 10)).slice(0, 5)} a las ${c.ultimoCierre.slice(11, 16)}).` : "Con este efectivo arranca la caja.";
   } catch (e) {
     mostrarAviso("No se pudo leer el stock: " + e.message, true);
   }
@@ -3260,13 +3332,13 @@ async function cargarResumenCaja() {
     resumenActual = await llamarApi("resumenCaja");
     const r = resumenActual;
     if (esAdmin()) contenedor.innerHTML = `\n      <div class="indicador"><div class="etiqueta">💵 Efectivo</div><div class="valor">${pesos(r.efectivo)}</div><div class="detalle">Sin puchos</div></div>\n      <div class="indicador"><div class="etiqueta">📱 Mercado Pago</div><div class="valor">${pesos(r.mercadoPago)}</div><div class="detalle">Sin puchos</div></div>\n      <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(r.puchosEfectivo + r.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(r.puchosEfectivo)} · MP ${pesos(r.puchosMercadoPago)}</div></div>\n      <div class="indicador"><div class="etiqueta">Total vendido</div><div class="valor">${pesos(r.total)}</div><div class="detalle">${r.cantidadVentas} ventas</div></div>`;
-    if (esAdmin()) document.getElementById("notaResumen").textContent = r.desde ? `Desde las ${r.desde.split(" ")[1]} del ${fechaLinda(r.desde.split(" ")[0]).slice(0, 5)}.` : "No hay ventas nuevas desde el último cierre.";
+    if (esAdmin()) document.getElementById("notaResumen").textContent = r.desde ? `Desde las ${r.desde.split(" ")[1]} del ${fechaLinda(r.desde.split(" ")[0]).slice(0, 5)}.` : `No hay ventas nuevas desde el último ${r.modoCaja === "conteo" ? "conteo" : "cierre"}.`;
     const hayAnterior = r.hayCierreAnterior !== false;
     const cajaInicial = num(r.cajaInicial ?? r.fondoSugerido);
     document.getElementById("cajaInicialInfo").classList.toggle("oculto", !hayAnterior);
     document.getElementById("campoCajaInicial").classList.toggle("oculto", hayAnterior);
     document.getElementById("textoCajaInicial").textContent = pesos(cajaInicial);
-    document.getElementById("notaCajaInicial").textContent = r.ultimoCierre ? `Lo que se separó en el último cierre (${fechaLinda(r.ultimoCierre.slice(0, 10)).slice(0, 5)} ${r.ultimoCierre.slice(11, 16)}).` : "Lo que se separó en el último cierre.";
+    document.getElementById("notaCajaInicial").textContent = r.ultimoCierre ? `${r.origenCaja === "conteo" ? "Lo que quedó en la caja en el último conteo" : "Lo que se separó en el último cierre"} (${fechaLinda(r.ultimoCierre.slice(0, 10)).slice(0, 5)} ${r.ultimoCierre.slice(11, 16)}).` : "Lo que se separó en el último cierre.";
     const f = document.getElementById("formCierreAuto").elements;
     if (hayAnterior) f.fondoInicial.value = cajaInicial;
     calcularCierreAuto();
@@ -4191,11 +4263,110 @@ function alternarMenu() {
   }
 }
 
+
+/* ═════════ Conteo de efectivo y modo de caja ═════════
+ * Modo "cierre": el gerente o administración cierran la caja. Modo "conteo": el empleado (o administración)
+ * deja una caja inicial y separa el resto. El modo es de cada kiosco (cada sucursal el suyo). */
+let subCaja = null;   // "cierre" | "conteo" (lo que se ve en Cierre de caja)
+function idNuevo() { return crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now(); }
+function pintarModoCaja() {
+  const modo = datos.modoCaja === "conteo" ? "conteo" : "cierre";
+  document.querySelectorAll("[data-modo-caja]").forEach(b => { b.classList.toggle("activo", b.dataset.modoCaja === modo); b.setAttribute("aria-checked", String(b.dataset.modoCaja === modo)); });
+  document.getElementById("notaModoCaja").textContent = modo === "conteo"
+    ? "Conteo de caja: tus empleados cuentan el efectivo desde su solapa «Conteo de efectivo». Cada conteo arranca un turno nuevo."
+    : "Cierre de caja: el gerente o vos cierran la caja como siempre.";
+  if (!subCaja) subCaja = modo;
+  document.querySelectorAll("[data-sub-caja]").forEach(b => b.classList.toggle("activo", b.dataset.subCaja === subCaja));
+  document.getElementById("vista-caja").classList.toggle("ver-conteo", esAdmin() && subCaja === "conteo");
+  const h = document.getElementById("resumenCaja") && document.getElementById("resumenCaja").parentElement.querySelector("h2");
+  if (h) h.textContent = modo === "conteo" ? "Lo vendido desde el último conteo" : "Lo vendido desde el último cierre";
+}
+async function cambiarModoCajaUI(modo) {
+  if (modo === datos.modoCaja) return;
+  const texto = modo === "conteo"
+    ? "¿Pasar a «Conteo de caja»? Tus empleados van a contar el efectivo desde su solapa. Lo vendido desde el último cierre entra en el primer conteo."
+    : "¿Volver a «Cierre de caja»? El próximo cierre toma solo lo que todavía no se contó.";
+  if (!confirm(texto)) return;
+  try {
+    const r = await llamarApi("modoCaja", { modo });
+    datos.modoCaja = r.modoCaja; subCaja = r.modoCaja;
+    pintarModoCaja(); cargarResumenCaja();
+    mostrarAviso(r.modoCaja === "conteo" ? "Listo: ahora se usa el conteo de caja." : "Listo: ahora se usa el cierre de caja.");
+  } catch (e) { mostrarAviso("No se pudo cambiar: " + e.message, true); }
+}
+async function enviarConteo(evento) {
+  evento.preventDefault();
+  const form = evento.target, f = form.elements, error = form.querySelector("[data-error-conteo]");
+  const valor = k => f[k].value.trim();
+  const errores = [];
+  if (valor("cajaInicial") === "") errores.push("Falta la caja inicial: lo que queda en la caja (si no queda nada, poné 0).");
+  if (valor("monto") === "") errores.push("Falta el efectivo separado (si no separás nada, poné 0).");
+  [ "cajaInicial", "monto", "salidas" ].forEach(k => { if (valor(k) !== "" && !(Number(valor(k)) >= 0)) errores.push("Los montos tienen que ser de 0 para arriba."); });
+  error.classList.toggle("oculto", !errores.length); error.innerHTML = errores.map(escapar).join("<br>");
+  if (errores.length) return;
+  if (!form.dataset.id) form.dataset.id = idNuevo();   // si se reintenta, no se duplica
+  const boton = form.querySelector("button[type=submit]"); boton.disabled = true;
+  try {
+    const r = await llamarApi("registrarConteo", { datos: { id: form.dataset.id, cajaInicial: valor("cajaInicial"), monto: valor("monto"), salidas: valor("salidas"), detalle: valor("detalle"), momento: Date.now() } });
+    mostrarAviso(r.offline ? "Conteo guardado en este equipo: se sube solo cuando vuelva internet." : r.yaRegistrado ? "Ese conteo ya estaba registrado." : "Conteo registrado. Arranca un turno nuevo.");
+    form.reset(); delete form.dataset.id;
+    if (esAdmin()) { cargarTodo(); cargarResumenCaja(); } else { cargarCatalogoCaja(); if (typeof cargarMisVentas === "function") cargarMisVentas(); }
+  } catch (e) { mostrarAviso("No se pudo registrar el conteo: " + e.message, true); }
+  finally { boton.disabled = false; }
+}
+/** Conteos con sus cuentas, en orden de cuando se hicieron. "Arrancó con" = la caja que quedó en el conteo o cierre anterior. */
+function cuentasConteos() {
+  const orden = (a, b) => String(a.registrado || "").localeCompare(String(b.registrado || "")) || a._i - b._i;
+  const conteos = datos.conteos.map((c, i) => ({ ...c, _i: i })).sort(orden);
+  const cierres = datos.cierres.map(c => ({ registrado: String(c.registrado || ""), caja: num(c.fondoSiguiente) }));
+  let previo = null;
+  return conteos.map(c => {
+    const cierreAntes = cierres.filter(x => x.registrado && x.registrado <= String(c.registrado || "")).sort((a, b) => a.registrado.localeCompare(b.registrado)).pop();
+    let arranco;
+    if (previo && (!cierreAntes || String(previo.registrado) >= cierreAntes.registrado)) arranco = num(previo.cajaInicial);
+    else if (cierreAntes) arranco = cierreAntes.caja;
+    else arranco = num(c.cajaInicial);   // el primero de todos: la misma caja que quedó
+    const v = datos.ventasConteos[c.id] || { efectivo: 0, mercadoPago: 0, ventas: 0 };
+    const deberia = redondearPesos(arranco + num(v.efectivo) - num(c.salidas) - num(c.cajaInicial));
+    previo = c;
+    return { ...c, arranco, efectivo: num(v.efectivo), mercadoPago: num(v.mercadoPago), total: num(v.efectivo) + num(v.mercadoPago),
+      deberia, diferencia: redondearPesos(num(c.separado) - deberia) };
+  });
+}
+function redondearPesos(n) { return Math.round(n * 100) / 100; }
+function textoDiferencia(d) {
+  return Math.abs(d) < 0.01 ? '<span class="ok-justo">✓ Justo</span>' : d < 0 ? `<span class="falta">Faltan ${pesos(-d)}</span>` : `<span class="sobra">Sobran ${pesos(d)}</span>`;
+}
+function dibujarConteos() {
+  const cont = document.getElementById("tablaConteos"); if (!cont) return;
+  const filas = cuentasConteos().filter(c => String(c.fecha || "").slice(0, 7) === mesSeleccionado);
+  const suma = k => redondearPesos(filas.reduce((t, f) => t + num(f[k]), 0));
+  document.getElementById("indicadoresConteos").innerHTML = `
+    <div class="indicador"><div class="etiqueta">💵 Vendido en efectivo</div><div class="valor">${pesos(suma("efectivo"))}</div><div class="detalle">Mercado Pago aparte: ${pesos(suma("mercadoPago"))}</div></div>
+    <div class="indicador"><div class="etiqueta">Debería separar</div><div class="valor">${pesos(suma("deberia"))}</div></div>
+    <div class="indicador" style="border-color:#2a9d55;background:#e8f6ee"><div class="etiqueta">Efectivo separado</div><div class="valor">${pesos(suma("separado"))}</div><div class="detalle">entregado</div></div>
+    <div class="indicador"><div class="etiqueta">Diferencia del mes</div><div class="valor">${textoDiferencia(suma("diferencia"))}</div></div>`;
+  if (!filas.length) { cont.innerHTML = '<p class="vacio">Todavía no hay conteos este mes.</p>'; return; }
+  const porDia = {};
+  filas.forEach(f => { (porDia[f.fecha] = porDia[f.fecha] || []).push(f); });
+  const conSalidas = filas.some(f => num(f.salidas) > 0);
+  cont.innerHTML = `<table class="tabla-conteos"><thead><tr><th>Hora</th><th>Contó</th><th class="num">Arrancó con</th><th class="num">Vendido en efectivo</th>${conSalidas ? '<th class="num">Salió de la caja</th>' : ""}<th class="num">Quedó en caja</th><th class="num">Debería separar</th><th class="num verde">Efectivo separado</th><th class="num">Diferencia</th><th class="num">Mercado Pago</th><th class="num">Total vendido</th></tr></thead><tbody>
+    ${Object.keys(porDia).sort().reverse().map(dia => {
+      const lista = porDia[dia].slice().reverse();
+      const sep = lista.reduce((t, f) => t + num(f.separado), 0), deb = lista.reduce((t, f) => t + num(f.deberia), 0);
+      return `<tr class="dia"><td colspan="${conSalidas ? 11 : 10}">${fechaLinda(dia)} · vendido ${pesos(lista.reduce((t, f) => t + f.total, 0))} · Separado ${pesos(sep)} de ${pesos(deb)} · ${textoDiferencia(redondearPesos(sep - deb))}</td></tr>` +
+        lista.map(f => `<tr><td>${escapar(f.hora)}</td><td>${escapar(f.conto)}<br><small style="color:var(--suave)">${escapar(f.rol)}</small></td><td class="num">${pesos(f.arranco)}</td><td class="num">${pesos(f.efectivo)}</td>${conSalidas ? `<td class="num">${num(f.salidas) ? pesos(f.salidas) : "—"}${f.detalle ? `<br><small style="color:var(--suave)">${escapar(f.detalle)}</small>` : ""}</td>` : ""}<td class="num">${pesos(f.cajaInicial)}</td><td class="num">${pesos(f.deberia)}</td><td class="num verde">${pesos(f.separado)}</td><td class="num">${textoDiferencia(f.diferencia)}</td><td class="num">${pesos(f.mercadoPago)}</td><td class="num"><b>${pesos(f.total)}</b></td></tr>`).join("");
+    }).join("")}</tbody></table>
+    <p class="nota">Debería separar = arrancó con + vendido en efectivo (con cigarrillos y cobros de fiado) − lo que salió de la caja − lo que quedó. Diferencia = separado − debería separar.</p>`;
+}
+
 function dibujarTodo() {
   document.getElementById("listaProveedores").innerHTML = nombresProveedores().map(n => `<option value="${escapar(n)}">`).join("");
   dibujarResumen();
   dibujarSinRevisar();
   dibujarCierres();
+  dibujarConteos();
+  pintarModoCaja();
   dibujarSaldos();
   dibujarSelectCuenta();
   dibujarMovimientosMes();
@@ -4386,6 +4557,10 @@ function iniciar() {
   document.getElementById("botonRetiro").addEventListener("click", meRetiro);
   document.getElementById("formCierreAuto").addEventListener("input", calcularCierreAuto);
   document.getElementById("formCierreAuto").addEventListener("submit", enviarCierreAuto);
+  document.getElementById("formConteoEmpleado").addEventListener("submit", enviarConteo);
+  document.getElementById("formConteoAdmin").addEventListener("submit", enviarConteo);
+  document.getElementById("interruptorModoCaja").addEventListener("click", e => { const b = e.target.closest("[data-modo-caja]"); if (b) cambiarModoCajaUI(b.dataset.modoCaja); });
+  document.getElementById("selectorSubCaja").addEventListener("click", e => { const b = e.target.closest("[data-sub-caja]"); if (b) { subCaja = b.dataset.subCaja; pintarModoCaja(); } });
   document.getElementById("botonActualizarResumen").addEventListener("click", cargarResumenCaja);
   setInterval(() => {
     if (sesion && !sesionVigente()) cerrarSesionLocal("Nuevo día: ingresá tu clave.");
