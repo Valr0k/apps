@@ -735,7 +735,7 @@ function registrarVenta(datos, sesion) {
     });
     const palabras = leerTodos('palabras');
     const ahora = momentoReal(datos.momento);
-    const conteoAtrasado = conteoDeVentaAtrasada_(ahora);
+    const atrasada = turnoDeVentaAtrasada_(ahora);
     const zona = zonaHoraria();
     const fecha = fechaComercial(ahora, zona);
     const hora = Utilities.formatDate(ahora, zona, 'HH:mm');
@@ -769,9 +769,10 @@ function registrarVenta(datos, sesion) {
         producto: producto.nombre, categoria: producto.categoria,
         cantidad: cantidad, precio: precio, subtotal: subtotal, medio: datos.medio,
         montoEfectivo: efectivoPorLinea[indice], montoMercadoPago: datos.medio === 'Fiado' ? 0 : redondear(subtotal - efectivoPorLinea[indice]),
-        conteo: conteoAtrasado
+        conteo: atrasada.conteo, cierre: atrasada.cierre
       }, ahora);
     });
+    if (atrasada.cierre) recalcularCierre_(atrasada.cierre, datos.ticket);
     if (clienteFiado) {
       crearRegistro('fiados', { fecha: fecha, hora: hora, cliente: clienteFiado, tipo: 'Fiado', monto: redondear(total), medio: '',
         ticket: datos.ticket, detalle: items.map(function (i) { return redondear(Number(i.cantidad)) + ' × ' + String(i.producto).trim(); }).join(', ').slice(0, 300),
@@ -1054,11 +1055,14 @@ function cobrarFiado(datos, sesion) {
     const ahora = momentoReal(datos.momento), zona = zonaHoraria();
     const fecha = fechaComercial(ahora, zona), hora = Utilities.formatDate(ahora, zona, 'HH:mm');
     const ticket = 'CF-' + Utilities.getUuid().slice(0, 8);
+    const atrasada = turnoDeVentaAtrasada_(ahora);
     const mov = crearRegistro('fiados', { id: datos.id, fecha: fecha, hora: hora, cliente: cliente, tipo: 'Pago', monto: monto, medio: datos.medio,
       ticket: ticket, detalle: String(datos.nota || '').slice(0, 200), usuario: sesion.nombre }, ahora);
     crearRegistro('ventas', { ticket: ticket, fecha: fecha, hora: hora, vendedor: sesion.nombre, rol: NOMBRE_ROL[sesion.rol],
       producto: 'Cobro de fiado: ' + cliente, categoria: CATEGORIA_COBRO_FIADO, cantidad: 1, precio: monto, subtotal: monto, medio: datos.medio,
-      montoEfectivo: datos.medio === 'Efectivo' ? monto : 0, montoMercadoPago: datos.medio === 'Mercado Pago' ? monto : 0 }, ahora);
+      montoEfectivo: datos.medio === 'Efectivo' ? monto : 0, montoMercadoPago: datos.medio === 'Mercado Pago' ? monto : 0,
+      conteo: atrasada.conteo, cierre: atrasada.cierre }, ahora);
+    if (atrasada.cierre) recalcularCierre_(atrasada.cierre, ticket);
     const saldo = saldosFiado().filter(function (c) { return normalizar(c.cliente) === normalizar(cliente); })[0];
     return { id: mov.id, cliente: cliente, monto: monto, saldo: saldo ? saldo.saldo : 0 };
   });
@@ -1473,12 +1477,45 @@ function registrarConteo(datos, sesion) {
  * Una venta cargada sin internet que se sube DESPUÉS de un conteo, pero que se hizo antes, va a ese conteo
  * (el primero registrado a la misma hora o después de la venta). Con internet no hace falta leer nada.
  */
-function conteoDeVentaAtrasada_(ahora) {
-  if (Date.now() - ahora.getTime() < 60 * 1000 || modoCaja() !== 'conteo') return '';
+/**
+ * Venta (o cobro de fiado) cargada sin internet y subida después de un conteo o un cierre:
+ * va al primer conteo o cierre registrado después de la hora real de la venta, porque esa plata ya estaba en la caja.
+ * Devuelve { conteo, cierre } (como mucho uno de los dos con valor).
+ */
+function turnoDeVentaAtrasada_(ahora) {
+  const nada = { conteo: '', cierre: '' };
+  if (Date.now() - ahora.getTime() < 60 * 1000) return nada;
   const momento = Utilities.formatDate(ahora, zonaHoraria(), 'yyyy-MM-dd HH:mm');
-  const conteos = leerTodos('conteos').filter(function (c) { return String(c.registrado) >= momento; })
-    .sort(function (a, b) { return String(a.registrado).localeCompare(String(b.registrado)); });
-  return conteos.length ? conteos[0].id : '';
+  const primero = function (tipo) {
+    const lista = leerTodos(tipo).filter(function (c) { return String(c.registrado) >= momento; })
+      .sort(function (a, b) { return String(a.registrado).localeCompare(String(b.registrado)); });
+    return lista.length ? lista[0] : null;
+  };
+  const conteo = primero('conteos'), cierre = primero('cierres');
+  if (conteo && (!cierre || String(conteo.registrado) <= String(cierre.registrado))) return { conteo: conteo.id, cierre: '' };
+  if (cierre) return { conteo: '', cierre: cierre.id };
+  return nada;
+}
+
+/**
+ * Vuelve a calcular los totales de un cierre ya enviado (cuando entra una venta atrasada):
+ * ventas, esperado y diferencia. Lo contado y lo separado no cambian. Deja una nota en Observaciones.
+ */
+function recalcularCierre_(idCierre, ticket) {
+  const hoja = obtenerHoja('cierres'), mapa = mapaColumnas(hoja);
+  const fila = buscarFila(hoja, mapa, idCierre, false);
+  if (!fila) return;
+  const c = leerFila(hoja, 'cierres', fila, mapa);
+  const t = totalizar(leerTodos('ventas').filter(function (v) { return v.cierre === idCierre; }));
+  const n = function (x) { return redondear(Number(x) || 0); };
+  const esperado = redondear(n(c.fondoInicial) + t.efectivo + t.puchosEfectivo - n(c.pagosDesdeCaja) - n(c.retiros));
+  const nota = 'Se sumó la venta ' + ticket + ' cargada sin internet.';
+  const obs = String(c.observaciones || '');
+  escribirFila(hoja, 'cierres', fila, {
+    ventasEfectivo: t.efectivo, ventasMercadoPago: t.mercadoPago, ventasPuchosEfectivo: t.puchosEfectivo, ventasPuchosMercadoPago: t.puchosMercadoPago,
+    cantidadVentas: t.cantidadVentas, efectivoEsperado: esperado, diferencia: redondear(n(c.efectivoContado) - esperado),
+    observaciones: (obs ? obs + ' · ' : '') + nota
+  }, mapa, true);
 }
 
 /** Totales de cada conteo: { idConteo: { efectivo (con puchos y cobros de fiado), mercadoPago, ventas, cantidad } } */
