@@ -476,6 +476,7 @@ function accionAdmin(pedido, sesion) {
     case 'ventasPorDia': return ventasPorDia(pedido.desde, pedido.hasta);
     case 'ventasPorTurno': return ventasPorTurno(pedido.cierre, pedido.conteo);
     case 'modoCaja': return cambiarModoCaja(pedido.modo);
+    case 'horario': return guardarHorario(pedido.datos);
     case 'crear': return conCandado(function () {
       const creado = crearRegistro(pedido.tipo, pedido.datos);
       // Producto cargado a mano: aprende la palabra clave igual que en las ventas
@@ -592,7 +593,7 @@ function claveOk(plano, guardado) {
 }
 let EQUIPO_PEDIDO = '';
 
-/** Abre una sesión que vence a la próxima HORA_NUEVO_INGRESO. */
+/** Abre una sesión que vence según el horario del negocio (por defecto, a la próxima HORA_NUEVO_INGRESO). */
 function ingresar(usuario, equipo) {
   const propiedades = almacen();
   limpiarSesionesVencidas(propiedades);
@@ -601,7 +602,7 @@ function ingresar(usuario, equipo) {
   propiedades.setProperty('sesion_' + token, JSON.stringify({
     rol: usuario.rol, nombre: usuario.nombre, equipo: equipo || '', vence: vence.getTime()
   }));
-  const salida = { sesion: token, rol: usuario.rol, nombre: usuario.nombre, vence: vence.getTime() };
+  const salida = { sesion: token, rol: usuario.rol, nombre: usuario.nombre, vence: vence.getTime(), finDia: horario().finDia };
   if (MODO_MULTI && usuario.rol === 'admin') {
     salida.avisoServicio = estadoServicio(KIOSCO.cliente).aviso;
     try { salida.sucursales = listaSucursales(); } catch (e) {}
@@ -639,11 +640,14 @@ function limpiarSesionesVencidas(propiedades) {
 function proximoIngreso() {
   const zona = zonaHoraria();
   const ahora = new Date();
+  const h = horario();
+  // Negocios de noche o 24 horas: la sesión dura unas horas desde que se ingresa
+  if (h.sesion === 'horas') return new Date(ahora.getTime() + h.horasSesion * 3600 * 1000);
   const horaActual = Number(Utilities.formatDate(ahora, zona, 'H'));
-  const dia = horaActual < HORA_NUEVO_INGRESO ? ahora : new Date(ahora.getTime() + 24 * 3600 * 1000);
+  const dia = horaActual < h.horaIngreso ? ahora : new Date(ahora.getTime() + 24 * 3600 * 1000);
   const fecha = Utilities.formatDate(dia, zona, 'yyyy-MM-dd');
   const desfase = Utilities.formatDate(dia, zona, 'Z');            // ej: "-0300"
-  const hh = ('0' + HORA_NUEVO_INGRESO).slice(-2);
+  const hh = ('0' + h.horaIngreso).slice(-2);
   return new Date(fecha + 'T' + hh + ':00:00' + desfase.slice(0, 3) + ':' + desfase.slice(3));
 }
 
@@ -664,7 +668,7 @@ function datosVenta() {
   // Caja inicial del turno (último cierre o último conteo, lo más reciente): la ven todos, también el empleado
   const caja = cajaInicialActual_();
   return { productos: productos, palabras: palabras, categorias: categorias, medios: MEDIOS_VENTA,
-    cajaInicial: caja.monto, ultimoCierre: caja.desde, origenCaja: caja.origen, modoCaja: modoCaja(),
+    cajaInicial: caja.monto, ultimoCierre: caja.desde, origenCaja: caja.origen, modoCaja: modoCaja(), finDia: horario().finDia,
     clientesFiado: saldosFiado().map(function (c) { return c.cliente; }),
     arca: (function () { const c = leerArca(); return c && c.cert && c.clave ? { activa: true, automatica: !!c.automatica, emisor: emisorFactura() } : { activa: false }; })() };
 }
@@ -733,7 +737,7 @@ function registrarVenta(datos, sesion) {
     const ahora = momentoReal(datos.momento);
     const conteoAtrasado = conteoDeVentaAtrasada_(ahora);
     const zona = zonaHoraria();
-    const fecha = Utilities.formatDate(ahora, zona, 'yyyy-MM-dd');
+    const fecha = fechaComercial(ahora, zona);
     const hora = Utilities.formatDate(ahora, zona, 'HH:mm');
     let total = 0;
 
@@ -843,7 +847,7 @@ function totalizar(lineas) {
  */
 const CODIGO_DEMO = 'demo';
 const CLAVE_DEMO = 'demo1234';
-const ACCIONES_BLOQUEADAS_DEMO = ['modoCaja', 'guardarConfiguracion', 'subirLogo', 'crearSucursal', 'abrirSucursal', 'archivarAhora', 'arcaGuardar', 'arcaProbar', 'facturarTicket', 'notaCreditoTicket'];
+const ACCIONES_BLOQUEADAS_DEMO = ['modoCaja', 'horario', 'guardarConfiguracion', 'subirLogo', 'crearSucursal', 'abrirSucursal', 'archivarAhora', 'arcaGuardar', 'arcaProbar', 'facturarTicket', 'notaCreditoTicket'];
 
 function prepararDemo() {
   if (!MODO_MULTI) throw new Error('La demo es para el modo de varios kioscos');
@@ -1048,7 +1052,7 @@ function cobrarFiado(datos, sesion) {
   return conCandado(function () {
     if (datos.id && leerTodos('fiados').some(function (m) { return m.id === datos.id; })) return { id: datos.id, yaRegistrado: true };
     const ahora = momentoReal(datos.momento), zona = zonaHoraria();
-    const fecha = Utilities.formatDate(ahora, zona, 'yyyy-MM-dd'), hora = Utilities.formatDate(ahora, zona, 'HH:mm');
+    const fecha = fechaComercial(ahora, zona), hora = Utilities.formatDate(ahora, zona, 'HH:mm');
     const ticket = 'CF-' + Utilities.getUuid().slice(0, 8);
     const mov = crearRegistro('fiados', { id: datos.id, fecha: fecha, hora: hora, cliente: cliente, tipo: 'Pago', monto: monto, medio: datos.medio,
       ticket: ticket, detalle: String(datos.nota || '').slice(0, 200), usuario: sesion.nombre }, ahora);
@@ -1140,7 +1144,7 @@ function resumenCaja(sesion) {
   // El gerente cuenta "a ciegas": solo recibe la caja inicial, nunca lo vendido ni lo esperado
   const caja = cajaInicialActual_();
   if (sesion && sesion.rol === 'gerente') {
-    return { cajaInicial: caja.monto, hayCierreAnterior: !!ultimo || caja.origen === 'conteo', ultimoCierre: caja.desde, origenCaja: caja.origen, modoCaja: modoCaja() };
+    return { cajaInicial: caja.monto, hayCierreAnterior: !!ultimo || caja.origen === 'conteo', ultimoCierre: caja.desde, origenCaja: caja.origen, modoCaja: modoCaja(), finDia: horario().finDia };
   }
   const pendientes = leerTodos('ventas').filter(sinTurno_);
   const resumen = totalizar(pendientes);
@@ -1196,7 +1200,7 @@ function enviarCierre(datos, sesion) {
     const esperado = redondear(cajaInicial + t.efectivo + t.puchosEfectivo - n('pagosDesdeCaja') - n('retiros'));
     const cierre = crearRegistro('cierres', {
       id: datos.id,
-      fecha: Utilities.formatDate(ahora, zonaHoraria(), 'yyyy-MM-dd'),
+      fecha: fechaComercial(ahora),
       turno: String(datos.turno || ''),
       responsable: sesion.nombre,
       fondoInicial: cajaInicial,
@@ -1245,7 +1249,7 @@ function registrarRetiro(datos, sesion, token) {
     const zona = zonaHoraria();
     const retiro = crearRegistro('retiros', {
       id: datos.id,
-      fecha: Utilities.formatDate(ahora, zona, 'yyyy-MM-dd'),
+      fecha: fechaComercial(ahora, zona),
       hora: Utilities.formatDate(ahora, zona, 'HH:mm'),
       empleado: sesion.nombre,
       rol: NOMBRE_ROL[sesion.rol],
@@ -1336,6 +1340,7 @@ function listarTodo() {
     if (tipo !== 'ventas') salida[tipo] = leerTodos(tipo);   // las ventas se piden por mes
   });
   salida.modoCaja = modoCaja();
+  salida.horario = horario();
   salida.ventasConteos = salida.conteos.length ? ventasPorConteo() : {};
   return salida;
 }
@@ -1393,6 +1398,44 @@ function cambiarModoCaja(modo) {
   return { modoCaja: modo, desde: almacen().getProperty('modoCajaDesde') || '' };
 }
 
+/* ───────────────────────── Horario del negocio ─────────────────────────
+ * finDia: minutos después de medianoche en que termina el día del negocio (0 = medianoche, máx. 12 h).
+ *   Ej. 360 = 06:00: una venta a las 02:00 del martes cuenta para el lunes. Sirve para 24 horas y para los que cierran tarde.
+ * Sesión: "hora" = vence todos los días a horaIngreso (como siempre, 8 h); "horas" = dura horasSesion desde que se ingresa
+ *   (para no cortar al que trabaja de noche).
+ * La hora real ("Registrado", la factura de ARCA) no cambia: solo la fecha del negocio.
+ */
+function horario() {
+  let h = {};
+  try { h = JSON.parse(almacen().getProperty('horario') || '{}') || {}; } catch (e) { h = {}; }
+  const fin = Math.round(Number(h.finDia) || 0);
+  const hi = Math.round(Number(h.horaIngreso));
+  const hs = Math.round(Number(h.horasSesion) || 12);
+  return {
+    finDia: fin >= 0 && fin <= 720 ? fin : 0,
+    sesion: h.sesion === 'horas' ? 'horas' : 'hora',
+    horaIngreso: hi >= 0 && hi <= 23 ? hi : HORA_NUEVO_INGRESO,
+    horasSesion: Math.min(Math.max(hs, 4), 24)
+  };
+}
+function guardarHorario(datos) {
+  datos = datos || {};
+  const fin = Math.round(Number(datos.finDia)), hi = Math.round(Number(datos.horaIngreso)), hs = Math.round(Number(datos.horasSesion));
+  if (!(fin >= 0 && fin <= 720)) throw new Error('El día tiene que terminar entre las 00:00 y las 12:00');
+  const sesion = datos.sesion === 'horas' ? 'horas' : 'hora';
+  if (sesion === 'hora' && !(hi >= 0 && hi <= 23)) throw new Error('Elegí a qué hora se vuelve a ingresar');
+  if (sesion === 'horas' && !(hs >= 4 && hs <= 24)) throw new Error('La sesión puede durar de 4 a 24 horas');
+  const actual = horario();
+  const nuevo = { finDia: fin, sesion: sesion, horaIngreso: sesion === 'hora' ? hi : actual.horaIngreso, horasSesion: sesion === 'horas' ? hs : actual.horasSesion };
+  almacen().setProperty('horario', JSON.stringify(nuevo));
+  return nuevo;
+}
+/** Fecha del negocio (yyyy-MM-dd) de un momento: antes de que termine el día, cuenta para el día anterior. */
+function fechaComercial(momento, zona) {
+  const fin = horario().finDia;
+  return Utilities.formatDate(new Date((momento || new Date()).getTime() - fin * 60000), zona || zonaHoraria(), 'yyyy-MM-dd');
+}
+
 /**
  * Conteo de efectivo. datos = { id, cajaInicial, monto, salidas?, detalle?, momento? }
  * Marca con este conteo todas las ventas que todavía no tenían cierre ni conteo. Si llega dos veces, no se duplica.
@@ -1415,7 +1458,7 @@ function registrarConteo(datos, sesion) {
     }
     const ahora = momentoReal(datos.momento), zona = zonaHoraria();
     const conteo = crearRegistro('conteos', {
-      id: datos.id ? String(datos.id) : '', fecha: Utilities.formatDate(ahora, zona, 'yyyy-MM-dd'), hora: Utilities.formatDate(ahora, zona, 'HH:mm'),
+      id: datos.id ? String(datos.id) : '', fecha: fechaComercial(ahora, zona), hora: Utilities.formatDate(ahora, zona, 'HH:mm'),
       conto: sesion.nombre, rol: NOMBRE_ROL[sesion.rol], cajaInicial: cajaInicial, separado: separado, salidas: salidas,
       detalle: String(datos.detalle || '').slice(0, 300)
     }, ahora);
@@ -1537,7 +1580,7 @@ function sumarStock(id, cantidad) {
 
 function registrarIngresoStock(nombre, cantidad, stockResultante) {
   crearRegistro('ingresosStock', {
-    fecha: Utilities.formatDate(new Date(), zonaHoraria(), 'yyyy-MM-dd'),
+    fecha: fechaComercial(new Date()),
     producto: nombre, cantidad: cantidad, stockResultante: stockResultante, cargadoPor: leerConfig().nombreAdmin
   });
 }
@@ -1593,6 +1636,7 @@ function configuracionParaAdmin() {
     usuarios: config.usuarios.map(function (u) { return { id: u.id, rol: u.rol, nombre: u.nombre }; }),
     negocio: config.negocio,
     clavesIniciales: !config.guardada && !MODO_MULTI && /^cambiar-clave/.test(CLAVE_ADMIN),
+    horario: horario(),
     cuenta: MODO_MULTI ? datosCuenta() : null
   };
 }

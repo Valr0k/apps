@@ -861,6 +861,36 @@ window.addEventListener("load", function() {
         <div class="acciones"><button class="boton" type="submit">Guardar mi marca</button></div>
       </form>
     </div>
+    <div class="tarjeta" id="tarjetaHorario">
+      <h2>🕒 Horario del negocio</h2>
+      <p class="nota" style="margin:-6px 0 12px">Para kioscos 24 horas o que cierran pasada la medianoche. Si no lo tocás, todo sigue igual que siempre.</p>
+      <form id="formHorario" autocomplete="off">
+        <div class="campos" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
+          <label>Mi día termina a las
+            <select name="finDia">
+              <option value="0">00:00 (medianoche)</option>
+              <option value="60">01:00</option><option value="120">02:00</option><option value="180">03:00</option>
+              <option value="240">04:00</option><option value="300">05:00</option><option value="360">06:00</option>
+              <option value="390">06:30</option><option value="420">07:00</option><option value="480">08:00</option>
+            </select>
+          </label>
+          <label>Las sesiones de gerente y empleados vencen
+            <select name="sesion">
+              <option value="hora">Todos los días a una hora fija</option>
+              <option value="horas">Unas horas después de ingresar (24 horas)</option>
+            </select>
+          </label>
+          <label data-horario="hora">A las
+            <select name="horaIngreso"></select>
+          </label>
+          <label data-horario="horas" class="oculto">Duración de la sesión
+            <select name="horasSesion"><option value="8">8 horas</option><option value="10">10 horas</option><option value="12">12 horas</option><option value="14">14 horas</option><option value="16">16 horas</option><option value="24">24 horas</option></select>
+          </label>
+        </div>
+        <p class="nota" id="notaHorario"></p>
+        <div class="acciones"><button class="boton" type="submit">Guardar horario</button></div>
+      </form>
+    </div>
     <div class="tarjeta">
       <h2>Equipos autorizados para la caja</h2>
       <p class="nota" style="margin:-6px 0 12px">
@@ -1226,6 +1256,8 @@ let datos = datosVacios();
 
 let ventasMes = [];
 
+// Día del negocio: hasta finDiaMin minutos después de medianoche sigue siendo el día anterior (24 horas / cierre tarde)
+let finDiaMin = (() => { try { return Number(localStorage.getItem("kiosco_findia")) || 0; } catch (e) { return 0; } })();
 let mesSeleccionado = fechaLocal().slice(0, 7);
 
 function datosVacios() {
@@ -1463,6 +1495,7 @@ function aplicarListado(recibido) {
     datos[t] = recibido[t] || [];
   });
   datos.modoCaja = recibido.modoCaja === "conteo" ? "conteo" : "cierre";
+  if (recibido.horario) fijarFinDia(recibido.horario.finDia);
   datos.ventasConteos = recibido.ventasConteos || {};
 }
 
@@ -1517,7 +1550,13 @@ function redondear(n) {
   return Math.round(n * 100) / 100;
 }
 
-function fechaLocal(fecha = new Date) {
+function fijarFinDia(n) {
+  n = Number(n);
+  if (!(n >= 0 && n <= 720) || n === finDiaMin) return;
+  finDiaMin = n;
+  try { localStorage.setItem("kiosco_findia", String(n)); } catch (e) {}
+}
+function fechaLocal(fecha = new Date(Date.now() - finDiaMin * 60000)) {
   const a = fecha.getFullYear(), m = String(fecha.getMonth() + 1).padStart(2, "0"), d = String(fecha.getDate()).padStart(2, "0");
   return `${a}-${m}-${d}`;
 }
@@ -3276,6 +3315,7 @@ async function cargarCatalogoCaja() {
     dibujarListaProductosVenta();
     document.getElementById("cajaInicialEmpleado").textContent = pesos(c.cajaInicial);
     const enConteo = c.modoCaja === "conteo";
+    if (c.finDia !== undefined) fijarFinDia(c.finDia);
     if (!esAdmin()) { datos.modoCaja = enConteo ? "conteo" : "cierre"; pintarModoCaja(); }
     const botonConteo = document.getElementById("botonVistaConteo");
     botonConteo.classList.toggle("oculto", !enConteo);
@@ -3332,6 +3372,7 @@ async function cargarResumenCaja() {
   try {
     resumenActual = await llamarApi("resumenCaja");
     const r = resumenActual;
+    if (r.finDia !== undefined) fijarFinDia(r.finDia);
     if (!esAdmin() && r.modoCaja) { datos.modoCaja = r.modoCaja; pintarModoCaja(); }
     if (esAdmin()) contenedor.innerHTML = `\n      <div class="indicador"><div class="etiqueta">💵 Efectivo</div><div class="valor">${pesos(r.efectivo)}</div><div class="detalle">Sin puchos</div></div>\n      <div class="indicador"><div class="etiqueta">📱 Mercado Pago</div><div class="valor">${pesos(r.mercadoPago)}</div><div class="detalle">Sin puchos</div></div>\n      <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(r.puchosEfectivo + r.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(r.puchosEfectivo)} · MP ${pesos(r.puchosMercadoPago)}</div></div>\n      <div class="indicador"><div class="etiqueta">Total vendido</div><div class="valor">${pesos(r.total)}</div><div class="detalle">${r.cantidadVentas} ventas</div></div>`;
     if (esAdmin()) document.getElementById("notaResumen").textContent = r.desde ? `Desde las ${r.desde.split(" ")[1]} del ${fechaLinda(r.desde.split(" ")[0]).slice(0, 5)}.` : `No hay ventas nuevas desde el último ${r.modoCaja === "conteo" ? "conteo" : "cierre"}.`;
@@ -3956,6 +3997,7 @@ async function cargarAccesos() {
     f.colorPrincipal.value = configAccesos.negocio.colorPrincipal || COLORES_ORIGINALES.principal;
     f.colorAcento.value = configAccesos.negocio.colorAcento || COLORES_ORIGINALES.acento;
     vistaPreviaMarca();
+    pintarHorario(configAccesos.horario);
   } catch (e) {
     document.getElementById("notaClaves").textContent = "No se pudieron leer las claves: " + e.message;
   }
@@ -4172,6 +4214,7 @@ async function irASucursal(codigo) {
   try {
     const r = await llamarApi("abrirSucursal", { destino: codigo });
     try {
+      if (r.finDia !== undefined) fijarFinDia(r.finDia);
       localStorage.setItem("kiosco_sesion@" + codigo, JSON.stringify({ sesion: r.sesion, rol: r.rol, nombre: r.nombre, vence: r.vence, sucursales: r.sucursales || [] }));
       localStorage.setItem("kiosco_marca@" + codigo, JSON.stringify(r.negocio || {}));
       localStorage.setItem("kiosco_codigo", codigo);
@@ -4291,6 +4334,34 @@ function pintarModoCaja() {
   }
   const h = document.getElementById("resumenCaja") && document.getElementById("resumenCaja").parentElement.querySelector("h2");
   if (h) h.textContent = modo === "conteo" ? "Lo vendido desde el último conteo" : "Lo vendido desde el último cierre";
+}
+function textoHora(min) { return String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0"); }
+function notaHorario() {
+  const f = document.getElementById("formHorario").elements, fin = Number(f.finDia.value);
+  document.getElementById("notaHorario").textContent = fin
+    ? `Hasta las ${textoHora(fin)}, lo que se vende cuenta para el día anterior (ej.: una venta del martes a las 00:30 cuenta para el lunes). La hora real de cada venta y la factura no cambian.`
+    : "El día cambia a medianoche, como siempre.";
+  document.querySelector('[data-horario="hora"]').classList.toggle("oculto", f.sesion.value !== "hora");
+  document.querySelector('[data-horario="horas"]').classList.toggle("oculto", f.sesion.value !== "horas");
+}
+function pintarHorario(h) {
+  h = h || { finDia: 0, sesion: "hora", horaIngreso: 8, horasSesion: 12 };
+  const f = document.getElementById("formHorario").elements;
+  if (!f.horaIngreso.options.length) for (let i = 0; i < 24; i++) f.horaIngreso.add(new Option(textoHora(i * 60), i));
+  if (![...f.finDia.options].some(o => Number(o.value) === h.finDia)) f.finDia.add(new Option(textoHora(h.finDia), h.finDia));
+  f.finDia.value = h.finDia; f.sesion.value = h.sesion; f.horaIngreso.value = h.horaIngreso; f.horasSesion.value = h.horasSesion;
+  fijarFinDia(h.finDia);
+  notaHorario();
+}
+async function guardarHorarioUI(evento) {
+  evento.preventDefault();
+  const f = evento.target.elements;
+  try {
+    const r = await llamarApi("horario", { datos: { finDia: Number(f.finDia.value), sesion: f.sesion.value, horaIngreso: Number(f.horaIngreso.value), horasSesion: Number(f.horasSesion.value) } });
+    pintarHorario(r);
+    mostrarAviso("Listo: horario guardado. Las sesiones nuevas ya usan el horario nuevo.");
+    if (esAdmin()) cargarTodo();
+  } catch (e) { mostrarAviso("No se pudo guardar: " + e.message, true); }
 }
 async function cambiarModoCajaUI(modo) {
   if (modo === datos.modoCaja) return;
@@ -4597,6 +4668,8 @@ function iniciar() {
     dibujarUsuarios();
   });
   document.getElementById("formNegocio").addEventListener("submit", guardarNegocio);
+  document.getElementById("formHorario").addEventListener("submit", guardarHorarioUI);
+  document.getElementById("formHorario").addEventListener("change", notaHorario);
   ["nombre", "colorPrincipal", "colorAcento", "logo"].forEach(n => document.getElementById("formNegocio").elements[n].addEventListener("input", vistaPreviaMarca));
   document.getElementById("archivoLogo").addEventListener("change", e => { subirLogoArchivo(e.target.files[0]); e.target.value = ""; });
   document.getElementById("quitarLogo").addEventListener("click", () => { const f = document.getElementById("formNegocio"); f.elements.logo.value = ""; mostrarVistaLogo(""); vistaPreviaMarca(); f.requestSubmit(); });
