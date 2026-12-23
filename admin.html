@@ -298,7 +298,7 @@ function pintarClientes() {
     (!q || (c.negocio + ' ' + c.nombre + ' ' + c.email + ' ' + c.telefono).toLowerCase().includes(q)))
     .sort((x, y) => clavePorGrupo(y).localeCompare(clavePorGrupo(x)));
   $('tClientes').innerHTML = lista.length ? lista.map(c => `<tr data-id="${esc(c.id)}">
-      <td>${esSucursal(c) ? '<span class="mut">↳ </span>' : ''}<b>${esc(c.negocio)}</b>${etiquetaGrupo(c)}<br><span class="mut">${esc(c.nombre)}</span></td><td>${esc(NOMBRES[c.app] || c.app)}</td>
+      <td>${esSucursal(c) ? '<span class="mut">↳ </span>' : ''}<b>${esc(c.negocio)}</b>${etiquetaGrupo(c)}${/^ayuda/.test(c.experiencia || '') ? ' <span class="chip PRUEBA" title="Pidió ayuda desde el mail de la primera semana">🙋 Pide ayuda</span>' : ''}<br><span class="mut">${esc(c.nombre)}</span></td><td>${esc(NOMBRES[c.app] || c.app)}</td>
       <td><span class="chip ${esc(c.estado)}">${esc(c.estado)}</span></td><td class="r">${esc(fecha(c.vence))}</td>
       <td class="ocultar-m">${esc(c.origen)}</td><td class="ocultar-m">${c.acceso === 'PENDIENTE' ? '<span class="chip PRUEBA">Pendiente</span>' : 'Creado'}</td></tr>`).join('')
     : '<tr><td colspan="6" class="vacio">No hay clientes con ese filtro.</td></tr>';
@@ -314,7 +314,7 @@ async function abrirCliente(id) {
   $('detalle').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px"><h2 style="margin:0">${esc(c.negocio)}</h2><button class="btn sec" data-cerrar>Cerrar</button></div>
     <div class="chips"><span class="chip ${esc(c.estado)}">${esc(c.estado)}</span><span class="chip BAJA">${esc(NOMBRES[c.app])}</span></div>
     <div class="dato"><span>Nombre</span><b>${esc(c.nombre)}</b><span>Mail</span><span>${esc(c.email)}</span><span>Teléfono</span><span>${esc(c.telefono || '—')}</span>
-      <span>Ciudad</span><span>${esc(c.ciudad || '—')}</span><span>Alta</span><span>${esc(fecha(c.alta))}</span><span>Vence</span><b>${esc(fecha(c.vence))}</b>
+      <span>Ciudad</span><span>${esc(c.ciudad || '—')}</span><span>Alta</span><span>${esc(fecha(c.alta))}</span><span>Experiencia</span><span>${c.experiencia ? (/^ayuda/.test(c.experiencia) ? '🙋 Pidió ayuda personalizada' : '👍 Le está yendo bien') + ' (' + esc(c.experiencia.slice(c.experiencia.indexOf(' ') + 1)) + ')' : c.mail_experiencia ? 'Mail enviado el ' + esc(c.mail_experiencia) + ', sin respuesta' : '—'}</span><span>Vence</span><b>${esc(fecha(c.vence))}</b>
       <span>Plan</span><span>${esc(c.plan)}</span><span>Origen</span><span>${esc([c.origen, c.medio, c.campania].filter(Boolean).join(' · '))}</span>
       <span>Link interno</span><span>${esc(c.slug)}</span><span>Acceso</span><span>${esc(c.acceso)}</span></div>
     <div class="acciones">${tel ? `<a class="btn verde" style="display:inline-flex;align-items:center;text-decoration:none" href="https://wa.me/${tel}" target="_blank" rel="noopener">WhatsApp</a>` : ''}

@@ -29,7 +29,8 @@ const SIN_CONFIRMAR = 'SIN CONFIRMAR';   // se registró pero todavía no tocó 
 const LIMITE_REGISTROS_DIA = 80;
 const HOJAS = {
   Clientes: ['id', 'app', 'negocio', 'nombre', 'email', 'telefono', 'ciudad', 'estado', 'plan', 'alta', 'vence',
-    'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado', 'grupo', 'token_alta'],
+    'origen', 'campania', 'medio', 'slug', 'acceso', 'notas', 'paso_mail', 'ultimo_mail', 'sin_mails', 'token_baja', 'actualizado', 'grupo', 'token_alta',
+    'mail_experiencia', 'experiencia'],   // mail de "¿cómo viene tu experiencia?" a la semana, y lo que respondió (bien | ayuda)
   Eventos: ['fecha', 'cliente_id', 'tipo', 'detalle'],
   Pagos: ['id', 'fecha', 'cliente_id', 'app', 'negocio', 'monto', 'meses', 'medio', 'nota', 'ref', 'email'],
   // Botón de arrepentimiento y Botón de baja de servicio (Disposición 954/2025)
@@ -156,6 +157,7 @@ function doGet(e) {
     return HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><div style="font:18px system-ui;padding:40px;text-align:center">' +
       (ok ? '✓ Listo, no vas a recibir más mails nuestros.' : 'El enlace no es válido.') + '</div>');
   }
+  if (q.exp) return respuestaExperiencia(q);
   if (q.confirmar) return confirmarSolicitud(String(q.confirmar));
   if (q.alta) return confirmarAlta(String(q.alta));
   if (q.estado) {
@@ -1023,13 +1025,17 @@ function firmaValida(textoPlano, firma) {
 // paso: 0 bienvenida · 1 día 2 · 2 faltan 3 días · 3 terminó la prueba
 function procesarSeguimientos() {
   try { procesarAltas(); } catch (e) {}
-  const h = hoy(), aMandar = [], aSuspender = [];
+  const h = hoy(), aMandar = [], aSuspender = [], aExperiencia = [];
   bloqueado(() => {
     const t = tabla('Clientes');
     t.filas.forEach((f, i) => {
       if (esSucursal(f) || f.estado === SIN_CONFIRMAR) return;   // las sucursales siguen a su principal; sin confirmar no recibe nada
       if (f.estado === 'PRUEBA' && f.vence < h) { f.estado = 'SUSPENDIDO'; guardarFila(t, i); evento(f.id, 'estado', 'Terminó la prueba → SUSPENDIDO'); aSuspender.push(f); }
       if (f.estado === 'ACTIVO' && f.vence < sumarDias(h, -3)) { f.estado = 'SUSPENDIDO'; guardarFila(t, i); evento(f.id, 'estado', 'Venció la suscripción (3 días de gracia) → SUSPENDIDO'); aSuspender.push(f); }
+      // A la semana del alta (prueba o ya pagando): "¿cómo viene tu experiencia?" con ayuda personalizada.
+      // Solo hasta 3 días tarde, para no mandárselo de golpe a clientes viejos.
+      if (f.sin_mails !== 'SI' && !f.mail_experiencia && (f.estado === 'PRUEBA' || f.estado === 'ACTIVO') &&
+          f.alta && sumarDias(f.alta, DIAS_MAIL_EXPERIENCIA) <= h && f.alta >= sumarDias(h, -(DIAS_MAIL_EXPERIENCIA + 3))) aExperiencia.push(f);
       if (f.sin_mails === 'SI' || f.plan !== 'Prueba gratis') return;
       const paso = Number(f.paso_mail || 0);
       if (paso < 1 && sumarDias(f.alta, 2) <= h) aMandar.push([f, 1]);
@@ -1040,6 +1046,68 @@ function procesarSeguimientos() {
   limpiarCacheResumen();
   aSuspender.forEach(f => { try { llamarApp(f, 'suspender'); } catch (e) {} sincronizarGrupo(f); });
   aMandar.forEach(([f, paso]) => { if (MailApp.getRemainingDailyQuota() > 5) try { enviarMail(f, paso); } catch (e) { evento(f.id, 'mail', 'Error: ' + e.message); } });
+  aExperiencia.forEach(f => {
+    if (aMandar.some(([x]) => x.id === f.id)) return;   // ya recibió otro mail hoy: este sale en la próxima vuelta
+    if (MailApp.getRemainingDailyQuota() > 5) try { enviarMailExperiencia(f); } catch (e) { evento(f.id, 'mail', 'Error: ' + e.message); }
+  });
+}
+
+/* ───────── Mail de la semana: ¿cómo viene tu experiencia? ─────────
+ * Dos botones: "Me está yendo bien" y "Quiero ayuda personalizada". El link abre una página que pide
+ * confirmar con un toque (así los antivirus que abren los links solos no cuentan como respuesta).
+ * Si pide ayuda, llega un aviso a RESPONDER_A (o a la cuenta que manda los mails) con sus datos. */
+const DIAS_MAIL_EXPERIENCIA = 7;
+function enviarMailExperiencia(c) {
+  if (c.sin_mails === 'SI' || !c.token_baja) return;
+  const app = APPS[c.app].nombre, url = ScriptApp.getService().getUrl();
+  const boton = (r, txt, color) => '<a href="' + url + '?exp=' + c.token_baja + '&r=' + r + '" style="display:inline-block;margin:4px 8px 4px 0;padding:12px 18px;border-radius:8px;background:' + color + ';color:#fff;text-decoration:none;font-weight:600">' + txt + '</a>';
+  const acceso = c.acceso && /^https:\/\//.test(c.acceso) ? '<p><a href="' + esc(c.acceso) + '" style="color:#226db4;font-weight:600">Entrar a mi app</a>' +
+    (APPS[c.app].manual ? ' · <a href="' + esc(APPS[c.app].manual) + '" style="color:#226db4;font-weight:600">Ver el manual</a>' : '') + '</p>' : '';
+  const asunto = '¿Cómo viene tu experiencia con ' + app + '?';
+  const html = '<p>Hola ' + esc(c.nombre) + ', ya pasó una semana desde que <b>' + esc(c.negocio) + '</b> empezó a usar ' + esc(app) + ' y queremos saber cómo te está yendo.</p>' +
+    '<p>' + boton('bien', '👍 Me está yendo bien', '#089949') + boton('ayuda', '🙋 Quiero ayuda personalizada', '#226db4') + '</p>' +
+    '<p>Si algo no te cierra, te damos una mano sin costo: lo vemos juntos por videollamada o por WhatsApp, te ayudamos a cargar tus productos y a dejar la app configurada a tu medida (empleados, caja, factura electrónica, catálogo).</p>' +
+    '<p>También podés responder este mail y contarnos qué necesitás o qué le cambiarías: lo leemos nosotros.</p>' + acceso;
+  mailACliente_(c, asunto, html);
+  bloqueado(() => {
+    const t = tabla('Clientes'), i = indice(t, c.id);
+    t.filas[i].mail_experiencia = ahora(); t.filas[i].ultimo_mail = ahora();
+    guardarFila(t, i);
+  });
+  evento(c.id, 'mail', asunto);
+}
+/** Página del link del mail de la semana. Sin "&c=1" solo pide confirmar; con "&c=1" guarda la respuesta. */
+function respuestaExperiencia(q) {
+  const r = String(q.r) === 'ayuda' ? 'ayuda' : 'bien', token = String(q.exp || '');
+  const pagina = cuerpo => HtmlService.createHtmlOutput('<meta name="viewport" content="width=device-width,initial-scale=1"><base target="_top"><div style="font:18px/1.5 system-ui,sans-serif;padding:40px 20px;text-align:center;max-width:520px;margin:auto;color:#151b26">' + cuerpo + '</div>');
+  const c = /^[a-f0-9]{16,64}$/.test(token) ? tabla('Clientes').filas.find(f => f.token_baja && f.token_baja === token) : null;
+  if (!c) return pagina('El enlace no es válido.');
+  if (String(q.c) !== '1') {
+    const url = ScriptApp.getService().getUrl() + '?exp=' + token + '&r=' + r + '&c=1';
+    return pagina(r === 'ayuda'
+      ? '<p>¿Querés que te contactemos para ayudarte con ' + esc(APPS[c.app].nombre) + '?</p><p><a href="' + url + '" style="display:inline-block;padding:14px 22px;border-radius:10px;background:#226db4;color:#fff;text-decoration:none;font-weight:600">Sí, quiero ayuda personalizada</a></p>'
+      : '<p>¿Te está yendo bien con ' + esc(APPS[c.app].nombre) + '?</p><p><a href="' + url + '" style="display:inline-block;padding:14px 22px;border-radius:10px;background:#089949;color:#fff;text-decoration:none;font-weight:600">Sí, me está yendo bien</a></p>');
+  }
+  let primeraAyuda = false;
+  bloqueado(() => {
+    const t = tabla('Clientes'), i = t.filas.findIndex(f => f.id === c.id);
+    primeraAyuda = r === 'ayuda' && !/^ayuda/.test(t.filas[i].experiencia || '');
+    t.filas[i].experiencia = r + ' ' + ahora(); guardarFila(t, i);
+  });
+  evento(c.id, 'experiencia', r === 'ayuda' ? 'Pidió ayuda personalizada' : 'Dijo que le está yendo bien');
+  limpiarCacheResumen();
+  try { cacheInvalidar_('panel'); } catch (e) {}
+  if (primeraAyuda) {
+    const p = PropertiesService.getScriptProperties(), a = p.getProperty('RESPONDER_A') || p.getProperty('CUENTA_ENVIO');
+    if (a) try {
+      mandarMail({ to: a, subject: '🙋 Pide ayuda: ' + c.negocio + ' (' + APPS[c.app].nombre + ')', name: 'Panel Tu App de Negocio',
+        body: c.nombre + ' de ' + c.negocio + ' pidió ayuda personalizada desde el mail de la primera semana.\n\nApp: ' + APPS[c.app].nombre +
+          '\nMail: ' + c.email + '\nTeléfono: ' + (c.telefono || '—') + '\nCiudad: ' + (c.ciudad || '—') + '\nEstado: ' + c.estado + ' (vence ' + fechaLinda(c.vence) + ')\nAlta: ' + fechaLinda(c.alta) });
+    } catch (e) { evento(c.id, 'mail', 'Error avisando el pedido de ayuda: ' + e.message); }
+  }
+  return pagina(r === 'ayuda'
+    ? '<p>✓ ¡Listo! Te vamos a escribir para coordinar la ayuda.</p><p style="color:#5a6577;font-size:15px">Si querés adelantarnos qué necesitás, respondé el mail que te mandamos.</p>'
+    : '<p>✓ ¡Qué bueno! Gracias por contarnos.</p><p style="color:#5a6577;font-size:15px">Si en algún momento necesitás algo, respondé cualquiera de nuestros mails.</p>');
 }
 
 function enviarMail(c, paso) {
@@ -1063,22 +1131,28 @@ function enviarMail(c, paso) {
     ['Te quedan 3 días de prueba', '<p>Hola ' + esc(c.nombre) + ', tu prueba de ' + app + ' termina el ' + fechaLinda(c.vence) + '. Para seguir usándola sin perder nada' + (pagar ? ', elegí tu plan:' : ', respondé este mail y te pasamos las opciones.') + '</p>' + pagar],
     ['Terminó tu prueba de ' + app, '<p>Hola ' + esc(c.nombre) + ', tu prueba terminó y tus datos quedan guardados. Si querés seguir, ' + (pagar ? 'elegí tu plan y se reactiva sola apenas se acredita el pago.' : 'respondé este mail y la reactivamos en el momento.') + '</p>' + pagar]
   ][paso];
-  const html = textos[1];
-  const textoPlano = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<br>/g, '\n').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'") +
-    '\nPara no recibir más mails: ' + baja;
-  mandarMail({
-    to: c.email, subject: textos[0], body: textoPlano, name: p.getProperty('REMITENTE') || 'Soporte',
-    replyTo: p.getProperty('RESPONDER_A') || undefined,
-    htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + textos[1] +
-      '<p style="color:#5a6577;font-size:13px;margin-top:28px">Recibís este mail porque te registraste en ' + esc(app) + '. <a href="' + baja + '">No quiero recibir más mails</a>.</p></div>'
-  });
+  mailACliente_(c, textos[0], textos[1]);
   bloqueado(() => {
     const t = tabla('Clientes'), i = indice(t, c.id);
     t.filas[i].paso_mail = Math.max(Number(t.filas[i].paso_mail || 0), paso); t.filas[i].ultimo_mail = ahora();
     guardarFila(t, i);
   });
   evento(c.id, 'mail', textos[0]);
+}
+
+/** Manda un mail a un cliente con el pie de baja (versión HTML y texto plano). */
+function mailACliente_(c, asunto, html) {
+  const app = APPS[c.app].nombre, p = PropertiesService.getScriptProperties();
+  const baja = ScriptApp.getService().getUrl() + '?baja=' + c.token_baja;
+  const textoPlano = html.replace(/<a [^>]*href="([^"]+)"[^>]*>([^<]*)<\/a>/g, '$2: $1').replace(/<br>/g, '\n').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'") +
+    '\nPara no recibir más mails: ' + baja;
+  mandarMail({
+    to: c.email, subject: asunto, body: textoPlano, name: p.getProperty('REMITENTE') || 'Soporte',
+    replyTo: p.getProperty('RESPONDER_A') || undefined,
+    htmlBody: '<div style="font:16px/1.5 system-ui,sans-serif;max-width:560px;color:#151b26">' + html +
+      '<p style="color:#5a6577;font-size:13px;margin-top:28px">Recibís este mail porque te registraste en ' + esc(app) + '. <a href="' + baja + '">No quiero recibir más mails</a>.</p></div>'
+  });
 }
 
 /* ═════════════════ PLANILLA (lectura en bloque, escritura por fila) ═════════════════ */
