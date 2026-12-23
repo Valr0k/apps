@@ -22,7 +22,7 @@ let n=0,m=0;const c=(t,v,x)=>{v?n++:(m++,console.log('✘',t,x===undefined?'':JS
 ctx.instalar();
 c('dueño entra con su clave',P({accion:'leer',clave:'duenio-123'}).ok);
 c('dueño clave mala',!P({accion:'leer',clave:'mala'}).ok);
-let r=hub('crear',{slug:'la-cancha-a1b2',negocio:'La Cancha',nombre:'Ana',email:'a@b.co',vence:'2026-12-18'});
+let r=hub('crear',{slug:'la-cancha-a1b2',negocio:'La Cancha',nombre:'Ana',email:'a@b.co',vence:'2099-12-18'});
 c('alta por puente',r.ok&&r.codigoApp==='la-cancha-a1b2'&&r.clave.length===10&&/\?n=la-cancha-a1b2$/.test(r.acceso),r);
 const lib=libros.L1;c('planilla propia sin Hoja 1',lib&&lib.getSheetByName('Productos')&&!lib.getSheetByName('Hoja 1'));
 c('clave no en texto plano',!JSON.stringify(act.h.Negocios.c).includes(r.clave));
@@ -33,7 +33,7 @@ c('anti fórmula',String(lib.h.Productos.c[1][1]).startsWith("'"));
 c('negocio no ve datos del dueño',P({accion:'leer',clave:'duenio-123'}).datos.productos.length===0);
 c('replay rechazado',(()=>{const cuerpo=JSON.stringify({operacion:'suspender',ts:Date.now(),datos:{slug:'la-cancha-a1b2'}});const f=crypto.createHmac('sha256',props.SECRETO_PUENTE).update(cuerpo).digest('hex');P({accion:'hub',cuerpo,firma:f});return !P({accion:'hub',cuerpo,firma:f}).ok})());
 c('suspendido no entra',P({accion:'leer',negocio:'la-cancha-a1b2',clave:r.clave}).error==='suspendido');
-hub('activar',{slug:'la-cancha-a1b2',vence:'2027-01-18'});c('reactivado entra',P({accion:'leer',negocio:'la-cancha-a1b2',clave:r.clave}).ok);
+hub('activar',{slug:'la-cancha-a1b2',vence:'2099-01-18'});c('reactivado entra',P({accion:'leer',negocio:'la-cancha-a1b2',clave:r.clave}).ok);
 c('firma falsa',!P({accion:'hub',cuerpo:'{"operacion":"crear","ts":'+Date.now()+'}',firma:'0'.repeat(64)}).ok);
 for(let i=0;i<5;i++)P({accion:'leer',negocio:'la-cancha-a1b2',clave:'mal'});
 c('bloqueo tras 5 fallos',/intentos/.test(P({accion:'leer',negocio:'la-cancha-a1b2',clave:r.clave}).error));

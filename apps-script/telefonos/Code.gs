@@ -2172,8 +2172,47 @@ function tnLimpiarProducto(p, cotizacion) {
     if (unicas[k]) unicas[k].stock += v.stock; else unicas[k] = { clave: k, valores: valores, precio: v.precio, stock: v.stock, sku: v.sku };
   });
   const imagen = /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]{10,200}$/.test(String(p.imagen || '')) || /^https:\/\/drive\.google\.com\//.test(String(p.imagen || '')) ? String(p.imagen) : '';
-  return { clave: clave, imagen: imagen, nombre: limpiarTexto(p.nombre).slice(0, 120) || 'Producto', descripcion: limpiarTexto(p.descripcion).slice(0, 500), marca: limpiarTexto(p.marca).slice(0, 60),
+  const categoria = String(limpiarTexto(p.categoria) || '').split('>').map(x => x.trim().slice(0, 60)).filter(Boolean).slice(0, 3);
+  return { clave: clave, imagen: imagen, categoria: categoria, nombre: limpiarTexto(p.nombre).slice(0, 120) || 'Producto', descripcion: limpiarTexto(p.descripcion).slice(0, 500), marca: limpiarTexto(p.marca).slice(0, 60),
     atributos: nombres.slice(0, 3).map(n => ({ es: n })), variantes: Object.values(unicas) };
+}
+
+/**
+ * Categoría de Tiendanube para una ruta ["Android", "Samsung", "Usados"]: usa la que ya existe (mismo nombre y mismo padre)
+ * o la crea. Recuerda los ids en conf.categorias para no volver a pedirlas. Devuelve el id o '' si no se pudo.
+ */
+function tnCategoria(conf, ruta) {
+  if (!ruta || !ruta.length) return '';
+  conf.categorias = conf.categorias || {};
+  const clave = ruta.map(x => normalizar(x)).join(' > ');
+  if (conf.categorias[clave]) return conf.categorias[clave];
+  if (!conf._existentes) {
+    conf._existentes = [];
+    try {
+      for (let pagina = 1; pagina <= 5; pagina++) {
+        const lote = tnPedir(conf, 'get', '/categories?per_page=200&page=' + pagina) || [];
+        conf._existentes = conf._existentes.concat(lote);
+        if (lote.length < 200) break;
+      }
+    } catch (e) { if (!/ 404/.test(e.message)) throw e; }
+  }
+  let padre = 0, camino = [];
+  for (let i = 0; i < ruta.length; i++) {
+    camino.push(normalizar(ruta[i]));
+    const k = camino.join(' > ');
+    let id = conf.categorias[k];
+    if (!id) {
+      const ya = conf._existentes.find(c => Number(c.parent || 0) === Number(padre) && normalizar((c.name && (c.name.es || Object.values(c.name)[0])) || '') === normalizar(ruta[i]));
+      if (ya) id = String(ya.id);
+      else {
+        const nueva = tnPedir(conf, 'post', '/categories', padre ? { name: { es: ruta[i] }, parent: Number(padre) } : { name: { es: ruta[i] } });
+        id = String(nueva.id); conf._existentes.push(nueva);
+      }
+      conf.categorias[k] = id;
+    }
+    padre = id;
+  }
+  return padre ? String(padre) : '';
 }
 
 /** Foto del producto en Tiendanube: la sube si cambió (o si nunca se subió) y saca la anterior. */
@@ -2199,8 +2238,11 @@ function tnSincronizar(slug, productos, todas) {
     const a = lista[i], v = vinculos[a.clave];
     try {
       if (!a.variantes.length) { hechas++; continue; }
+      let idCat = '';
+      try { idCat = tnCategoria(conf, a.categoria); } catch (e) { if (/rechazó el token/.test(e.message)) throw e; errores.push('Categoría ' + a.categoria.join(' > ') + ': ' + e.message); }
       if (!v || !v.tnId) {
         const creado = tnPedir(conf, 'post', '/products', { name: { es: a.nombre }, description: { es: a.descripcion }, brand: a.marca || undefined,
+          categories: idCat ? [Number(idCat)] : undefined,
           attributes: a.atributos.length ? a.atributos : undefined,
           variants: a.variantes.map(x => ({ values: a.atributos.length ? x.valores.map(val => ({ es: val })) : undefined, price: String(x.precio), stock: x.stock, stock_management: true, sku: x.sku || undefined })) });
         const mapa = {};
@@ -2211,6 +2253,9 @@ function tnSincronizar(slug, productos, todas) {
         let actual;
         try { actual = tnPedir(conf, 'get', '/products/' + v.tnId); }
         catch (e) { if (/ 404/.test(e.message)) { delete vinculos[a.clave]; i--; continue; } throw e; }   // la borraron en Tiendanube: se vuelve a crear
+        // suma la categoría si todavía no la tiene (las que el dueño puso a mano en Tiendanube se conservan)
+        const cats = (actual.categories || []).map(c => Number(c.id || c));
+        if (idCat && cats.indexOf(Number(idCat)) === -1) tnPedir(conf, 'put', '/products/' + v.tnId, { categories: cats.concat(Number(idCat)) });
         const existentes = {};
         (actual.variants || []).forEach(tv => { existentes[tnClaveVariante((tv.values || []).map(val => val.es || Object.values(val)[0]))] = tv; });
         const mapa = {};
@@ -2250,6 +2295,7 @@ function tnSincronizar(slug, productos, todas) {
   }
   const candado = LockService.getScriptLock(); candado.waitLock(25000);
   try { tnGuardarVinculos(vinculos); } finally { candado.releaseLock(); }
+  delete conf._existentes;
   conf.ultima = Date.now();
   conf.resumen = hechas + ' productos sincronizados' + (creadas ? ' (' + creadas + ' nuevos)' : '') + (sinStock ? ' · ' + sinStock + ' sin stock' : '') + (errores.length ? ' · ' + errores.length + ' con error' : '');
   tnGuardarConf(slug, conf);

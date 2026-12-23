@@ -1220,7 +1220,8 @@ input.invalido{border-color:var(--err);box-shadow:0 0 0 1px var(--err) inset}
       const e = items[0], usado = e.tipo === 'Usado';
       return {
         nombre: [e.marca && e.categoria === 'Android' ? e.marca : '', e.modelo, chipDe(e.detalle), usado ? 'Usado' : ''].filter(Boolean).join(' '),
-        categoria: e.categoria || '', marca: e.marca || '', descripcion: usado ? 'Equipo usado, revisado.' : 'Equipo nuevo.',
+        // Subcategoría por marca en Android ("Android > Samsung"); Usados aparte ("iPhone > Usados")
+        categoria: [e.categoria || '', e.categoria === 'Android' && e.marca ? e.marca : '', usado ? 'Usados' : ''].filter(Boolean).join(' > '), marca: e.marca || '', descripcion: usado ? 'Equipo usado, revisado.' : 'Equipo nuevo.',
         variantes: items.map(eq => {
           const props = [];
           const cap = [configDe(eq.detalle), textoCapacidad(eq.capacidad_gb)].filter(Boolean).join(' · ');

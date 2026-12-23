@@ -207,6 +207,16 @@ const TALLES_UNICO = ["Único"];                                                
 const CATEGORIAS_BASE = ["Camisetas", "Remeras", "Buzos", "Camperas", "Pantalones", "Shorts", "Calzas", "Medias", "Accesorios", "Calzado"];
 function categoriaDe(p) { return String((p && p.categoria) || "").trim() || (esCalzado(p) ? "Calzado" : "Camisetas"); }
 function esCamiseta(p) { return !esCalzado(p) && normalizar(categoriaDe(p)) === "camisetas"; }
+/* Tiendanube: categoría con subcategoría ("Camisetas > Liga Profesional", "Calzado > Topper", "Remeras") y nombre según el tipo de producto */
+function categoriaTiendanube(p) {
+  const cat = categoriaDe(p), sub = esCamiseta(p) ? p.liga : esCalzado(p) ? p.marcaProd : "";
+  return String(sub || "").trim() ? cat + " > " + String(sub).trim() : cat;
+}
+function nombreTiendanube(p) {
+  if (esCamiseta(p)) return [p.club, p.temporada, p.modelo, p.version].filter(Boolean).join(" ");
+  const base = esCalzado(p) ? [p.marcaProd, p.club] : [p.club, p.marcaProd];
+  return base.concat(p.tipoTalle === "nino" ? "niño" : "").filter(Boolean).join(" ") || categoriaDe(p);
+}
 function categoriasUsadas() { return [...new Set(CATEGORIAS_BASE.concat(datos.productos.map(categoriaDe)))]; }
 const MODELOS = ["Titular", "Suplente", "Alternativa", "Arquero", "Entrenamiento", "Retro"];
 const VERSIONES = ["Hincha", "Jugador", "Retro", "Réplica"];
@@ -1910,8 +1920,8 @@ document.addEventListener("click", e => {
       const prods = datos.productos.map(p => {
         const claves = tallesDe(p).filter(t => (p.tallesActivos || []).includes(t) || Number((p.talles || {})[t]) > 0);
         return {
-          nombre: [p.club, p.temporada, p.modelo, p.version].filter(Boolean).join(" "), categoria: p.liga || "", marca: (marca && marca.nombre) || "",
-          descripcion: [p.club, p.liga, p.temporada, p.modelo, p.version, p.tipoTalle === "nino" ? "Talle niño" : ""].filter(Boolean).join(" · "),
+          nombre: nombreTiendanube(p), categoria: categoriaTiendanube(p), marca: p.marcaProd || (marca && marca.nombre) || "",
+          descripcion: (esCamiseta(p) ? [p.club, p.liga, p.temporada, p.modelo, p.version] : [categoriaDe(p), p.club, p.marcaProd, p.articulo ? "Art. " + p.articulo : ""]).concat(p.tipoTalle === "nino" ? "Talle niño" : "").filter(Boolean).join(" · "),
           variantes: claves.map(k => {
             const partes = String(k).split(" · "), talle = partes.pop(), color = partes.join(" · ");
             return { props: color ? [["Color", color], ["Talle", talle]] : [["Talle", talle]], precio: p.precio, costo: p.costo, stock: Number((p.talles || {})[k]) || 0, codigo: p.codigo || "" };
@@ -1919,7 +1929,7 @@ document.addEventListener("click", e => {
         };
       }).filter(p => p.variantes.length);
       if (!prods.length) { toast("Todavía no hay " + TXT("varios") + " para exportar.", true); break; }
-      Tiendanube.descargar(prods, "camisetas");
+      Tiendanube.descargar(prods, rubro() === "indumentaria" && datos.productos.every(esCamiseta) ? "camisetas" : "productos");
       toast(`Listo: ${prods.length} ${TXT("varios")}. En Tiendanube andá a Productos › Importar y subí el archivo.`);
       break;
     }

@@ -7,6 +7,8 @@ class Hoja {
     const h = this; if (typeof r === 'string') return { setNumberFormat() { return this; } };
     return { getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (h.c[r - 1 + i] || [])[col - 1 + j]; return v === undefined ? '' : v; })),
       getValue() { return this.getValues()[0][0]; },
+      getDisplayValues() { return this.getValues().map(f => f.map(v => String(v))); },
+      clearContent() { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (h.c[r - 1 + i]) h.c[r - 1 + i][col - 1 + j] = ''; return this; },
       setValues(vs) { vs.forEach((f, i) => f.forEach((v, j) => { while (h.c.length < r + i) h.c.push([]); h.c[r - 1 + i][col - 1 + j] = v; })); return this; },
       setValue(v) { return this.setValues([[v]]); }, setNumberFormat() { return this; }, setFontWeight() { return this; } };
   }

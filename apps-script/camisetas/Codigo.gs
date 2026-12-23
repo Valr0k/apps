@@ -282,22 +282,72 @@ function tnConectar(slug, d) {
 
 function tnVarianteClave(valores) { return valores.map(v => String(v).trim().toLowerCase()).join("|"); }
 
-/** Arma el producto como lo espera Tiendanube a partir de una camiseta. */
+/* Categoría del producto (igual que en la página): vacía = Camisetas, o Calzado si tiene una curva de calzado. */
+function tnCategoriaDe(p) { return String((p && p.categoria) || "").trim() || (String((p && p.tipoTalle) || "").indexOf("c:") === 0 ? "Calzado" : "Camisetas"); }
+function tnNorm(t) { return String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim(); }
+/** Ruta de categorías en Tiendanube: ["Camisetas", "Liga Profesional"], ["Calzado", "Topper"], ["Remeras"]. */
+function tnRutaCategoria(p) {
+  const cat = tnCategoriaDe(p), n = tnNorm(cat);
+  const sub = n === "camisetas" ? p.liga : n === "calzado" ? p.marcaProd : "";
+  return [cat].concat(String(sub || "").trim() ? [String(sub).trim()] : []).map(x => x.slice(0, 60));
+}
+
+/**
+ * Categoría de Tiendanube para una ruta: usa la que ya existe (mismo nombre y mismo padre) o la crea.
+ * Recuerda los ids en conf.categorias para no volver a pedirlas. Devuelve el id o "".
+ */
+function tnCategoria(conf, ruta) {
+  if (!ruta || !ruta.length) return "";
+  conf.categorias = conf.categorias || {};
+  const clave = ruta.map(tnNorm).join(" > ");
+  if (conf.categorias[clave]) return conf.categorias[clave];
+  if (!conf._existentes) {
+    conf._existentes = [];
+    try {
+      for (let pagina = 1; pagina <= 5; pagina++) {
+        const lote = tnPedir(conf, "get", "/categories?per_page=200&page=" + pagina) || [];
+        conf._existentes = conf._existentes.concat(lote);
+        if (lote.length < 200) break;
+      }
+    } catch (e) { if (!/404/.test(e.message)) throw e; }
+  }
+  let padre = 0; const camino = [];
+  for (let i = 0; i < ruta.length; i++) {
+    camino.push(tnNorm(ruta[i]));
+    const k = camino.join(" > ");
+    let id = conf.categorias[k];
+    if (!id) {
+      const ya = conf._existentes.find(c => Number(c.parent || 0) === Number(padre) && tnNorm((c.name && (c.name.es || Object.values(c.name)[0])) || "") === tnNorm(ruta[i]));
+      if (ya) id = String(ya.id);
+      else {
+        const nueva = tnPedir(conf, "post", "/categories", padre ? { name: { es: ruta[i] }, parent: Number(padre) } : { name: { es: ruta[i] } });
+        id = String(nueva.id); conf._existentes.push(nueva);
+      }
+      conf.categorias[k] = id;
+    }
+    padre = id;
+  }
+  return padre ? String(padre) : "";
+}
+
+/** Arma el producto como lo espera Tiendanube (camisetas, otras prendas y calzado). */
 function tnArmar(p, marca) {
-  const base = p.tipoTalle === "nino" ? ["2", "4", "6", "8", "10", "12", "14", "16"] : ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
   const colores = Array.isArray(p.colores) ? p.colores.filter(Boolean) : [];
-  const claves = (colores.length ? colores.flatMap(c => base.map(t => c + " · " + t)) : base)
-    .filter(k => (p.tallesActivos || []).indexOf(k) !== -1 || Number((p.talles || {})[k]) > 0);
+  // Talles activos (en su orden) y los que tengan stock, sea cual sea el tipo de talle (letras, niño, números, único o curva de calzado)
+  const claves = [];
+  (p.tallesActivos || []).concat(Object.keys(p.talles || {}).filter(k => Number(p.talles[k]) > 0)).forEach(k => { if (claves.indexOf(k) === -1) claves.push(k); });
   const atributos = colores.length ? [{ es: "Color" }, { es: "Talle" }] : [{ es: "Talle" }];
   const variantes = claves.map(k => {
     const partes = String(k).split(" · "), talle = partes.pop(), color = partes.join(" · ");
     const valores = colores.length ? [color, talle] : [talle];
     return { clave: tnVarianteClave(valores), valores: valores, precio: Number(p.precio) || 0, stock: Math.max(0, Math.floor(Number((p.talles || {})[k]) || 0)), sku: p.codigo || "" };
   });
+  const cat = tnCategoriaDe(p), esCam = tnNorm(cat) === "camisetas", esCal = tnNorm(cat) === "calzado";
+  const nombre = esCam ? [p.club, p.temporada, p.modelo, p.version] : (esCal ? [p.marcaProd, p.club] : [p.club, p.marcaProd]).concat(p.tipoTalle === "nino" ? "niño" : "");
   return {
-    nombre: [p.club, p.temporada, p.modelo, p.version].filter(Boolean).join(" ").slice(0, 120) || "Camiseta",
-    descripcion: [p.club, p.liga, p.temporada, p.modelo, p.version, p.tipoTalle === "nino" ? "Talle niño" : ""].filter(Boolean).join(" · "),
-    marca: marca || "", atributos: atributos, variantes: variantes
+    nombre: nombre.filter(Boolean).join(" ").slice(0, 120) || cat,
+    descripcion: (esCam ? [p.club, p.liga, p.temporada, p.modelo, p.version] : [cat, p.club, p.marcaProd, p.articulo ? "Art. " + p.articulo : ""]).concat(p.tipoTalle === "nino" ? "Talle niño" : "").filter(Boolean).join(" · "),
+    marca: p.marcaProd || marca || "", atributos: atributos, variantes: variantes, ruta: tnRutaCategoria(p)
   };
 }
 
@@ -328,8 +378,11 @@ function tnSincronizar(slug, desde) {
     const p = pendientes[i], a = tnArmar(p, marca), v = vinculos[p.id];
     if (!a.variantes.length) { hechas++; continue; }
     try {
+      let idCat = "";
+      try { idCat = tnCategoria(conf, a.ruta); } catch (e) { if (/rechazó el token/.test(e.message)) throw e; errores.push("Categoría " + a.ruta.join(" > ") + ": " + e.message); }
       if (!v || !v.tnId) {
         const creado = tnPedir(conf, "post", "/products", { name: { es: a.nombre }, description: { es: a.descripcion }, brand: a.marca || undefined, attributes: a.atributos,
+          categories: idCat ? [Number(idCat)] : undefined,
           variants: a.variantes.map(x => ({ values: x.valores.map(val => ({ es: val })), price: String(x.precio), stock: x.stock, stock_management: true, sku: x.sku || undefined })) });
         const mapa = {};
         (creado.variants || []).forEach(tv => { mapa[tnVarianteClave((tv.values || []).map(val => val.es || Object.values(val)[0]))] = String(tv.id); });
@@ -339,7 +392,9 @@ function tnSincronizar(slug, desde) {
         let actual;
         try { actual = tnPedir(conf, "get", "/products/" + v.tnId); }
         catch (e) { if (/404/.test(e.message)) { nuevos.push({ col: "tiendanube", tipo: "borrar", id: p.id }); continue; } throw e; }
-        tnPedir(conf, "put", "/products/" + v.tnId, { name: { es: a.nombre } });
+        // suma la categoría si todavía no la tiene (las que el dueño puso a mano en Tiendanube se conservan)
+        const cats = (actual.categories || []).map(c => Number(c.id || c));
+        tnPedir(conf, "put", "/products/" + v.tnId, idCat && cats.indexOf(Number(idCat)) === -1 ? { name: { es: a.nombre }, categories: cats.concat(Number(idCat)) } : { name: { es: a.nombre } });
         const existentes = {};
         (actual.variants || []).forEach(tv => { existentes[tnVarianteClave((tv.values || []).map(val => val.es || Object.values(val)[0]))] = tv; });
         const mapa = {};
@@ -360,7 +415,7 @@ function tnSincronizar(slug, desde) {
       }
       hechas++;
     } catch (e) {
-      errores.push((p.club || "Camiseta") + ": " + e.message);
+      errores.push((a.nombre || p.club || "Producto") + ": " + e.message);
       if (/rechazó el token/.test(e.message)) break;
       hechas++;
     }
@@ -370,8 +425,9 @@ function tnSincronizar(slug, desde) {
     try { aplicarCambios(nuevos); } finally { candado.releaseLock(); }
   }
   const faltan = pendientes.length - hechas;
+  delete conf._existentes;
   conf.ultima = Date.now();
-  conf.resumen = hechas + " de " + pendientes.length + " camisetas sincronizadas" + (creadas ? " (" + creadas + " nuevas)" : "") + (errores.length ? " · " + errores.length + " con error" : "");
+  conf.resumen = hechas + " de " + pendientes.length + " productos sincronizados" + (creadas ? " (" + creadas + " nuevos)" : "") + (errores.length ? " · " + errores.length + " con error" : "");
   tnGuardarConf(slug, conf);
   return { hechas: hechas, total: pendientes.length, creadas: creadas, faltan: Math.max(0, faltan), errores: errores.slice(0, 10), tiendanube: tnEstado(slug) };
 }
