@@ -71,6 +71,7 @@
 ${letra === 'B' ? `<table><tr><td>Subtotal sin IVA</td><td class="r">${plata(factura.neto)}</td></tr><tr><td>IVA 21%</td><td class="r">${plata(factura.iva)}</td></tr></table>` : ''}
 <table><tr><td class="tot">TOTAL</td><td class="r tot">${plata(factura.total)}</td></tr></table>
 ${letra === 'B' ? '<p class="m">Régimen de Transparencia Fiscal al Consumidor (Ley 27.743): IVA contenido ' + plata(factura.iva) + '</p>' : ''}
+${factura.leyenda ? '<p class="m"><b>' + esc(factura.leyenda) + '</b></p>' : ''}
 <div class="qr">${qrSvg}<div class="m"><b>CAE</b> ${esc(factura.cae)}<br>Vence ${esc(fecha(factura.venceCae))}<br>Comprobante autorizado por ARCA</div></div>
 <div class="no"><button onclick="print()" style="font:700 15px system-ui;padding:10px 16px">Imprimir o guardar PDF</button></div>
 </body></html>`);

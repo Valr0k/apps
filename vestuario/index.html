@@ -658,7 +658,7 @@ function vistaMarca() {
         <div class="campo" style="margin-top:10px"><label for="mmInstagram">Instagram</label><input id="mmInstagram" maxlength="31" value="${esc(m.instagram || "")}" placeholder="usuario, sin @"></div>
         <div class="campo" style="margin-top:10px"><label for="mmRubro">¿Qué vendés?</label><select id="mmRubro"><option value="indumentaria">Indumentaria</option><option value="calzado"${m.rubro === "calzado" ? " selected" : ""}>Calzado</option><option value="ambos"${m.rubro === "ambos" ? " selected" : ""}>Indumentaria y calzado (ropa + zapatillas)</option></select></div>
         <div class="campo mm-calz" style="margin-top:10px;${m.rubro === "calzado" || m.rubro === "ambos" ? "" : "display:none"}"><label for="mmCurvas">Curvas de calzado</label><textarea id="mmCurvas" rows="4" style="font-family:var(--mono);font-size:13px">${esc(textoCurvas(curvas()))}</textarea><small class="tenue">Una por línea: «Dama: 34-41», «Hombre: 38-46 medios» (con 38½…), «Dobles: 38/39, 40/41».</small></div>
-        <div style="display:flex;gap:10px;margin-top:10px"><div class="campo" style="flex:1"><label for="mmPlazoCambio">Plazo para cambios (días)</label><input id="mmPlazoCambio" type="number" min="0" max="365" value="${esc(m.plazoCambioDias ?? 30)}"></div><div class="campo" style="flex:1"><label for="mmDiasReserva">Las reservas duran (días)</label><input id="mmDiasReserva" type="number" min="1" max="60" value="${esc(m.diasReserva || 3)}"></div></div>
+        <div style="display:flex;gap:10px;margin-top:10px"><div class="campo" style="flex:1"><label for="mmPlazoCambio">Plazo para cambios (días; 0 = sin plazo)</label><input id="mmPlazoCambio" type="number" min="0" max="365" value="${esc(m.plazoCambioDias ?? 30)}"></div><div class="campo" style="flex:1"><label for="mmDiasReserva">Las reservas duran (días)</label><input id="mmDiasReserva" type="number" min="1" max="60" value="${esc(m.diasReserva || 3)}"></div></div>
         <div class="campo" style="margin-top:10px"><label for="mmAvisoCat">Aviso en el catálogo (opcional)</label><input id="mmAvisoCat" maxlength="200" value="${esc(m.aviso || "")}" placeholder="Ej.: Envíos a todo el país · Retiro en Palermo"></div>
       </div>
       <div>
@@ -771,7 +771,8 @@ async function facturarVentaUI(venta) {
   const items = (venta.items || []).map(i => ({ producto: i.desc + (i.talle ? " (" + i.talle + ")" : "") + (i.pers ? " " + i.pers : ""), cantidad: i.cant, precio: i.precio }));
   if (Number(venta.envio)) items.push({ producto: "Envío", cantidad: 1, precio: Number(venta.envio) });
   if (Number(venta.descuento)) items.push({ producto: "Descuento", cantidad: 1, precio: -Number(venta.descuento) });
-  if (ya) return ArcaCliente.imprimir(Object.assign({}, ya, { tipo: ya.letra === "B" ? 6 : 11, items, nombreCliente: venta.clienteNombre }), emisor);
+  const leyenda = leyendaCambio(venta);
+  if (ya) return ArcaCliente.imprimir(Object.assign({}, ya, { tipo: ya.letra === "B" ? 6 : 11, items, nombreCliente: venta.clienteNombre, leyenda }), emisor);
   const doc = prompt("¿DNI o CUIT del cliente? (dejalo vacío para consumidor final)", "");
   if (doc === null) return;
   const nro = doc.replace(/\D/g, ""), docTipo = !nro ? 99 : nro.length === 11 ? 80 : 96;
@@ -780,8 +781,36 @@ async function facturarVentaUI(venta) {
     const r = await llamar({ accion: "facturarVenta", datos: { ventaId: venta.id, docTipo, docNro: nro } });
     facturas.push(Object.assign({ ventaId: venta.id }, r.factura)); render();
     toast("Factura " + r.factura.letra + " " + r.factura.numero + " emitida.");
-    await ArcaCliente.imprimir(Object.assign({}, r.factura, { items, nombreCliente: venta.clienteNombre }), emisor);
+    await ArcaCliente.imprimir(Object.assign({}, r.factura, { items, nombreCliente: venta.clienteNombre, leyenda }), emisor);
   } catch (e) { toast("No se pudo facturar: " + (e.message || e.code), true); }
+}
+
+/* ---------- Plazo de cambio en el ticket ---------- */
+function plazoCambio() { const x = (marca || {}).plazoCambioDias; return x === undefined || x === null || x === "" ? 30 : Math.max(0, Number(x) || 0); }   // 0 = sin plazo
+function leyendaCambio(v) {
+  const plazo = plazoCambio();
+  if (!plazo || !(v.items || []).length || v.encargo) return "";
+  const hasta = sumarDiasFecha(v.fecha, plazo), [a, m, d] = hasta.split("-");
+  return `Cambios hasta el ${d}/${m}/${a} (${plazo} días desde la compra), con este ticket y la prenda sin uso.`;
+}
+/** Ticket de la venta (no es factura): productos, total y hasta cuándo se puede cambiar. */
+function imprimirTicketVenta(v) {
+  const w = window.open("", "_blank", "width=420,height=720");
+  if (!w) return toast("El navegador bloqueó la ventana: permití las ventanas emergentes para imprimir.", true);
+  const filas = (v.items || []).map(i => `<tr><td>${Number(i.cant)} × ${esc(i.desc)}${i.talle ? " · talle " + esc(i.talle) : ""}${i.pers ? " · " + esc(i.pers) : ""}</td><td class="r">${pesos(Number(i.cant) * Number(i.precio))}</td></tr>`).join("");
+  const extra = (Number(v.descuento) ? `<tr><td>Descuento</td><td class="r">−${pesos(v.descuento)}</td></tr>` : "") + (Number(v.envio) ? `<tr><td>Envío</td><td class="r">${pesos(v.envio)}</td></tr>` : "");
+  const leyenda = leyendaCambio(v);
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Ticket ${esc(fechaCorta(v.fecha))}</title>
+<style>body{font:13px/1.4 system-ui,Arial;margin:0;padding:16px;color:#000;max-width:340px}h1{font-size:17px;margin:0}.m{color:#333;font-size:12px}hr{border:0;border-top:1px dashed #000;margin:10px 0}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.r{text-align:right;white-space:nowrap}.tot{font:800 18px system-ui}.cambio{border:1px solid #000;border-radius:6px;padding:8px;margin-top:10px;font-weight:700}.no{margin-top:16px}@media print{.no{display:none}body{padding:0}}</style></head><body>
+<h1>${esc((marca || {}).nombre || "Mi negocio")}</h1><div class="m">${esc(fechaCorta(v.fecha))}${v.clienteNombre ? " · " + esc(v.clienteNombre) : ""}</div>
+<hr><table>${filas}${extra}</table><hr>
+<table><tr><td class="tot">TOTAL</td><td class="r tot">${pesos(v.total)}</td></tr></table>
+<div class="m">${esc(v.medioPago || "")}</div>
+${leyenda ? `<div class="cambio">${esc(leyenda)}</div>` : ""}
+<p class="m">Comprobante no válido como factura.</p>
+<div class="no"><button onclick="print()" style="font:700 15px system-ui;padding:10px 16px">Imprimir o guardar PDF</button></div>
+</body></html>`);
+  w.document.close();
 }
 
 function vistaPreviaMarca() {
@@ -1009,7 +1038,7 @@ function vistaVentas() {
       <td class="tenue">${esc(v.canal || "")}<br><span class="dato">${esc(v.medioPago || "")}</span></td>
       <td class="num">${pesos(v.total)}${Number(v.descuento) ? `<div class="tenue" style="font-size:12px">desc. ${pesos(v.descuento)}</div>` : ""}</td>
       <td><select class="estado ${v.estado === "Pendiente de pago" || v.estado === "Reservada" ? "e-pend" : v.estado === "Entregada" ? "e-entr" : ""}" data-estado-venta="${esc(v.id)}">${opciones(ESTADOS, v.estado)}</select>${v.estado === "Reservada" ? `<div class="tenue" style="font-size:12px">${Number(v.sena) ? "seña " + pesos(v.sena) + " · " : ""}vence ${fechaCorta(v.vence)}</div>` : ""}${(v.cambios || []).length ? `<div class="tenue" style="font-size:12px">${v.cambios.length} cambio${v.cambios.length === 1 ? "" : "s"}</div>` : ""}</td>
-      <td style="white-space:nowrap">${conexion && arcaConf.configurada ? `<button class="btn chico" data-accion="facturar-venta" data-id="${esc(v.id)}" title="Factura electrónica">${facturas.some(f => f.ventaId === v.id) ? "🧾 Ver" : "🧾 Facturar"}</button> ` : ""}${(v.items || []).length && v.estado !== "Reserva vencida" ? `<button class="btn chico" data-accion="cambio-venta" data-id="${esc(v.id)}" title="Cambio de talle o producto">↔ Cambio</button> ` : ""}<button class="icono-btn borrar solo-dueno" title="Borrar venta" aria-label="Borrar venta" data-accion="borrar-venta" data-id="${esc(v.id)}">${ICONO_BORRAR}</button></td>
+      <td style="white-space:nowrap">${conexion && arcaConf.configurada ? `<button class="btn chico" data-accion="facturar-venta" data-id="${esc(v.id)}" title="Factura electrónica">${facturas.some(f => f.ventaId === v.id) ? "🧾 Ver" : "🧾 Facturar"}</button> ` : ""}${(v.items || []).length ? `<button class="btn chico" data-accion="ticket-venta" data-id="${esc(v.id)}" title="Imprimir ticket con el plazo de cambio">🖨 Ticket</button> ` : ""}${(v.items || []).length && v.estado !== "Reserva vencida" ? `<button class="btn chico" data-accion="cambio-venta" data-id="${esc(v.id)}" title="Cambio de talle o producto">↔ Cambio</button> ` : ""}<button class="icono-btn borrar solo-dueno" title="Borrar venta" aria-label="Borrar venta" data-accion="borrar-venta" data-id="${esc(v.id)}">${ICONO_BORRAR}</button></td>
     </tr>`).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.ventas.length ? "No hay ventas con esos filtros." : "Todavía no hay ventas. Tocá «Nueva venta» para registrar la primera."}</div></div>`}`;
 }
 
@@ -1095,7 +1124,7 @@ function modalMatriz(p) {
 
 /* ---------- Cambios de talle o de producto ---------- */
 function modalCambio(v) {
-  const plazo = Number((marca || {}).plazoCambioDias) >= 0 ? Number((marca || {}).plazoCambioDias || 30) : 30;
+  const plazo = plazoCambio();
   const dias = Math.floor((new Date(hoy() + "T12:00:00") - new Date(v.fecha + "T12:00:00")) / 864e5);
   const cliente = datos.clientes.find(c => c.id === v.clienteId) || clientePorNombre(v.clienteNombre);
   const productos = [...datos.productos].sort((a, b) => nombreProducto(a).localeCompare(nombreProducto(b)));
@@ -1898,6 +1927,7 @@ document.addEventListener("click", e => {
     case "cambio-venta": { const v = datos.ventas.find(x => x.id === id); if (v) modalCambio(v); break; }
     case "elegir-rubro": elegirRubro(id); break;
     case "facturar-venta": { const v = datos.ventas.find(x => x.id === id); if (v) facturarVentaUI(v); break; }
+    case "ticket-venta": { const v = datos.ventas.find(x => x.id === id); if (v) imprimirTicketVenta(v); break; }
     case "arca-guardar": arcaAccion("guardar"); break;
     case "arca-csr": arcaAccion("csr"); break;
     case "arca-probar": arcaAccion("probar"); break;
