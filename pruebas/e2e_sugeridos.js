@@ -17,19 +17,17 @@ const CAT = [['7790895000997', 'GASEOSA COCA-COLA', 'COCA COLA', '500 ml', 'Bebi
   const ses = (await pg.evaluate(() => JSON.parse(localStorage.getItem('kiosco_sesion@kiosco-ana') || '{}'))).sesion;
   S.pedir({ accion: 'importarProductos', kiosco: 'kiosco-ana', sesion: ses, filas: [{ nombre: 'Coca 500', precio: 1500, stock: 10, codigo: '7790895000997' }] });
   await pg.reload(); await pg.waitForTimeout(2000);
-  // 1) código desconocido en la venta, que sí está en el catálogo
+  // código desconocido en la venta que sí está en el catálogo base: propone cargarlo al stock con sus datos
+  let ok = 0, mal = 0; const c = (t, v, x) => { if (v) { ok++; console.log('✔', t); } else { mal++; console.log('✘', t, x === undefined ? '' : JSON.stringify(x).slice(0, 300)); } };
+  await pg.evaluate(() => localStorage.removeItem('kiosco_catbase'));
   await pg.click('#pestanias [data-vista="vender"]'); await pg.waitForTimeout(300);
-  await pg.mouse.click(5, 900); await pg.keyboard.type('7622300742584', { delay: 5 }); await pg.keyboard.press('Enter'); await pg.waitForTimeout(800);
-  console.log('manual:', await pg.evaluate(() => cargarCatalogoBase().then(x => x.length).catch(e => 'ERR ' + e.message)));
-  console.log('dbg:', await pg.evaluate(() => [esAdmin(), catalogoBaseCache && catalogoBaseCache.length, typeof buscarEnCatalogoBase]));
-  console.log('propuesta:', (await pg.textContent('#avisos')).replace(/\s+/g, ' ').slice(0, 160));
-  await pg.click('#avisos .aviso button'); await pg.waitForTimeout(400);
-  console.log('form stock:', await pg.evaluate(() => { const f = document.getElementById('formProducto').elements; return [f.nombre.value, f.codigo.value, f.categoria.value].join(' | '); }));
-  // 2) productos sugeridos
-  await pg.click('#botonSugeridos'); await pg.waitForTimeout(600);
-  console.log('rubros:', (await pg.textContent('#sugRubros')).replace(/\s+/g, ' ').trim());
-  await pg.check('#sugPrecio'); await pg.click('#sugCargar'); await pg.waitForTimeout(1500);
-  const prods = await pg.evaluate(() => datos.productos.map(p => p.nombre + ' [' + p.codigo + '] $' + p.precio + ' ' + p.categoria));
-  console.log('productos:', prods.join(' ; '));
-  console.log('errores:', errs); await b.close();
+  await pg.mouse.click(5, 900); await pg.keyboard.type('7622300742584', { delay: 5 }); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1200);
+  const aviso = (await pg.textContent('#avisos')).replace(/\s+/g, ' ');
+  c('avisa que el código no está en el stock pero sí en el catálogo', /TERRABUSI|Terrabusi/i.test(aviso), aviso.slice(0, 200));
+  await pg.click('#avisos .aviso button'); await pg.waitForTimeout(500);
+  const form = await pg.evaluate(() => { const f = document.getElementById('formProducto').elements; return { nombre: f.nombre.value, codigo: f.codigo.value, categoria: f.categoria.value }; });
+  c('abre Stock con el producto precargado', /terrabusi/i.test(form.nombre) && form.codigo === '7622300742584', form);
+  c('el código conocido (Coca) se vende directo', await (async () => { await pg.click('#pestanias [data-vista="vender"]'); await pg.waitForTimeout(300); await pg.mouse.click(5, 900); await pg.keyboard.type('7790895000997', { delay: 5 }); await pg.keyboard.press('Enter'); await pg.waitForTimeout(800); return /Coca/i.test(await pg.textContent('#vista-vender')); })());
+  c('sin errores', errs.length === 0, errs);
+  console.log(`${ok} ok, ${mal} mal`); await b.close(); process.exit(mal ? 1 : 0);
 })();

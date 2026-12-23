@@ -1137,7 +1137,7 @@ function numeroImportado(v) {
   const coma = s.lastIndexOf(','), punto = s.lastIndexOf('.');
   if (coma > punto) s = s.replace(/\./g, '').replace(',', '.');
   else if (punto > coma && coma >= 0) s = s.replace(/,/g, '');
-  else if (coma < 0 && (s.match(/\./g) || []).length > 1) s = s.replace(/\./g, '');
+  else if (coma < 0 && ((s.match(/\./g) || []).length > 1 || /^-?\d{1,3}\.\d{3}$/.test(s))) s = s.replace(/\./g, '');   // "1.500" = mil quinientos
   const n = Number(s);
   return isNaN(n) ? null : redondear(n);
 }

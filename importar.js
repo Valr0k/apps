@@ -80,7 +80,9 @@
       try {
         await cargarXlsx();
         const buf = await archivo.arrayBuffer();
-        const libro = window.XLSX.read(buf, { type: 'array', cellDates: true, raw: false, codepage: 65001 });
+        // En un CSV los números quedan como texto ("25.000" = veinticinco mil): cada app los lee con formato argentino
+        const esTexto = /\.(csv|txt)$/i.test(archivo.name);
+        const libro = window.XLSX.read(buf, { type: 'array', cellDates: true, raw: esTexto, codepage: 65001 });
         const hojas = libro.SheetNames;
         mostrar(libro, hojas[0], archivo.name);
       } catch (e) { zona.innerHTML = '<span style="color:#b91c1c">No se pudo leer el archivo: ' + esc(e.message) + '</span><br><span class="imp-mut">Probá guardarlo como .xlsx o .csv</span>'; }
