@@ -695,6 +695,18 @@ window.addEventListener("load", function() {
         <label>Vendedor
           <select id="filtroVendedor"><option value="">Todos</option></select>
         </label>
+        <label>Horario
+          <select id="filtroHorario">
+            <option value="">Todo el día</option>
+            <option value="06:00-12:00">🌅 Mañana (06 a 12 h)</option>
+            <option value="12:00-18:00">☀️ Tarde (12 a 18 h)</option>
+            <option value="18:00-24:00">🌆 Noche (18 a 24 h)</option>
+            <option value="00:00-06:00">🌙 Madrugada (00 a 06 h)</option>
+            <option value="otro">Elegir horas…</option>
+          </select>
+        </label>
+        <label class="oculto" data-horario-propio>Desde <input type="time" id="horarioDesde" value="08:00"></label>
+        <label class="oculto" data-horario-propio>Hasta <input type="time" id="horarioHasta" value="14:00"></label>
       </div>
       <div class="indicadores" id="indicadoresVentas"></div>
       <div class="tabla-contenedor" id="tablaVentas"></div>
@@ -2458,16 +2470,37 @@ function dibujarVentas() {
     document.getElementById("tablaVentas").innerHTML = '<p class="vacio">Cargando las ventas del turno…</p>';
     return;
   }
-  const lineas = (esTurno ? ventasTurno[dia] : ventasMes.filter(v => !dia || v.fecha === dia)).filter(v => !vendedor || v.vendedor === vendedor);
+  const rango = rangoHorarioVentas();
+  const lineas = (esTurno ? ventasTurno[dia] : ventasMes.filter(v => !dia || v.fecha === dia)).filter(v => !vendedor || v.vendedor === vendedor).filter(v => enRangoHorario(v.hora, rango));
   const t = totalizarVentas(lineas);
   document.getElementById("indicadoresVentas").innerHTML = `\n    <div class="indicador"><div class="etiqueta">💵 Efectivo</div><div class="valor">${pesos(t.efectivo)}</div><div class="detalle">Sin puchos</div></div>\n    <div class="indicador"><div class="etiqueta">📱 Mercado Pago</div><div class="valor">${pesos(t.mercadoPago)}</div><div class="detalle">Sin puchos</div></div>\n    <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(t.puchosEfectivo + t.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(t.puchosEfectivo)} · MP ${pesos(t.puchosMercadoPago)}</div></div>\n    <div class="indicador"><div class="etiqueta">Total</div><div class="valor">${pesos(t.total)}</div><div class="detalle">${t.cantidadVentas} ventas</div></div>`;
   const tickets = agruparTickets(lineas);
   const contenedor = document.getElementById("tablaVentas");
   if (!tickets.length) {
-    contenedor.innerHTML = `<p class="vacio">${dia === "t:" ? "Todavía no hay ventas en este turno." : "No hay ventas registradas para ese filtro."}</p>`;
+    contenedor.innerHTML = `<p class="vacio">${dia === "t:" && !rango ? "Todavía no hay ventas en este turno." : "No hay ventas registradas para ese filtro."}</p>`;
     return;
   }
   contenedor.innerHTML = `<table>\n    <thead><tr><th>Fecha</th><th>Hora</th><th>Vendedor</th><th>Productos</th><th>Medio</th><th class="num">Monto</th><th></th></tr></thead>\n    <tbody>${tickets.map(tk => `<tr>\n      <td>${fechaLinda(tk.fecha)}</td><td>${escapar(tk.hora)}</td>\n      <td>${escapar(tk.vendedor)}<br><small style="color:var(--suave)">${escapar(tk.rol)}</small></td>\n      <td>${tk.items.map(i => `${num(i.cantidad)} × ${escapar(i.producto)} ${etiquetaCategoria(i.categoria)} <small style="color:var(--suave)">${pesos(i.precio)}</small>`).join("<br>")}</td>\n      <td>${textoMedio(tk)}</td>\n      <td class="num"><b>${pesos(tk.monto)}</b></td>\n      <td class="botones">${arcaInfo.activa ? botonFacturaTicket(tk.ticket) : ""}<button class="boton peligro chico" data-anular="${escapar(tk.ticket)}" title="Anular venta">Anular</button></td>\n    </tr>`).join("")}</tbody></table>`;
+}
+
+/* Filtro por horario de las ventas: franjas fijas o desde/hasta (si "desde" es mayor que "hasta", pasa la medianoche). */
+function minutosDeHora(texto) {
+  const m = String(texto || "").match(/(\d{1,2}):(\d{2})/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+function rangoHorarioVentas() {
+  const valor = document.getElementById("filtroHorario").value;
+  document.querySelectorAll("[data-horario-propio]").forEach(l => l.classList.toggle("oculto", valor !== "otro"));
+  if (!valor) return null;
+  const [desde, hasta] = valor === "otro" ? [ document.getElementById("horarioDesde").value, document.getElementById("horarioHasta").value ] : valor.split("-");
+  const d = minutosDeHora(desde), h = hasta === "24:00" ? 1440 : minutosDeHora(hasta);
+  return d === null || h === null || d === h ? null : { desde: d, hasta: h };
+}
+function enRangoHorario(hora, rango) {
+  if (!rango) return true;
+  const m = minutosDeHora(hora);
+  if (m === null) return false;
+  return rango.desde < rango.hasta ? m >= rango.desde && m < rango.hasta : m >= rango.desde || m < rango.hasta;
 }
 
 function facturaDeTicket(ticket) {
@@ -4490,6 +4523,7 @@ function iniciar() {
     dibujarVentas();
   });
   document.getElementById("filtroVendedor").addEventListener("change", dibujarVentas);
+  [ "filtroHorario", "horarioDesde", "horarioHasta" ].forEach(id => document.getElementById(id).addEventListener("change", dibujarVentas));
   document.getElementById("buscarProducto").addEventListener("input", () => { stockMostrar = 150; dibujarStock(); });
   document.getElementById("buscarCategoria").addEventListener("input", dibujarStock);
   document.getElementById("ordenProductos").addEventListener("change", dibujarStock);
