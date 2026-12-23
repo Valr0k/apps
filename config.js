@@ -15,6 +15,27 @@ const META_PIXEL_ID = '1191962553488867';
 const GOOGLE_ADS_ID = 'AW-18614698212';                              // Google Ads (cuenta)
 const GOOGLE_ADS_REGISTRO = 'AW-18614698212/Cym4CPanycUdEOSBl6xF';   // conversión "Registro prueba gratis"   // Píxel de Meta (Instagram/Facebook), ej: '123456789012345'
 
+// 3a) Equipos propios: abrí cualquier página con ?interno=1 una vez en tu PC, celular o tablet y ese equipo deja de contar
+// en Analytics, Google Ads y Meta (queda guardado en el equipo). Con ?interno=0 vuelve a contar.
+function equipoInterno() {
+  try {
+    const q = new URLSearchParams(location.search).get('interno');
+    if (q === '1') localStorage.setItem('tadn_interno', '1');
+    if (q === '0') localStorage.removeItem('tadn_interno');
+    return localStorage.getItem('tadn_interno') === '1';
+  } catch (e) { return false; }
+}
+(function avisoInterno() {
+  try {
+    const q = new URLSearchParams(location.search).get('interno');
+    if (q !== '1' && q !== '0') return;
+    const mostrar = () => { const d = document.createElement('div'); d.textContent = q === '1' ? '✓ Este equipo ya no cuenta en las visitas ni en la publicidad' : 'Este equipo vuelve a contar en las visitas';
+      d.style.cssText = 'position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;font:600 14px system-ui,sans-serif;z-index:99999;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+      document.body.appendChild(d); setTimeout(() => d.remove(), 5000); };
+    if (document.body) mostrar(); else document.addEventListener('DOMContentLoaded', mostrar);
+  } catch (e) {}
+})();
+
 // 3b) Opcional: captcha de Cloudflare Turnstile en el formulario de registro.
 // Pegá acá la "Site Key" del widget (es pública). La "Secret Key" va SOLO en el Panel: Propiedades del script → TURNSTILE_SECRET.
 // Vacío = sin captcha (el registro igual pide confirmar el mail).
