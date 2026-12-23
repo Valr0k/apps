@@ -410,7 +410,7 @@ function procesarPedido(pedido) {
     const esLectura = LECTURAS_CACHEABLES.indexOf(pedido.accion) !== -1;
     let claveLect = '';
     if (esLectura) {
-      claveLect = cacheClave_(ambitoCache, [pedido.accion, sesion.rol, sesion.nombre, sesion.equipo || '', pedido.mes || '', pedido.desde || '', pedido.hasta || '', pedido.cliente || '']);
+      claveLect = cacheClave_(ambitoCache, [pedido.accion, sesion.rol, sesion.nombre, sesion.equipo || '', pedido.mes || '', pedido.desde || '', pedido.hasta || '', pedido.cliente || '', pedido.cierre || '']);
       const guardado = cacheLeer_(claveLect);
       if (guardado) return { ok: true, datos: guardado.v, cache: true };
     }
@@ -451,6 +451,7 @@ function accionAdmin(pedido, sesion) {
     case 'listarTodo': return listarTodo();
     case 'ventasDelMes': return ventasDelMes(pedido.mes);
     case 'ventasPorDia': return ventasPorDia(pedido.desde, pedido.hasta);
+    case 'ventasPorTurno': return ventasPorTurno(pedido.cierre);
     case 'crear': return conCandado(function () {
       const creado = crearRegistro(pedido.tipo, pedido.datos);
       // Producto cargado a mano: aprende la palabra clave igual que en las ventas
@@ -492,7 +493,7 @@ function accionAdmin(pedido, sesion) {
 }
 
 /** Lecturas que se pueden guardar unos minutos (dependen solo de los datos del kiosco y de quién pregunta). */
-const LECTURAS_CACHEABLES = ['datosVenta', 'misVentas', 'resumenCaja', 'saldosFiado', 'listarTodo', 'ventasDelMes', 'ventasPorDia', 'leerConfiguracion', 'movimientosFiado', 'catalogoBase', 'arcaConfig'];
+const LECTURAS_CACHEABLES = ['datosVenta', 'misVentas', 'resumenCaja', 'saldosFiado', 'listarTodo', 'ventasDelMes', 'ventasPorDia', 'ventasPorTurno', 'leerConfiguracion', 'movimientosFiado', 'catalogoBase', 'arcaConfig'];
 
 /* ═════════════ RAPIDEZ: cache de lecturas entre pedidos ═════════════
  * Las respuestas de lectura se guardan unos minutos por negocio. Cualquier cambio hecho desde la app
@@ -1304,6 +1305,34 @@ function listarTodo() {
 function ventasDelMes(mes) {
   if (!/^\d{4}-\d{2}$/.test(mes || '')) throw new Error('Mes inválido');
   return ventasEntre(mes + '-01', mes + '-31');
+}
+
+/**
+ * Ventas de un turno de caja: las que quedaron marcadas con ese cierre ('' = turno actual, todavía sin cierre).
+ * Si el cierre es de hace varios meses, sus ventas pueden estar en "Archivo ventas AAAA" (ese año y el anterior).
+ */
+function ventasPorTurno(idCierre) {
+  idCierre = String(idCierre || '');
+  const actuales = leerTodos('ventas');
+  if (!idCierre) return actuales.filter(function (v) { return !v.cierre; });
+  const cierre = leerTodos('cierres').find(function (c) { return c.id === idCierre; });
+  if (!cierre) throw new Error('No encontramos ese cierre de caja');
+  const lista = actuales.filter(function (v) { return v.cierre === idCierre; });
+  const fecha = String(cierre.fecha || '').slice(0, 10), corte = fechaCorteArchivo();
+  // un turno que terminó hasta un mes después del corte puede tener ventas ya archivadas
+  const mesDespues = Number(corte.slice(5, 7)) === 12 ? (Number(corte.slice(0, 4)) + 1) + '-01-01' : corte.slice(0, 5) + ('0' + (Number(corte.slice(5, 7)) + 1)).slice(-2) + '-01';
+  if (fecha && fecha < mesDespues) {
+    const vistos = {};
+    lista.forEach(function (v) { vistos[v.id] = true; });
+    [Number(fecha.slice(0, 4)) - 1, Number(fecha.slice(0, 4))].forEach(function (anio) {
+      const hoja = hojaArchivo(String(anio), null, false);
+      if (!hoja) return;
+      leerConFilas('ventas', hoja, mapaColumnas(hoja)).forEach(function (x) {
+        if (x.registro.cierre === idCierre && !vistos[x.registro.id]) { vistos[x.registro.id] = true; lista.push(x.registro); }
+      });
+    });
+  }
+  return lista;
 }
 
 /** Totales por día (para los gráficos): [{ fecha, efectivo, mercadoPago, puchosEfectivo, puchosMercadoPago, total, cantidadVentas }] */

@@ -235,6 +235,12 @@ window.addEventListener("load", function() {
   .rs-dos > .tarjeta { margin-bottom: 0; }
   .rs-estado { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
   .rs-estado.bien { color: var(--verde); } .rs-estado.mal { color: var(--rojo); }
+  .rs-resultado { border-radius: 14px; padding: 14px 16px; margin: 4px 0 14px; background: #e8f6ee; border: 2px solid #2a9d55; }
+  .rs-resultado.mal { background: #fdeaea; border-color: var(--rojo); }
+  .rs-resultado .etq { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; font-weight: 800; color: #1d7a42; }
+  .rs-resultado.mal .etq { color: var(--rojo); }
+  .rs-resultado .num-grande { font-size: clamp(28px, 4vw, 38px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; color: #1d7a42; }
+  .rs-resultado.mal .num-grande { color: var(--rojo); }
   .rs-frase { font-size: 15px; margin: 0 0 6px; }
   @media (max-width: 640px) { .rs-grande { grid-template-columns: 1fr; } .rs-aviso { flex-wrap: wrap; } .rs-aviso .boton { margin-left: 0; } }
   .indicadores { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
@@ -655,7 +661,7 @@ window.addEventListener("load", function() {
   <section class="vista" id="vista-ventas">
     <div class="tarjeta">
       <div class="fila-filtros">
-        <label>Día
+        <label>Período
           <select id="filtroDiaVentas"></select>
         </label>
         <label>Vendedor
@@ -900,7 +906,7 @@ window.addEventListener("load", function() {
         <h3 style="margin:18px 0 4px">Contar la caja</h3>
         <p class="nota" style="margin:0 0 10px">Primero separá el monto que queda como caja inicial del próximo turno. Después contá todo el resto.</p>
         <div class="campos contar">
-          <label>① Monto que separás (caja inicial del próximo) <input name="fondoSiguiente" type="number" min="0" step="0.01" inputmode="decimal" value="10000" required></label>
+          <label>① Monto que separás (caja inicial del próximo) <input name="fondoSiguiente" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ej.: 10000" required></label>
           <label>② Efectivo contado (el resto, sin lo separado) <input name="efectivoResto" type="number" min="0" step="0.01" inputmode="decimal" required></label>
           <label class="ancho">Observaciones <textarea name="observaciones" rows="2"></textarea></label>
         </div>
@@ -1239,7 +1245,7 @@ function esAdmin() {
  * Ventas y cobros de fiado: si no hay internet, quedan en una cola en este equipo y se suben solos al volver
  * (el servidor no los duplica: cada venta tiene su ticket y cada cobro su id).
  */
-const LECTURAS_OFFLINE = [ "listarTodo", "ventasDelMes", "datosVenta", "misVentas", "saldosFiado", "leerConfiguracion", "datosPublicos", "resumenCaja", "ventasPorDia", "sucursales", "arcaConfig" ];
+const LECTURAS_OFFLINE = [ "listarTodo", "ventasDelMes", "ventasPorTurno", "datosVenta", "misVentas", "saldosFiado", "leerConfiguracion", "datosPublicos", "resumenCaja", "ventasPorDia", "sucursales", "arcaConfig" ];
 const ESCRITURAS_OFFLINE = [ "registrarVenta", "cobrarFiado" ];
 let subiendoCola = false;
 
@@ -1419,6 +1425,7 @@ async function cargarTodo() {
 }
 
 async function cargarVentasMes() {
+  Object.keys(ventasTurno).forEach(k => delete ventasTurno[k]);
   try {
     ventasMes = await llamarApi("ventasDelMes", {
       mes: mesSeleccionado
@@ -2149,11 +2156,12 @@ function dibujarResumen() {
   const totalPuchos = t.puchosEfectivo + t.puchosMercadoPago;
   const resultado = totalVentasMes - pagadoMes - gastosMes;
   const pct = v => totalVentasMes ? Math.round(v / totalVentasMes * 100) + "% de lo vendido" : "";
+  // Si el kiosco no vende cigarrillos, no se muestra esa parte (ni el "sin cigarrillos")
+  const conPuchos = totalPuchos > 0;
   const partes = [
-    { etq: "💵 Efectivo", v: t.efectivo, c: "#2a9d55", det: "sin cigarrillos" },
-    { etq: "📱 Mercado Pago", v: t.mercadoPago, c: "#2a78d6", det: "sin cigarrillos" },
-    { etq: "🚬 Cigarrillos", v: totalPuchos, c: "#e0a100", det: "efectivo " + pesos(t.puchosEfectivo) + " · MP " + pesos(t.puchosMercadoPago) }
-  ];
+    { etq: "💵 Efectivo", v: t.efectivo, c: "#2a9d55", det: conPuchos ? "sin cigarrillos" : "" },
+    { etq: "📱 Mercado Pago", v: t.mercadoPago, c: "#2a78d6", det: conPuchos ? "sin cigarrillos" : "" }
+  ].concat(conPuchos ? [ { etq: "🚬 Cigarrillos", v: totalPuchos, c: "#e0a100", det: "efectivo " + pesos(t.puchosEfectivo) + " · MP " + pesos(t.puchosMercadoPago) } ] : []);
   const avisos = [];
   if (sinRevisar) avisos.push(`<div class="rs-aviso"><span>🧾</span><span><b>${sinRevisar} ${sinRevisar === 1 ? "cierre de caja" : "cierres de caja"} para revisar.</b> Tus empleados cerraron la caja y falta que confirmes que la plata está bien.</span><button class="boton chico" data-ir-caja>Revisar</button></div>`);
   if (vencido > 0) avisos.push(`<div class="rs-aviso rojo"><span>⏰</span><span><b>Tenés ${pesos(vencido)} vencidos con proveedores.</b> Mirá el detalle en "Pagos a proveedores de esta semana", más abajo.</span></div>`);
@@ -2171,16 +2179,17 @@ function dibujarResumen() {
         <div class="rs-total"><div class="etq">Ventas del mes</div><div class="num-grande">${pesos(totalVentasMes)}</div></div>
         <div>
           <div class="rs-barra" aria-hidden="true">${partes.map(x => `<i style="width:${totalVentasMes ? (x.v / totalVentasMes * 100).toFixed(1) : 0}%;background:${x.c}"></i>`).join("")}</div>
-          <div class="rs-partes">${partes.map(x => `<div class="rs-parte" style="--c:${x.c}"><div class="p-etq">${x.etq}</div><div class="p-val">${pesos(x.v)}</div><div class="p-pct">${pct(x.v) ? pct(x.v) + " · " : ""}${x.det}</div></div>`).join("")}</div>
+          <div class="rs-partes">${partes.map(x => `<div class="rs-parte" style="--c:${x.c}"><div class="p-etq">${x.etq}</div><div class="p-val">${pesos(x.v)}</div><div class="p-pct">${[pct(x.v), x.det].filter(Boolean).join(" · ")}</div></div>`).join("")}</div>
         </div>
       </div>
     </div>
     <div class="rs-dos">
       <div class="tarjeta">
         <h3>¿Cuánta plata te quedó?</h3>
+        <div class="rs-resultado ${resultado < 0 ? "mal" : ""}"><div class="etq">Resultado del mes</div><div class="num-grande">${pesos(resultado)}</div></div>
         <p class="rs-ayuda">Lo que entró por ventas menos lo que salió para proveedores y gastos. Es una cuenta aproximada: no tiene en cuenta la mercadería que todavía tenés en el kiosco ni lo que les debés a los proveedores.</p>
         <table class="rs-cuenta"><tbody>
-          <tr><td>Vendiste<small>efectivo, Mercado Pago y cigarrillos</small></td><td class="m">${pesos(totalVentasMes)}</td></tr>
+          <tr><td>Vendiste<small>${conPuchos ? "efectivo, Mercado Pago y cigarrillos" : "efectivo y Mercado Pago"}</small></td><td class="m">${pesos(totalVentasMes)}</td></tr>
           <tr><td>Les pagaste a proveedores<small>compras de contado y pagos de deudas</small></td><td class="m menos">− ${pesos(pagadoMes)}</td></tr>
           <tr><td>Gastos del negocio<small>alquiler, luz, sueldos y otros</small></td><td class="m menos">− ${pesos(gastosMes)}</td></tr>
           <tr class="res"><td>${resultado >= 0 ? "Te quedó" : "Salió más de lo que entró"}</td><td class="m ${resultado < 0 ? "menos" : ""}">${pesos(resultado)}</td></tr>
@@ -2292,16 +2301,41 @@ function agruparTickets(lineas) {
   return tickets.sort((a, b) => String(b.registrado).localeCompare(String(a.registrado)) || b.orden - a.orden);
 }
 
+/* Período de Ventas: un turno de caja (el actual o un cierre anterior del mes) o un día del mes.
+ * Valores del selector: "t:" = turno actual · "t:<id del cierre>" · "" = todo el mes · "AAAA-MM-DD" = un día. */
+const ventasTurno = {};   // id del cierre ('' = turno actual) → líneas de venta
+let ventasTurnoCargando = null;   // id del turno que se está pidiendo (null = ninguno; "" es el turno actual)
+function etiquetaCierre(c) {
+  const hora = String(c.registrado || "").match(/(\d{2}):(\d{2})/);
+  return "Cierre " + fechaLinda(String(c.fecha).slice(0, 10)) + (hora ? " " + hora[0] : "") + (c.responsable ? " · " + c.responsable : "") + (c.turno ? " (" + c.turno + ")" : "");
+}
+function cierresDelPeriodo() {
+  return datos.cierres.filter(c => String(c.fecha || "").slice(0, 7) === mesSeleccionado)
+    .sort((a, b) => String(b.registrado || b.fecha).localeCompare(String(a.registrado || a.fecha)));
+}
+async function cargarVentasTurno(id) {
+  ventasTurnoCargando = id;
+  try {
+    ventasTurno[id] = await llamarApi("ventasPorTurno", { cierre: id }, lineas => { ventasTurno[id] = lineas; if (document.getElementById("filtroDiaVentas").value === "t:" + id) dibujarVentas(); });
+  } catch (e) { ventasTurno[id] = []; mostrarAviso("No se pudieron leer las ventas del turno: " + e.message, true); }
+  if (ventasTurnoCargando === id) ventasTurnoCargando = null;
+  if (document.getElementById("filtroDiaVentas").value === "t:" + id) dibujarVentas();
+}
 function dibujarFiltrosVentas() {
   const selectDia = document.getElementById("filtroDiaVentas");
-  const diaElegido = selectDia.value;
+  const elegido = selectDia.value;
   const dias = [ ...new Set(ventasMes.map(v => v.fecha)) ].sort().reverse();
-  selectDia.innerHTML = '<option value="">Todo el mes</option>' + dias.map(d => `<option value="${d}">${fechaLinda(d)}</option>`).join("");
-  if (dias.includes(diaElegido) || diaElegido === "") selectDia.value = diaElegido;
-  if (!selectDia.dataset.tocado) selectDia.value = dias.includes(fechaLocal()) ? fechaLocal() : dias[0] || "";
+  const esMesActual = mesSeleccionado === fechaLocal().slice(0, 7);
+  const turnos = (esMesActual ? [ { v: "t:", t: "Turno actual (desde el último cierre)" } ] : []).concat(cierresDelPeriodo().map(c => ({ v: "t:" + c.id, t: etiquetaCierre(c) })));
+  selectDia.innerHTML = (turnos.length ? `<optgroup label="Turnos de caja">${turnos.map(x => `<option value="${escapar(x.v)}">${escapar(x.t)}</option>`).join("")}</optgroup>` : "") +
+    `<optgroup label="Por día"><option value="">Todo el mes</option>${dias.map(d => `<option value="${d}">${fechaLinda(d)}</option>`).join("")}</optgroup>`;
+  const valores = [ ...selectDia.options ].map(o => o.value);
+  if (valores.includes(elegido)) selectDia.value = elegido;
+  if (!selectDia.dataset.tocado || !valores.includes(elegido)) selectDia.value = esMesActual ? "t:" : "";
   const selectVendedor = document.getElementById("filtroVendedor");
   const vendedorElegido = selectVendedor.value;
-  const vendedores = [ ...new Set(ventasMes.map(v => v.vendedor)) ].sort();
+  const deTurno = selectDia.value.startsWith("t:") ? ventasTurno[selectDia.value.slice(2)] || [] : [];
+  const vendedores = [ ...new Set(ventasMes.concat(deTurno).map(v => v.vendedor)) ].sort();
   selectVendedor.innerHTML = '<option value="">Todos</option>' + vendedores.map(n => `<option>${escapar(n)}</option>`).join("");
   if (vendedores.includes(vendedorElegido)) selectVendedor.value = vendedorElegido;
 }
@@ -2310,13 +2344,20 @@ function dibujarVentas() {
   dibujarFiltrosVentas();
   const dia = document.getElementById("filtroDiaVentas").value;
   const vendedor = document.getElementById("filtroVendedor").value;
-  const lineas = ventasMes.filter(v => (!dia || v.fecha === dia) && (!vendedor || v.vendedor === vendedor));
+  const esTurno = dia.startsWith("t:"), idTurno = dia.slice(2);
+  if (esTurno && !ventasTurno[idTurno]) {
+    if (ventasTurnoCargando !== idTurno) cargarVentasTurno(idTurno);
+    document.getElementById("indicadoresVentas").innerHTML = "";
+    document.getElementById("tablaVentas").innerHTML = '<p class="vacio">Cargando las ventas del turno…</p>';
+    return;
+  }
+  const lineas = (esTurno ? ventasTurno[idTurno] : ventasMes.filter(v => !dia || v.fecha === dia)).filter(v => !vendedor || v.vendedor === vendedor);
   const t = totalizarVentas(lineas);
   document.getElementById("indicadoresVentas").innerHTML = `\n    <div class="indicador"><div class="etiqueta">💵 Efectivo</div><div class="valor">${pesos(t.efectivo)}</div><div class="detalle">Sin puchos</div></div>\n    <div class="indicador"><div class="etiqueta">📱 Mercado Pago</div><div class="valor">${pesos(t.mercadoPago)}</div><div class="detalle">Sin puchos</div></div>\n    <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(t.puchosEfectivo + t.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(t.puchosEfectivo)} · MP ${pesos(t.puchosMercadoPago)}</div></div>\n    <div class="indicador"><div class="etiqueta">Total</div><div class="valor">${pesos(t.total)}</div><div class="detalle">${t.cantidadVentas} ventas</div></div>`;
   const tickets = agruparTickets(lineas);
   const contenedor = document.getElementById("tablaVentas");
   if (!tickets.length) {
-    contenedor.innerHTML = '<p class="vacio">No hay ventas registradas para ese filtro.</p>';
+    contenedor.innerHTML = `<p class="vacio">${esTurno && !idTurno ? "Todavía no hay ventas en este turno." : "No hay ventas registradas para ese filtro."}</p>`;
     return;
   }
   contenedor.innerHTML = `<table>\n    <thead><tr><th>Fecha</th><th>Hora</th><th>Vendedor</th><th>Productos</th><th>Medio</th><th class="num">Monto</th><th></th></tr></thead>\n    <tbody>${tickets.map(tk => `<tr>\n      <td>${fechaLinda(tk.fecha)}</td><td>${escapar(tk.hora)}</td>\n      <td>${escapar(tk.vendedor)}<br><small style="color:var(--suave)">${escapar(tk.rol)}</small></td>\n      <td>${tk.items.map(i => `${num(i.cantidad)} × ${escapar(i.producto)} ${etiquetaCategoria(i.categoria)} <small style="color:var(--suave)">${pesos(i.precio)}</small>`).join("<br>")}</td>\n      <td>${textoMedio(tk)}</td>\n      <td class="num"><b>${pesos(tk.monto)}</b></td>\n      <td class="botones">${arcaInfo.activa ? botonFacturaTicket(tk.ticket) : ""}<button class="boton peligro chico" data-anular="${escapar(tk.ticket)}" title="Anular venta">Anular</button></td>\n    </tr>`).join("")}</tbody></table>`;
