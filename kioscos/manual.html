@@ -9,16 +9,16 @@ h2{margin:0 0 10px;font-size:22px}ol,ul{padding-left:22px}li{margin:6px 0}.nota{
 img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
 nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin-bottom:18px}nav a{color:var(--c);text-decoration:none;display:block;padding:3px 0}</style></head>
 <body><header><h1>Manual de uso · Gestión de Kioscos</h1><p>Ventas, caja, stock, proveedores y gastos de tu kiosco, desde la PC o el celular.</p><div class="top"><a href="manual-kioscos.docx" download>Descargar en Word</a><a href="https://tuappdenegocio.com.ar/">Tu App de Negocio</a></div></header>
-<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Quién puede hacer qué</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Cierre de caja</a><a href="#s4">5. Stock</a><a href="#s5">6. Proveedores y deudas</a><a href="#s6">7. Gastos</a><a href="#s7">8. Resumen y gráficos</a><a href="#s9">9. Fiados</a><a href="#s10">10. Factura electrónica</a><a href="#s8">11. Ayuda</a></nav>
+<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Quién puede hacer qué</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Cierre de caja</a><a href="#s4">5. Stock</a><a href="#s5">6. Proveedores y deudas</a><a href="#s6">7. Gastos</a><a href="#s7">8. Resumen y gráficos</a><a href="#s9">9. Fiados</a><a href="#s10">10. Factura electrónica</a><a href="#s11">11. Horario del negocio</a><a href="#s8">12. Ayuda</a></nav>
 <section id="s0"><h2>1. Primer ingreso</h2>
 <p>Cuando te registrás, te llega un mail de bienvenida con el link de tu kiosco y tu clave inicial de administración. Guardá ese link: es el que usás vos y el que les pasás a tus empleados.</p>
 
 <ol><li>Abrí el link del mail (termina en ?k= y el código de tu kiosco).</li><li>Escribí la clave inicial que te llegó por mail y tocá Entrar.</li><li>Andá a Accesos y cambiá la clave de administración por una tuya.</li><li>En Accesos → Datos del negocio, cargá el nombre de tu kiosco y, si querés, subí tu logo. La primera vez la app te pide <b>conectar tu Google Drive (una sola vez)</b>: el logo se guarda en la carpeta "Tu App de Negocio – fotos" de tu Drive y no te lo vuelve a pedir.</li></ol>
-<p class="nota">Por seguridad, la clave se vuelve a pedir todos los días a partir de las 8.</p>
+<p class="nota">Por seguridad, la clave se vuelve a pedir todos los días a partir de las 8. Si tu kiosco abre de noche o las 24 horas, podés cambiarlo en <b>Accesos › Horario del negocio</b> (capítulo 11).</p>
 </section>
 <section id="s1"><h2>2. Quién puede hacer qué</h2>
 <p>Hay tres roles. Cada persona entra con su propia clave y todo lo que carga queda a su nombre.</p>
-<ul><li>Administración (vos): ve y modifica todo, incluidos resúmenes, proveedores, gastos y claves.</li><li>Gerente: registra ventas, ve lo vendido y hace el cierre de caja de su turno.</li><li>Empleado: registra ventas y ve las que cargó en el día.</li></ul>
+<ul><li>Administración (vos): ve y modifica todo, incluidos resúmenes, proveedores, gastos y claves.</li><li>Gerente: registra ventas, ve lo vendido y cierra la caja de su turno (o cuenta el efectivo, si usás conteo de caja).</li><li>Empleado: registra ventas, ve las que cargó y, si usás conteo de caja, cuenta el efectivo al terminar. Cuando se va, toca <b>Me retiro</b>: queda registrado lo que vendió y se cierra su sesión.</li></ul>
 <ol><li>En Accesos → Gerente y empleados, tocá + Agregar persona.</li><li>Escribí su nombre, elegí el rol y poné una clave para esa persona.</li><li>Tocá Guardar claves.</li></ol>
 <p class="nota">El gerente y los empleados solo pueden entrar desde equipos autorizados. Para autorizar uno, abrí la app en ese equipo, ingresá la clave del empleado y, cuando la pida, poné tu clave de administración. Si quitás un equipo en Accesos, deja de funcionar al instante.</p>
 </section>
@@ -33,7 +33,11 @@ nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px
 
 <ol><li>Andá a Cierre de caja y elegí el turno (mañana, tarde, noche o día completo).</li><li>Cargá los pagos hechos con la caja (por ejemplo, a un proveedor) y los retiros (al dueño o depósitos).</li><li>Separá el monto que queda como caja inicial del próximo turno y cargalo en ①.</li><li>Contá todo el resto del efectivo y cargalo en ②.</li><li>Revisá la diferencia y tocá Enviar cierre de caja.</li></ol>
 <p class="nota">Efectivo que debería haber = caja inicial + ventas en efectivo − pagos − retiros. Vos ves arriba los Cierres sin revisar con la diferencia ya calculada, y podés corregirlos.</p>
-<img src="img/k-caja.jpg" alt="" loading="lazy" width="1100" height="410"></section>
+<img src="img/k-caja.jpg" alt="" loading="lazy" width="1100" height="410">
+<h3>Conteo de efectivo (otra forma de controlar la caja)</h3>
+<p>Si preferís que el empleado cuente la plata en vez de hacer un cierre completo, arriba de Cierre de caja elegí <b>💵 Conteo de caja</b>. Podés volver a <b>💰 Cierre de caja</b> cuando quieras; solo administración puede cambiarlo, y el gerente ve lo que elijas.</p>
+<ol><li>Al terminar, el empleado (o el gerente) entra a <b>💵 Conteo de efectivo</b>.</li><li>Carga la <b>caja inicial</b>: lo que deja en la caja para el próximo turno (si no deja nada, 0).</li><li>Carga el <b>efectivo separado</b>: todo el resto, que se lleva o se guarda.</li><li>Si salió plata de la caja (un pago a un proveedor, un gasto), la carga en <b>Salió de la caja</b> con un detalle.</li><li>Toca <b>Registrar conteo</b>. No ve cuánto debería haber: cuenta a ciegas.</li></ol>
+<p class="nota">En Cierre de caja › <b>Conteos del mes</b> ves cada conteo con lo vendido, lo que debería haberse separado y la diferencia (Faltan, Sobran o ✓ Justo). Debería separar = caja con la que arrancó + ventas en efectivo − lo que salió − lo que quedó en la caja.</p></section>
 <section id="s4"><h2>5. Stock</h2>
 <p>El stock baja solo con cada venta. Desde Stock agregás mercadería y ajustás precios.</p>
 
@@ -60,8 +64,10 @@ nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px
 
 
 
-<img src="img/k-resumen.jpg" alt="" loading="lazy" width="1100" height="692"></section>
-<h3>Si se corta internet</h3><p>Podés seguir vendiendo y cobrando fiados: la app guarda cada venta en el equipo y abajo aparece <b>📴 Sin conexión · N por subir</b>. Cuando vuelve la conexión, todo se sube solo con la hora real de cada venta, sin duplicarse. Mientras no haya internet no se pueden hacer cierres de caja, cambios de configuración ni facturas.</p>
+<img src="img/k-resumen.jpg" alt="" loading="lazy" width="1100" height="692">
+<h3>Ventas por turno, por día y por horario</h3>
+<p>En <b>Ventas</b>, el filtro <b>Período</b> te muestra el turno actual, cada cierre o conteo del mes, un día o el mes entero. Con <b>Vendedor</b> ves lo de una persona, y con <b>Horario</b> una franja: mañana, tarde, noche, madrugada o las horas que elijas (por ejemplo, de 22 a 03). Los totales de arriba se recalculan con lo que filtraste.</p></section>
+<h3>Si se corta internet</h3><p>Podés seguir vendiendo y cobrando fiados: la app guarda cada venta en el equipo y abajo aparece <b>📴 Sin conexión · N por subir</b>. Cuando vuelve la conexión, todo se sube solo con la hora real de cada venta, sin duplicarse. Si una venta se hizo antes de un cierre o de un conteo y se sube después, entra en ese cierre o conteo y la cuenta se corrige sola. Mientras no haya internet no se pueden hacer cierres de caja, cambios de configuración ni facturas.</p>
 <section id="s9"><h2>9. Fiados</h2>
 <p>Para fiar, en Registrar venta elegí <b>📒 Fiado</b> y escribí el nombre del cliente. La venta cuenta como vendida pero no entra plata a la caja.</p>
 <p>En la tarjeta <b>📒 Fiados</b> (tocá Ver cuentas) ves quién debe y cuánto. Cuando el cliente paga, tocá <b>Cobrar</b>, poné el monto (puede ser una parte) y cómo paga: entra a la caja del turno y baja su deuda.</p></section>
@@ -73,7 +79,11 @@ nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px
 <li>En ARCA › <b>Administrador de relaciones de clave fiscal</b> › Nueva relación › servicio <b>Facturación electrónica</b>, con ese alias como representante. Creá también un punto de venta tipo <b>Web Services</b>.</li>
 <li>Volvé a la app, subí el <code>.crt</code> y tocá <b>Probar conexión</b>. Empezá en <b>Pruebas</b> y, cuando todo ande, pasá a <b>Producción</b>.</li></ol>
 <p>Después de cada venta aparece <b>🧾 Emitir factura</b> (consumidor final o con DNI/CUIT). Desde <b>Ventas</b> también podés facturar una venta anterior o reimprimirla. Si anulás una venta facturada, la app emite la <b>nota de crédito</b> sola.</p></section>
-<section id="s8"><h2>11. Ayuda</h2>
+<section id="s11"><h2>11. Horario del negocio</h2>
+<p>Para kioscos que abren de noche o las 24 horas. Si no lo tocás, el día cambia a medianoche, como siempre.</p>
+<ol><li>Andá a <b>Accesos › 🕒 Horario del negocio</b>.</li><li>En <b>Mi día termina a las…</b> elegí la hora en que termina tu día (por ejemplo, 06:00). Lo que se vende antes de esa hora cuenta para el día anterior.</li><li>En <b>Las sesiones de gerente y empleados vencen</b>, elegí si la clave se pide todos los días a una hora fija o unas horas después de que cada uno entra, para que no se corte el turno de noche.</li><li>Tocá <b>Guardar horario</b>.</li></ol>
+<p class="nota">La hora real de cada venta y la factura de ARCA no cambian: solo el día en que se cuenta en los resúmenes.</p></section>
+<section id="s8"><h2>12. Ayuda</h2>
 <p>Si algo no funciona o tenés una duda, respondé el mail de bienvenida o escribinos a hola@tuappdenegocio.com.ar. Tus datos quedan guardados aunque la cuenta esté suspendida.</p>
 
 

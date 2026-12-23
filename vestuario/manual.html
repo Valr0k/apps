@@ -9,19 +9,19 @@ h2{margin:0 0 10px;font-size:22px}ol,ul{padding-left:22px}li{margin:6px 0}.nota{
 img{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;margin-top:10px}
 nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 22px;margin-bottom:18px}nav a{color:var(--c);text-decoration:none;display:block;padding:3px 0}</style></head>
 <body><header><h1>Manual de uso · Gestión de Indumentaria Deportiva</h1><p>Stock por talle, ventas con nombre y número, encargos, clientes y caja del mes.</p><div class="top"><a href="manual-indumentaria.docx" download>Descargar en Word</a><a href="https://tuappdenegocio.com.ar/">Tu App de Negocio</a></div></header>
-<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Cargar tus camisetas</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Ventas y pedidos para atender</a><a href="#s4">5. Clientes</a><a href="#s5">6. Gastos</a><a href="#s6">7. Resumen del mes</a><a href="#s7">8. Tus datos</a><a href="#s9">9. Código de barras y Excel</a><a href="#s10">10. Factura electrónica</a><a href="#s12">11. Catálogo online</a><a href="#s8">12. Ayuda</a></nav>
+<main><nav><b>Contenido</b><a href="#s0">1. Primer ingreso</a><a href="#s1">2. Cargar tus productos</a><a href="#s2">3. Registrar una venta</a><a href="#s3">4. Ventas y pedidos para atender</a><a href="#s4">5. Clientes</a><a href="#s5">6. Gastos</a><a href="#s6">7. Resumen del mes</a><a href="#s7">8. Tus datos</a><a href="#s9">9. Código de barras y Excel</a><a href="#s10">10. Factura electrónica</a><a href="#s12">11. Catálogo online</a><a href="#s13">12. Empleados</a><a href="#s14">13. Cambios y ticket</a><a href="#s8">14. Ayuda</a></nav>
 <section id="s0"><h2>1. Primer ingreso</h2>
 <p>Cuando te registrás, te llega un mail de bienvenida con el link de tu negocio y tu clave inicial.</p>
 
 <ol><li>Abrí el link del mail (termina en ?n= y el código de tu negocio).</li><li>Escribí la clave del mail y tocá Entrar.</li><li>En Mi cuenta → Cambiar clave, poné una clave nueva de 8 o más caracteres.</li><li>Hacé lo mismo una vez en el celular: los dos ven y guardan los mismos datos.</li></ol>
 <p class="nota">Para tenerla a mano en el celular, en el menú del navegador elegí "Agregar a la pantalla de inicio".</p>
 </section>
-<section id="s1"><h2>2. Cargar tus camisetas</h2>
-<p>Cada camiseta lleva su stock por talle.</p>
+<section id="s1"><h2>2. Cargar tus productos</h2>
+<p>Cada producto lleva su stock por talle (y por color, si querés).</p>
 
-<ol><li>Andá a Stock y tocá + Nuevo producto.</li><li>Completá club o selección, liga, temporada, modelo (titular, suplente, alternativa) y versión (hincha, jugador, retro).</li><li>Elegí los talles que manejás y poné cuántas unidades tenés de cada uno.</li><li>Cargá el costo por unidad y el precio de venta. El margen se calcula solo.</li><li>Tocá Guardar.</li></ol>
+<ol><li>Andá a Stock y tocá + Nuevo producto.</li><li>Elegí la <b>categoría</b>: Camisetas, Remeras, Buzos, Camperas, Pantalones, Shorts, Calzas, Medias, Accesorios, Calzado o una que escribas vos.</li><li>Si es una camiseta, completá club o selección, liga, temporada, modelo (titular, suplente, alternativa) y versión (hincha, jugador, retro). Si es otra prenda, el nombre, la marca y el código de artículo.</li><li>Elegí los talles (letras, números del 34 al 52, talle único o una curva de calzado) y poné cuántas unidades tenés de cada uno.</li><li>Cargá el costo por unidad y el precio de venta. El margen se calcula solo.</li><li>Tocá Guardar.</li></ol>
 
-<img src="img/v-stock.jpg" alt="" loading="lazy" width="1100" height="692"><p><b>Colores:</b> si una camiseta viene en varios colores, escribilos separados por coma en <b>Colores</b> (ej. "Negro, Blanco"). Aparece una grilla por color y llevás el stock de cada color y talle por separado. Al vender elegís, por ejemplo, "Negro · M". En el Excel podés sumar una columna <b>Color</b>.</p><p><b>Foto:</b> en cada camiseta tocá <b>📷 Subir foto</b>. La foto se achica sola y se ve en Stock y en tu catálogo.</p></section>
+<img src="img/v-stock.jpg" alt="" loading="lazy" width="1100" height="692"><p><b>Colores:</b> si una camiseta viene en varios colores, escribilos separados por coma en <b>Colores</b> (ej. "Negro, Blanco"). Aparece una grilla por color y llevás el stock de cada color y talle por separado. Al vender elegís, por ejemplo, "Negro · M". En el Excel podés sumar una columna <b>Color</b>.</p><p><b>Foto:</b> en cada producto tocá <b>📷 Subir foto</b>. La foto se achica sola y se ve en Stock y en tu catálogo.</p><p><b>Categorías:</b> en Stock podés filtrar por categoría, y en tu catálogo online tus clientes también.</p></section>
 <section id="s2"><h2>3. Registrar una venta</h2>
 <p>Desde el botón + Nueva venta, en cualquier pantalla.</p>
 
@@ -79,7 +79,14 @@ nav{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px
 <p><b>Conectar tu Tiendanube:</b> en <b>Mi marca › Tiendanube</b> pegá el ID de tu tienda y el token de una "Aplicación a medida" con permiso de Productos (lo creás en tu Tiendanube). Después, con <b>Sincronizar ahora</b>, tus camisetas se crean o actualizan allá con sus talles, colores, precio y stock. La foto de cada camiseta también se sube a Tiendanube (y si la cambiás, se reemplaza en la próxima sincronización). Lo que vendas allá todavía hay que registrarlo como venta acá.</p>
 <p><b>Las fotos se guardan en tu Google Drive:</b> la primera vez que subís una foto (o el logo) aparece <b>"Conectá tu Google Drive (una sola vez)"</b>. Tocá <b>Conectar y subir</b>, elegí tu cuenta de Google y aceptá el permiso. Desde ahí las fotos se suben solas a la carpeta <b>"Tu App de Negocio – fotos"</b> de tu Drive, sin volver a preguntarte (aunque cambies de celular). La app solo puede ver los archivos que ella crea. Si alguna vez quitás el permiso desde tu cuenta de Google, te lo pide de nuevo con la siguiente foto. Si Google muestra "Google no verificó esta app", tocá Configuración avanzada › Ir a Tu App de Negocio.</p>
 <p><b>¿Vendés también en Tiendanube?</b> En Stock tocá <b>⬇ Para Tiendanube</b>: se descarga un archivo con tus camisetas, talles, colores, precios y stock. En Tiendanube andá a <b>Productos › Importar</b> y subilo. Las fotos se cargan aparte en Tiendanube.</p>
-<section id="s8"><h2>12. Ayuda</h2>
+<section id="s13"><h2>12. Empleados</h2>
+<p>Si alguien te ayuda a vender, dale su propia clave en vez de la tuya.</p>
+<ol><li>Andá a <b>Mi cuenta › Empleados</b>.</li><li>Escribí su nombre y una clave para esa persona, y tocá <b>Guardar</b>.</li><li>Pasale el link de tu negocio: entra con su clave.</li></ol>
+<p class="nota">El empleado registra ventas, carga clientes, mueve el stock de productos que ya existen y hace cambios. No ve costos, márgenes ni gastos, y no puede borrar nada.</p></section>
+<section id="s14"><h2>13. Cambios y ticket</h2>
+<p>En <b>Ventas</b>, tocá <b>↔ Cambio</b> en la venta: elegí qué devuelve y qué se lleva. La app ajusta el stock y te dice si hay una diferencia a cobrar o un saldo a favor del cliente.</p>
+<p>Con <b>🖨 Ticket</b> imprimís (o guardás en PDF) el ticket de la venta. Dice <b>hasta qué fecha se puede cambiar</b>, según el plazo que pongas en <b>Mi marca › Plazo para cambios</b> (30 días si no lo cambiás; 0 = sin plazo). Si hacés factura electrónica, la factura también lo dice.</p></section>
+<section id="s8"><h2>14. Ayuda</h2>
 <p>Si algo no funciona o tenés una duda, respondé el mail de bienvenida o escribinos a hola@tuappdenegocio.com.ar. Tus datos quedan guardados aunque la cuenta esté suspendida.</p>
 
 
