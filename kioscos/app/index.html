@@ -913,7 +913,7 @@ window.addEventListener("load", function() {
         <button type="button" data-sub-caja="cierre">💰 Cierre de caja</button><button type="button" data-sub-caja="conteo">💵 Conteo de efectivo</button>
       </div>
     </div>
-    <div class="tarjeta sub-conteo" data-roles="admin">
+    <div class="tarjeta sub-conteo" data-roles="admin gerente">
       <h2>Contar el efectivo</h2>
       <form id="formConteoAdmin" class="form-conteo" autocomplete="off">
         <div class="campos">
@@ -3276,6 +3276,7 @@ async function cargarCatalogoCaja() {
     dibujarListaProductosVenta();
     document.getElementById("cajaInicialEmpleado").textContent = pesos(c.cajaInicial);
     const enConteo = c.modoCaja === "conteo";
+    if (!esAdmin()) { datos.modoCaja = enConteo ? "conteo" : "cierre"; pintarModoCaja(); }
     const botonConteo = document.getElementById("botonVistaConteo");
     botonConteo.classList.toggle("oculto", !enConteo);
     if (!enConteo && document.getElementById("vista-conteo").classList.contains("activa")) cambiarVista("vender");
@@ -3331,6 +3332,7 @@ async function cargarResumenCaja() {
   try {
     resumenActual = await llamarApi("resumenCaja");
     const r = resumenActual;
+    if (!esAdmin() && r.modoCaja) { datos.modoCaja = r.modoCaja; pintarModoCaja(); }
     if (esAdmin()) contenedor.innerHTML = `\n      <div class="indicador"><div class="etiqueta">💵 Efectivo</div><div class="valor">${pesos(r.efectivo)}</div><div class="detalle">Sin puchos</div></div>\n      <div class="indicador"><div class="etiqueta">📱 Mercado Pago</div><div class="valor">${pesos(r.mercadoPago)}</div><div class="detalle">Sin puchos</div></div>\n      <div class="indicador puchos"><div class="etiqueta">🚬 Puchos</div><div class="valor">${pesos(r.puchosEfectivo + r.puchosMercadoPago)}</div><div class="detalle">Efvo ${pesos(r.puchosEfectivo)} · MP ${pesos(r.puchosMercadoPago)}</div></div>\n      <div class="indicador"><div class="etiqueta">Total vendido</div><div class="valor">${pesos(r.total)}</div><div class="detalle">${r.cantidadVentas} ventas</div></div>`;
     if (esAdmin()) document.getElementById("notaResumen").textContent = r.desde ? `Desde las ${r.desde.split(" ")[1]} del ${fechaLinda(r.desde.split(" ")[0]).slice(0, 5)}.` : `No hay ventas nuevas desde el último ${r.modoCaja === "conteo" ? "conteo" : "cierre"}.`;
     const hayAnterior = r.hayCierreAnterior !== false;
@@ -4277,7 +4279,16 @@ function pintarModoCaja() {
     : "Cierre de caja: el gerente o vos cierran la caja como siempre.";
   if (!subCaja) subCaja = modo;
   document.querySelectorAll("[data-sub-caja]").forEach(b => b.classList.toggle("activo", b.dataset.subCaja === subCaja));
-  document.getElementById("vista-caja").classList.toggle("ver-conteo", esAdmin() && subCaja === "conteo");
+  // administración elige qué ver; el gerente ve lo que configuró administración (cierre o conteo)
+  const esGerente = sesion && sesion.rol === "gerente";
+  document.getElementById("vista-caja").classList.toggle("ver-conteo", esAdmin() ? subCaja === "conteo" : esGerente && modo === "conteo");
+  const botonCaja = document.querySelector('#pestanias [data-vista="caja"]');
+  if (botonCaja && esGerente) {
+    botonCaja.querySelector(".icono").textContent = modo === "conteo" ? "💵" : "💰";
+    botonCaja.querySelector(".texto-menu").textContent = modo === "conteo" ? "Conteo de efectivo" : "Cierre de caja";
+    botonCaja.title = modo === "conteo" ? "Conteo de efectivo" : "Cierre de caja";
+    if (botonCaja.classList.contains("activa")) document.getElementById("tituloSeccion").textContent = botonCaja.querySelector(".texto-menu").textContent;
+  }
   const h = document.getElementById("resumenCaja") && document.getElementById("resumenCaja").parentElement.querySelector("h2");
   if (h) h.textContent = modo === "conteo" ? "Lo vendido desde el último conteo" : "Lo vendido desde el último cierre";
 }

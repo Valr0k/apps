@@ -23,6 +23,8 @@ c('arranca en modo cierre', A('listarTodo').datos.modoCaja === 'cierre');
 venta(E, 'm1', 'Efectivo', 1000);
 A('enviarCierre', { datos: { id: 'c1', fondoInicial: 3000, fondoSiguiente: 5000, efectivoResto: 0 } });
 c('el empleado ve la caja inicial del cierre', E('datosVenta').datos.cajaInicial === 5000 && E('datosVenta').datos.origenCaja === 'cierre');
+c('en modo cierre el empleado no cuenta', /cierre de caja/.test(E('registrarConteo', { datos: { id: 'x0', cajaInicial: 1, monto: 1 } }).error || ''));
+c('en modo cierre el gerente no cuenta', !G('registrarConteo', { datos: { id: 'x0', cajaInicial: 1, monto: 1 } }).ok);
 // pasa a modo conteo
 let r = A('modoCaja', { modo: 'conteo' });
 c('cambia a modo conteo', r.ok && r.datos.modoCaja === 'conteo' && A('listarTodo').datos.modoCaja === 'conteo', r);
@@ -33,7 +35,8 @@ venta(E, 't1', 'Efectivo', 2000); venta(E, 't2', 'Mercado Pago', 1500); venta(E,
 // validaciones y permisos
 c('faltan campos → error', /Falta/.test(E('registrarConteo', { datos: { id: 'x', cajaInicial: '' , monto: 10 } }).error || ''));
 c('negativo → error', !E('registrarConteo', { datos: { id: 'x', cajaInicial: -1, monto: 10 } }).ok);
-c('el gerente no cuenta', !G('registrarConteo', { datos: { id: 'x', cajaInicial: 1, monto: 1 } }).ok);
+c('en modo conteo el gerente no puede cerrar la caja', /conteo de caja/.test(G('enviarCierre', { datos: { id: 'cg', fondoSiguiente: 1, efectivoResto: 0 } }).error || ''));
+c('el gerente ve el modo en su resumen', G('resumenCaja').datos.modoCaja === 'conteo');
 // conteo del empleado
 r = E('registrarConteo', { datos: { id: 'k1', cajaInicial: 4000, monto: 3400, salidas: 0 } });
 c('conteo registrado con sus ventas', r.ok && r.datos.ventas === 3, r);
@@ -45,9 +48,12 @@ c('la lista del empleado arranca de cero', E('misVentas').datos.length === 0);
 c('el turno actual arranca de cero', A('ventasPorTurno', { cierre: '' }).datos.length === 0);
 c('ventas del conteo', A('ventasPorTurno', { conteo: 'k1' }).datos.length === 3);
 c('caja inicial del empleado = la del conteo', E('datosVenta').datos.cajaInicial === 4000 && E('datosVenta').datos.origenCaja === 'conteo');
+venta(G, 'g1', 'Efectivo', 100);
+r = G('registrarConteo', { datos: { id: 'kg', cajaInicial: 4000, monto: 100 } });
+c('en modo conteo el gerente cuenta', r.ok && r.datos.ventas === 1, r);
 // venta hecha sin internet ANTES del conteo, subida después: va a ese conteo
 venta(E, 'tarde', 'Efectivo', 700, { momento: Date.now() - 10 * 60 * 1000 });
-c('venta atrasada va al conteo en que se hizo', A('ventasPorTurno', { conteo: 'k1' }).datos.length === 4 && A('ventasPorTurno', { cierre: '' }).datos.length === 0);
+c('venta atrasada va al primer conteo posterior a la venta', A('ventasPorTurno', { conteo: 'k1' }).datos.length + A('ventasPorTurno', { conteo: 'kg' }).datos.length === 5 && A('ventasPorTurno', { cierre: '' }).datos.length === 0);
 // venta nueva: turno actual
 venta(E, 'n1', 'Efectivo', 900);
 c('venta nueva al turno actual', A('ventasPorTurno', { cierre: '' }).datos.length === 1);

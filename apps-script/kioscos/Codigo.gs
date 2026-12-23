@@ -65,7 +65,7 @@ const PREFIJO_ARCHIVO = 'Archivo ventas ';
 // Qué puede hacer cada rol (administración puede todo)
 const ACCIONES_CAJA = ['datosVenta', 'registrarVenta', 'misVentas', 'resumenCaja', 'enviarCierre', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket', 'registrarConteo'];
 const PERMISOS = {
-  gerente: ['datosVenta', 'registrarVenta', 'misVentas', 'resumenCaja', 'enviarCierre', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket'],
+  gerente: ['registrarConteo', 'datosVenta', 'registrarVenta', 'misVentas', 'resumenCaja', 'enviarCierre', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket'],
   empleado: ['registrarConteo', 'datosVenta', 'registrarVenta', 'misVentas', 'registrarRetiro', 'cerrarSesion', 'saldosFiado', 'cobrarFiado', 'facturarTicket']
 };
 
@@ -439,13 +439,18 @@ function procesarPedido(pedido) {
         case 'registrarVenta': resultado = registrarVenta(pedido.datos, sesion); break;
         case 'misVentas': resultado = misVentas(sesion); break;
         case 'resumenCaja': resultado = resumenCaja(sesion); break;
-        case 'enviarCierre': resultado = enviarCierre(pedido.datos, sesion); break;
+        case 'enviarCierre':
+          if (sesion.rol !== 'admin' && modoCaja() === 'conteo') throw new Error('Tu kiosco usa conteo de caja: contá el efectivo desde «Conteo de efectivo».');
+          resultado = enviarCierre(pedido.datos, sesion); break;
         case 'registrarRetiro': resultado = registrarRetiro(pedido.datos, sesion, pedido.sesion); break;
         case 'cerrarSesion': borrarSesion(pedido.sesion); resultado = true; break;
         case 'saldosFiado': resultado = saldosFiado(); break;
         case 'cobrarFiado': resultado = cobrarFiado(pedido.datos, sesion); break;
         case 'facturarTicket': resultado = facturarTicket(pedido.datos || {}, sesion); break;
-        case 'registrarConteo': resultado = registrarConteo(pedido.datos, sesion); break;
+        case 'registrarConteo':
+          // el modo lo elige administración: en modo cierre, el gerente y el empleado no cuentan
+          if (sesion.rol !== 'admin' && modoCaja() !== 'conteo') throw new Error('Tu kiosco usa cierre de caja. Pedile al administrador que active el conteo.');
+          resultado = registrarConteo(pedido.datos, sesion); break;
       }
     } else {
       resultado = accionAdmin(pedido, sesion);   // solo llega acá administración
@@ -1135,7 +1140,7 @@ function resumenCaja(sesion) {
   // El gerente cuenta "a ciegas": solo recibe la caja inicial, nunca lo vendido ni lo esperado
   const caja = cajaInicialActual_();
   if (sesion && sesion.rol === 'gerente') {
-    return { cajaInicial: caja.monto, hayCierreAnterior: !!ultimo || caja.origen === 'conteo', ultimoCierre: caja.desde };
+    return { cajaInicial: caja.monto, hayCierreAnterior: !!ultimo || caja.origen === 'conteo', ultimoCierre: caja.desde, origenCaja: caja.origen, modoCaja: modoCaja() };
   }
   const pendientes = leerTodos('ventas').filter(sinTurno_);
   const resumen = totalizar(pendientes);

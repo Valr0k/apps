@@ -19,7 +19,7 @@ const K = 'kiosco-ana';
   // admin
   const pa = await abrir(); await entrar(pa, 'clave-ana');
   const ses = await pa.evaluate(() => JSON.parse(localStorage.getItem('kiosco_sesion@kiosco-ana') || '{}').sesion);
-  S.pedir({ accion: 'guardarConfiguracion', kiosco: K, sesion: ses, datos: { usuarios: [{ nombre: 'Lucía', rol: 'empleado', clave: '1111' }] } });
+  S.pedir({ accion: 'guardarConfiguracion', kiosco: K, sesion: ses, datos: { usuarios: [{ nombre: 'Lucía', rol: 'empleado', clave: '1111' }, { nombre: 'Martín', rol: 'gerente', clave: '2222' }] } });
   const A = (accion, extra) => S.pedir(Object.assign({ accion, kiosco: K, sesion: ses }, extra));
   A('registrarVenta', { datos: { ticket: 'v1', medio: 'Efectivo', items: [{ producto: 'Coca', cantidad: 2, precio: 1500 }] } });
   A('registrarVenta', { datos: { ticket: 'v2', medio: 'Mercado Pago', items: [{ producto: 'Alfajor', cantidad: 1, precio: 900 }] } });
@@ -54,10 +54,20 @@ const K = 'kiosco-ana';
   await pe.fill('#formConteoEmpleado [name=cajaInicial]', '1500'); await pe.fill('#formConteoEmpleado [name=monto]', '500');
   await pe.click('#formConteoEmpleado button[type=submit]'); await pe.waitForTimeout(1500);
   c('la empleada registra su conteo', A('listarTodo').datos.conteos.length === 2);
+  // gerente en modo conteo: ve el conteo en lugar del cierre
+  const pg2 = await abrir();
+  await pg2.goto('http://localhost:8765/kioscos/app/?k=' + K); await pg2.evaluate(e => { localStorage.setItem('kiosco_equipo@kiosco-ana', JSON.stringify(e)); localStorage.setItem('kiosco_equipo', JSON.stringify(e)); }, eq);
+  await entrar(pg2, '2222');
+  await ir(pg2, 'caja'); await pg2.waitForTimeout(1200);
+  c('el gerente ve "Conteo de efectivo" en el menú', /Conteo de efectivo/.test(await pg2.textContent('#pestanias [data-vista="caja"]')));
+  c('el gerente ve el conteo y no el cierre', await pg2.isVisible('#formConteoAdmin') && !(await pg2.isVisible('#formCierreAuto')) && !(await pg2.isVisible('#tablaConteos')) && !(await pg2.isVisible('#interruptorModoCaja')));
+  await pg2.fill('#formConteoAdmin [name=cajaInicial]', '1500'); await pg2.fill('#formConteoAdmin [name=monto]', '0');
+  await pg2.click('#formConteoAdmin button[type=submit]'); await pg2.waitForTimeout(1500);
+  c('el gerente registra su conteo', A('listarTodo').datos.conteos.length === 3);
   // período en Ventas (admin)
   await pa.reload(); await pa.waitForTimeout(2500); await ir(pa, 'ventas'); await pa.waitForTimeout(1000);
   const opc = await pa.$$eval('#filtroDiaVentas option', o => o.map(x => x.textContent));
-  c('el período ofrece los conteos', /desde el último conteo/.test(opc[0]) && opc.filter(o => /^Conteo /.test(o)).length === 2, opc);
+  c('el período ofrece los conteos', /desde el último conteo/.test(opc[0]) && opc.filter(o => /^Conteo /.test(o)).length === 3, opc);
   const valor = await pa.$$eval('#filtroDiaVentas option', o => o.find(x => /Conteo .*Ana/.test(x.textContent)).value);
   await pa.selectOption('#filtroDiaVentas', valor); await pa.waitForTimeout(1200);
   const tv = await pa.textContent('#tablaVentas');
@@ -65,10 +75,13 @@ const K = 'kiosco-ana';
   // segundo conteo arrancó con 2000 (lo que quedó en el primero), sin ventas: debería separar 500 → justo
   await ir(pa, 'caja'); await pa.click('[data-sub-caja="conteo"]'); await pa.waitForTimeout(400);
   c('segundo conteo justo (arrancó con lo que quedó)', /✓ Justo/.test(await pa.textContent('#tablaConteos')));
+  c('el conteo del gerente figura en la tabla', /Martín/.test(await pa.textContent('#tablaConteos')));
   // volver a modo cierre: la empleada ya no ve la solapa
   await pa.click('[data-modo-caja="cierre"]'); await pa.waitForTimeout(800);
   await pe.reload(); await pe.waitForTimeout(2500);
   c('en modo cierre la solapa de conteo se oculta', !(await pe.isVisible('#botonVistaConteo')));
+  await pg2.reload(); await pg2.waitForTimeout(2500); await ir(pg2, 'caja'); await pg2.waitForTimeout(1200);
+  c('en modo cierre el gerente vuelve a ver el cierre', await pg2.isVisible('#formCierreAuto') && !(await pg2.isVisible('#formConteoAdmin')) && /Cierre de caja/.test(await pg2.textContent('#pestanias [data-vista="caja"]')));
   c('sin errores de JavaScript', errs.length === 0, errs);
   await b.close();
   console.log(ok + ' ok, ' + mal + ' mal');
