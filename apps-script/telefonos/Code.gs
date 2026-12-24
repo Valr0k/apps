@@ -288,6 +288,9 @@ function doPost(e) {
       case 'stGuardarOrden': return responderJson(stGuardarOrden(n.slug, pedido.datos || {}));
       case 'stEstado': return responderJson(stCambiarEstado(n.slug, pedido.id, String(pedido.estado || ''), pedido.nota, pedido.idCambio ? String(pedido.idCambio).slice(0, 40) : ''));
       case 'stPresupuesto': return responderJson(stGuardarPresupuesto(n.slug, pedido.id, pedido.items, pedido.nota));
+      case 'stSalida': return responderJson(stGuardarSalida(n.slug, pedido.id, pedido.datos || {}));
+      case 'stFirma': return responderJson(stGuardarFirma(n.slug, pedido.id, pedido.firma));
+      case 'stFirmaVer': return responderJson(stVerFirma(n.slug, pedido.id));
       case 'stCobrar': return responderJson(stCobrar(n.slug, pedido.id, pedido.datos || {}));
       case 'stEntregar': return responderJson(stEntregar(n.slug, pedido.id, pedido.datos || {}));
       case 'stCaja': return responderJson(stCaja(pedido.desde, pedido.hasta));
@@ -335,7 +338,7 @@ function doPost(e) {
 
 /* Perfil empleado (vendedor de mostrador): vende, atiende el servicio técnico y anota cuentas.
  * No ve costos ni ganancias, no carga listados, no cambia precios ni configuración, no ve la caja. */
-const ACCIONES_EMPLEADO_TEC = ['ingresar', 'stock', 'config', 'stDatos', 'stGuardarOrden', 'stEstado', 'stPresupuesto', 'stCobrar', 'stEntregar', 'stFacturar',
+const ACCIONES_EMPLEADO_TEC = ['ingresar', 'stock', 'config', 'stDatos', 'stGuardarOrden', 'stEstado', 'stPresupuesto', 'stCobrar', 'stEntregar', 'stFacturar', 'stSalida', 'stFirma', 'stFirmaVer',
   'driveEstado', 'driveSubir', 'cuentas', 'cuentaMovimiento', 'editar'];
 function configParaRol_(c) {
   if (USUARIO_ACTUAL.rol !== 'empleado' || !c) return c;

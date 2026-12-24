@@ -13,8 +13,20 @@ const ST_FISICO = ['Pantalla rota', 'Rayones', 'Humedad', 'Tapa dañada'];
 const ST_COLS = ['id', 'numero', 'token', 'fecha', 'tecnicoId', 'tecnico', 'clienteId', 'cliente', 'telefono', 'dni',
   'tipo', 'marca', 'modelo', 'color', 'imei', 'serie', 'sinImei', 'falla', 'accesorios', 'estadoFisico', 'fotos',
   'estado', 'presupuesto', 'sena', 'total', 'fechaEstimada', 'entregado', 'garantiaDias', 'venceGarantia',
-  'ordenOriginal', 'garantia', 'facturaId', 'registroAgc', 'consultaEnacom', 'notas', 'creado', 'actualizado', 'listoDesde', 'pagos', 'stockDescontado', 'factura', 'notaCredito'];
-const ST_JSON = ['accesorios', 'estadoFisico', 'fotos', 'presupuesto', 'pagos', 'factura', 'notaCredito'];
+  'ordenOriginal', 'garantia', 'facturaId', 'registroAgc', 'consultaEnacom', 'notas', 'creado', 'actualizado', 'listoDesde', 'pagos', 'stockDescontado', 'factura', 'notaCredito',
+  'email', 'checklist', 'checklistSalida', 'fotosSalida', 'firma', 'firmaFecha'];
+const ST_JSON = ['accesorios', 'estadoFisico', 'fotos', 'presupuesto', 'pagos', 'factura', 'notaCredito', 'checklist', 'checklistSalida', 'fotosSalida'];
+/** Prueba de funcionamiento al recibir y al entregar el equipo: cada ítem "ok", "falla" o sin probar. */
+const ST_CHECKLIST = ['Enciende', 'Pantalla y táctil', 'Cámaras', 'Carga', 'Audio y micrófono', 'Wi-Fi y Bluetooth', 'Señal / chip', 'Face ID / huella', 'Botones'];
+/** Estados en los que se le avisa al cliente por mail (si dejó su mail). */
+const ST_ESTADOS_AVISO = ['Presupuestado', 'Esperando repuesto', 'Listo para retirar', 'Entregado'];
+const ST_SITIO = 'https://tuappdenegocio.com.ar';
+const ST_FOTO_RE = /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+$/;
+function stChecklist_(x) {
+  const r = {};
+  if (x && typeof x === 'object') ST_CHECKLIST.forEach(k => { if (x[k] === 'ok' || x[k] === 'falla') r[k] = x[k]; });
+  return r;
+}
 const ST_MEDIOS = ['Efectivo', 'Mercado Pago', 'Transferencia', 'Débito', 'Crédito', 'Otro'];
 const ST_HIST_COLS = ['orden', 'fecha', 'usuario', 'desde', 'hacia', 'nota'];
 const CLI_COLS = ['id', 'nombre', 'telefono', 'dni', 'notas', 'creado'];
@@ -71,7 +83,8 @@ function stConf(slug) {
   return {
     domicilio: String(c.domicilio || ''), caba: c.caba === true, garantiaDias: Number(c.garantiaDias) >= 0 ? Number(c.garantiaDias) : 30,
     plazoRetiroDias: Number(c.plazoRetiroDias) > 0 ? Number(c.plazoRetiroDias) : 90,
-    condiciones: String(c.condiciones || 'El equipo se retira con este comprobante. Pasados los días de plazo sin retirar, el local no se responsabiliza por el equipo. La garantía cubre solo la reparación realizada.')
+    condiciones: String(c.condiciones || 'El equipo se retira con este comprobante. Pasados los días de plazo sin retirar, el local no se responsabiliza por el equipo. La garantía cubre solo la reparación realizada.'),
+    avisosMail: c.avisosMail !== false, emailRespuesta: String(c.emailRespuesta || '')
   };
 }
 function stGuardarConf(slug, d) {
@@ -81,6 +94,8 @@ function stGuardarConf(slug, d) {
   if (d.garantiaDias !== undefined) c.garantiaDias = Math.max(0, Math.min(730, Math.round(Number(d.garantiaDias) || 0)));
   if (d.plazoRetiroDias !== undefined) c.plazoRetiroDias = Math.max(1, Math.min(365, Math.round(Number(d.plazoRetiroDias) || 90)));
   if (d.condiciones !== undefined) c.condiciones = String(d.condiciones || '').replace(/\s+\n/g, '\n').trim().slice(0, 1200);
+  if (d.avisosMail !== undefined) c.avisosMail = d.avisosMail !== false;
+  if (d.emailRespuesta !== undefined) { const m = String(d.emailRespuesta || '').trim().toLowerCase().slice(0, 120); if (m && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)) throw new Error('El mail para respuestas no es válido'); c.emailRespuesta = m; }
   baulGuardar('ST_CONF_' + slug, JSON.stringify(c));
   return c;
 }
@@ -139,6 +154,7 @@ function stTelefono_(t) { return String(t || '').replace(/[^\d+]/g, '').slice(0,
 function stVisible_(o) { return USUARIO_ACTUAL.rol !== 'tecnico' || o.tecnicoId === USUARIO_ACTUAL.id; }
 function stLimpiarParaPantalla_(o) {
   const x = Object.assign({}, o); delete x._fila;
+  x.firmada = !!o.firma; delete x.firma;   // la imagen de la firma se pide aparte (stFirmaVer) para no agrandar la lista
   if (USUARIO_ACTUAL.rol === 'tecnico') { delete x.sena; delete x.pagos; delete x.factura; delete x.notaCredito; }   // el técnico no ve la plata cobrada
   return x;
 }
@@ -151,7 +167,7 @@ function stDatos(slug) {
     ordenes: ordenes.map(stLimpiarParaPantalla_), historial: hist,
     clientes: stLeer_('Clientes', CLI_COLS).map(c => ({ id: c.id, nombre: c.nombre, telefono: c.telefono, dni: c.dni })),
     tecnicos: stTecnicosPublicos(slug), usuarios: USUARIO_ACTUAL.rol === 'dueno' ? stUsuariosPublicos(slug) : [], conf: stConf(slug),
-    estados: ST_ESTADOS, tipos: ST_TIPOS, accesorios: ST_ACCESORIOS, fisico: ST_FISICO, medios: ST_MEDIOS,
+    estados: ST_ESTADOS, tipos: ST_TIPOS, accesorios: ST_ACCESORIOS, fisico: ST_FISICO, medios: ST_MEDIOS, checklist: ST_CHECKLIST,
     // repuestos del stock (solo el dueño: el técnico no ve stock ni precios de costo)
     stock: USUARIO_ACTUAL.rol === 'tecnico' ? [] : stStockParaRepuestos_(),
     arca: USUARIO_ACTUAL.rol === 'tecnico' ? null : arcaConfPublica(stArcaConf_(slug))
@@ -169,6 +185,8 @@ function stGuardarOrden(slug, d) {
   const tipo = ST_TIPOS.indexOf(d.tipo) >= 0 ? d.tipo : 'Celular';
   const sinImei = d.sinImei === true;
   const imei = String(d.imei || '').replace(/\D/g, '');
+  const email = String(d.email || '').trim().toLowerCase().slice(0, 120);
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('El mail del cliente no es válido');
   if (!cliente) throw new Error('Falta el nombre del cliente');
   if (telefono.replace(/\D/g, '').length < 8) throw new Error('Falta el teléfono del cliente (con WhatsApp)');
   if (conf.caba && !dni) throw new Error('En CABA el DNI es obligatorio (Ley 6.009: identificación de quien entrega el equipo)');
@@ -190,13 +208,14 @@ function stGuardarOrden(slug, d) {
       token: Utilities.getUuid().replace(/-/g, ''), fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(d.fecha || '')) ? String(d.fecha) : stHoy_(),
       estado: 'Ingresado', creado: Date.now(), presupuesto: null, sena: 0, total: 0, fotos: [] };
     Object.assign(o, {
-      clienteId: clienteId, cliente: cliente, telefono: telefono, dni: dni, tipo: tipo,
+      clienteId: clienteId, cliente: cliente, telefono: telefono, dni: dni, tipo: tipo, email: email,
+      checklist: d.checklist !== undefined ? stChecklist_(d.checklist) : (o.checklist || {}),
       marca: limpiarTexto(d.marca).slice(0, 40), modelo: limpiarTexto(d.modelo).slice(0, 60), color: limpiarTexto(d.color).slice(0, 30),
       imei: sinImei ? '' : imei, sinImei: sinImei ? 'sí' : '', serie: limpiarTexto(d.serie).slice(0, 40),
       falla: limpiarTexto(d.falla).slice(0, 400),
       accesorios: (Array.isArray(d.accesorios) ? d.accesorios : []).filter(a => ST_ACCESORIOS.indexOf(a) >= 0),
       estadoFisico: (Array.isArray(d.estadoFisico) ? d.estadoFisico : []).filter(a => ST_FISICO.indexOf(a) >= 0),
-      fotos: (Array.isArray(d.fotos) ? d.fotos : o.fotos || []).filter(u => /^https:\/\/lh3\.googleusercontent\.com\/d\/[\w-]+$/.test(String(u))).slice(0, 8),
+      fotos: (Array.isArray(d.fotos) ? d.fotos : o.fotos || []).filter(u => ST_FOTO_RE.test(String(u))).slice(0, 8),
       tecnicoId: tecnico ? tecnico.id : (USUARIO_ACTUAL.rol === 'tecnico' ? USUARIO_ACTUAL.id : ''),
       tecnico: tecnico ? tecnico.nombre : (USUARIO_ACTUAL.rol === 'tecnico' ? USUARIO_ACTUAL.nombre : ''),
       fechaEstimada: /^\d{4}-\d{2}-\d{2}$/.test(String(d.fechaEstimada || '')) ? String(d.fechaEstimada) : (o.fechaEstimada || ''),
@@ -232,6 +251,7 @@ function stHistorial_(orden, desde, hacia, nota) {
 /* ───────── cambio de estado ───────── */
 function stCambiarEstado(slug, id, estado, nota, idCambio) {
   if (ST_ESTADOS.indexOf(estado) < 0) throw new Error('Estado inválido');
+  let aviso = null;
   if (USUARIO_ACTUAL.rol === 'tecnico' && estado === 'Entregado') throw new Error('La entrega (con el cobro) la hace el dueño');
   const candado = LockService.getScriptLock(); candado.waitLock(20000);
   try {
@@ -247,12 +267,87 @@ function stCambiarEstado(slug, id, estado, nota, idCambio) {
     if (ST_CERRADOS.indexOf(estado) >= 0 && !o.entregado) { o.entregado = stHoy_(); if (estado === 'Entregado') o.venceGarantia = stSumarDias_(stHoy_(), Number(o.garantiaDias || stConf(slug).garantiaDias) || 0); }
     stEscribir_('ST Ordenes', ST_COLS, o);
     stHistorial_(o.id, desde, estado, (nota || '') + (idCambio ? ' #' + idCambio : ''));
+    aviso = o;
+  } finally { candado.releaseLock(); }
+  if (aviso) stAvisarCliente_(slug, aviso);
+  return stDatos(slug);
+}
+
+/* ───────── aviso automático al cliente por mail ───────── */
+function stMensajeAviso_(slug, o) {
+  const conf = stConf(slug), nom = String(o.cliente || '').split(' ')[0], eq = o.marca + ' ' + o.modelo, num = ' (orden #' + o.numero + ')';
+  const saldo = stRedondear_(Number(o.total || 0) - stPagado_(o)), plata = v => '$' + Math.round(Number(v) || 0).toLocaleString('es-AR');
+  switch (o.estado) {
+    case 'Presupuestado': return 'Hola ' + nom + ', ya revisamos tu ' + eq + num + '. El presupuesto es de ' + plata(o.total) + '. Podés verlo y aprobarlo desde el link.';
+    case 'Esperando repuesto': return 'Hola ' + nom + ', tu ' + eq + num + ' está esperando un repuesto. Te avisamos apenas llegue.';
+    case 'Listo para retirar': return 'Hola ' + nom + ', ¡tu ' + eq + num + ' ya está listo para retirar!' + (saldo > 0 ? ' Saldo a pagar: ' + plata(saldo) + '.' : '') + (conf.domicilio ? ' Te esperamos en ' + conf.domicilio + '.' : '') + ' Tenés ' + conf.plazoRetiroDias + ' días para retirarlo.';
+    case 'Entregado': return 'Hola ' + nom + ', gracias por confiar en nosotros. Tu ' + eq + num + ' tiene garantía' + (o.venceGarantia ? ' hasta el ' + o.venceGarantia.split('-').reverse().join('/') : '') + '. Cualquier cosa, respondé este mail.';
+  }
+  return '';
+}
+/** Manda el mail del estado nuevo si el cliente dejó su mail y el negocio no lo apagó. Nunca corta el cambio de estado. */
+function stAvisarCliente_(slug, o) {
+  try {
+    const conf = stConf(slug);
+    if (!o.email || !conf.avisosMail || ST_ESTADOS_AVISO.indexOf(o.estado) < 0 || !o.numero) return false;
+    if (MailApp.getRemainingDailyQuota() < 3) { stHistorial_(o.id, o.estado, o.estado, 'No se mandó el mail al cliente: se llegó al límite diario de mails'); return false; }
+    const negocio = (NEGOCIO_ACTUAL && NEGOCIO_ACTUAL.nombre) || 'Servicio técnico';
+    const texto = stMensajeAviso_(slug, o);
+    const link = o.token ? ST_SITIO + '/telefonos/orden.html?n=' + encodeURIComponent((NEGOCIO_ACTUAL && NEGOCIO_ACTUAL.slug) || slug) + '&t=' + o.token : '';
+    const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const html = '<div style="font:15px/1.5 Arial,sans-serif;color:#111;max-width:520px">' +
+      '<p style="font-size:13px;color:#555;margin:0 0 6px">' + esc(negocio) + ' · Servicio técnico</p>' +
+      '<h2 style="margin:0 0 12px;font-size:20px">' + esc(o.estado) + '</h2><p>' + esc(texto) + '</p>' +
+      (link ? '<p><a href="' + esc(link) + '" style="display:inline-block;background:#111;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;font-weight:700">' + (o.estado === 'Presupuestado' ? 'Ver y aprobar el presupuesto' : 'Ver mi orden') + '</a></p>' : '') +
+      '<p style="font-size:12px;color:#777;margin-top:18px">Te llega este mail porque dejaste tu dirección al dejar el equipo.</p></div>';
+    const opciones = { to: o.email, subject: o.estado + ' · Orden #' + o.numero + ' · ' + negocio, htmlBody: html, body: texto + (link ? '\n\n' + link : ''), name: negocio.slice(0, 60) };
+    if (conf.emailRespuesta) opciones.replyTo = conf.emailRespuesta;
+    MailApp.sendEmail(opciones);
+    stHistorial_(o.id, o.estado, o.estado, '📧 Aviso enviado por mail a ' + o.email);
+    return true;
+  } catch (e) {
+    try { stHistorial_(o.id, o.estado, o.estado, 'No se pudo mandar el mail al cliente: ' + e.message); } catch (e2) {}
+    return false;
+  }
+}
+
+/** Control de salida: prueba de funcionamiento y fotos de cómo se entrega el equipo. */
+function stGuardarSalida(slug, id, d) {
+  d = d || {};
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const o = stOrden_(id);
+    if (d.checklistSalida !== undefined) o.checklistSalida = stChecklist_(d.checklistSalida);
+    if (Array.isArray(d.fotosSalida)) o.fotosSalida = d.fotosSalida.filter(u => ST_FOTO_RE.test(String(u))).slice(0, 8);
+    o.actualizado = Date.now();
+    stEscribir_('ST Ordenes', ST_COLS, o);
+    stHistorial_(o.id, o.estado, o.estado, 'Control de salida: ' + Object.keys(o.checklistSalida || {}).length + ' pruebas, ' + (o.fotosSalida || []).length + ' fotos');
+  } finally { candado.releaseLock(); }
+  return stDatos(slug);
+}
+
+function stVerFirma(slug, id) {
+  const o = stOrden_(id);
+  return { ok: true, firma: o.firma || '', firmaFecha: o.firmaFecha || '' };
+}
+/** Firma del cliente (aceptación de las condiciones al dejar el equipo). PNG chico en base64. */
+function stGuardarFirma(slug, id, firma) {
+  const f = String(firma || '');
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(f) || f.length < 200) throw new Error('La firma no es válida');
+  if (f.length > 45000) throw new Error('La firma es muy grande: probá de nuevo');
+  const candado = LockService.getScriptLock(); candado.waitLock(20000);
+  try {
+    const o = stOrden_(id);
+    if (o.firma) throw new Error('Esa orden ya está firmada');
+    o.firma = f; o.firmaFecha = stAhora_(); o.actualizado = Date.now();
+    stEscribir_('ST Ordenes', ST_COLS, o);
+    stHistorial_(o.id, o.estado, o.estado, '✍ El cliente firmó la conformidad');
   } finally { candado.releaseLock(); }
   return stDatos(slug);
 }
 
 /** Acciones que puede usar un técnico (el resto, solo el dueño). */
-const ST_ACCIONES_TECNICO = ['ingresar', 'stDatos', 'stGuardarOrden', 'stEstado', 'stPresupuesto', 'driveEstado', 'driveSubir'];
+const ST_ACCIONES_TECNICO = ['ingresar', 'stDatos', 'stGuardarOrden', 'stEstado', 'stPresupuesto', 'driveEstado', 'driveSubir', 'stSalida', 'stFirma', 'stFirmaVer'];
 
 /* ═════════════ ETAPA 2: presupuesto, cobros (seña y saldo) y entrega con garantía ═════════════ */
 function stSumarDias_(fecha, dias) { const d = new Date(fecha + 'T12:00:00'); d.setDate(d.getDate() + Number(dias || 0)); return Utilities.formatDate(d, 'America/Argentina/Buenos_Aires', 'yyyy-MM-dd'); }
@@ -288,6 +383,7 @@ function stGuardarPresupuesto(slug, id, items, nota) {
     return { tipo: tipo, desc: desc, cant: cant, precio: precio, stockId: st ? st.id : '' };
   });
   const total = stRedondear_(limpios.reduce((s, it) => s + it.cant * it.precio, 0));
+  let aviso = null;
   const candado = LockService.getScriptLock(); candado.waitLock(20000);
   try {
     const o = stOrden_(id);
@@ -298,7 +394,9 @@ function stGuardarPresupuesto(slug, id, items, nota) {
     if (['Ingresado', 'En diagnóstico'].indexOf(o.estado) >= 0) o.estado = 'Presupuestado';
     stEscribir_('ST Ordenes', ST_COLS, o);
     stHistorial_(o.id, desde, o.estado, 'Presupuesto: $' + total);
+    if (desde !== o.estado) aviso = o;
   } finally { candado.releaseLock(); }
+  if (aviso) stAvisarCliente_(slug, aviso);
   return stDatos(slug);
 }
 
@@ -331,7 +429,7 @@ function stEntregar(slug, id, d) {
   const medio = ST_MEDIOS.indexOf(d.medio) >= 0 ? d.medio : 'Efectivo';
   const garantiaDias = sinReparar ? 0 : Math.max(0, Math.min(730, Math.round(Number(d.garantiaDias !== undefined && d.garantiaDias !== '' ? d.garantiaDias : conf.garantiaDias) || 0)));
   const idPago = /^[\w-]{4,40}$/.test(String(d.idPago || '')) ? String(d.idPago) : Utilities.getUuid().slice(0, 10);
-  let descontar = [];
+  let descontar = [], entregada = null;
   const candado = LockService.getScriptLock(); candado.waitLock(20000);
   try {
     const o = stOrden_(id);
@@ -354,8 +452,10 @@ function stEntregar(slug, id, d) {
     }
     stEscribir_('ST Ordenes', ST_COLS, o);
     const debe = stRedondear_(Number(o.total || 0) - pagado);
+    entregada = o;
     stHistorial_(o.id, desde, o.estado, (cobro > 0 ? 'Cobró $' + cobro + ' (' + medio + ')' : 'Sin cobro') + (debe > 0 ? ' · queda debiendo $' + debe : '') + (garantiaDias ? ' · garantía ' + garantiaDias + ' días' : '') + (d.nota ? ' · ' + d.nota : ''));
   } finally { candado.releaseLock(); }
+  if (entregada) stAvisarCliente_(slug, entregada);
   // fuera del candado de la orden (editarEquipo usa el suyo)
   const avisos = [];
   descontar.forEach(it => {

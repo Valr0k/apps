@@ -111,6 +111,20 @@
   }
 
   /* ───────── formulario de ingreso ───────── */
+  const CHECK = () => D.checklist || ['Enciende', 'Pantalla y táctil', 'Cámaras', 'Carga', 'Audio y micrófono', 'Wi-Fi y Bluetooth', 'Señal / chip', 'Face ID / huella', 'Botones'];
+  /** Prueba de funcionamiento: cada ítem "Sin probar", "Funciona" o "Falla". */
+  function camposChecklist(nombre, valores) {
+    valores = valores || {};
+    return '<div class="st-check" data-check="' + nombre + '">' + CHECK().map(k => '<label class="st-check-item"><span>' + esc(k) + '</span><select data-item="' + esc(k) + '">' +
+      '<option value="">Sin probar</option><option value="ok"' + (valores[k] === 'ok' ? ' selected' : '') + '>✓ Funciona</option><option value="falla"' + (valores[k] === 'falla' ? ' selected' : '') + '>✗ Falla</option></select></label>').join('') + '</div>';
+  }
+  function leerChecklist(cont) { const r = {}; if (cont) cont.querySelectorAll('select[data-item]').forEach(s => { if (s.value) r[s.dataset.item] = s.value; }); return r; }
+  function textoChecklist(v) { const l = Object.keys(v || {}); return l.map(k => (v[k] === 'ok' ? '✓ ' : '✗ ') + k).join(' · '); }
+  async function subirFotoA(lista, cont) {
+    if (!navigator.onLine) { ST_API.avisar('Las fotos necesitan internet.'); return null; }
+    if (!(window.DriveCliente && DriveCliente.disponible())) { ST_API.avisar('Las fotos se guardan en tu Google Drive: el dueño tiene que conectarlo una vez.'); return null; }
+    return true;
+  }
   function pintarFormulario(o) {
     const x = o || { tipo: 'Celular', accesorios: [], estadoFisico: [], fotos: [] };
     const chk = (nombre, lista, sel) => lista.map(v => '<label class="st-chk"><input type="checkbox" name="' + nombre + '" value="' + esc(v) + '"' + (sel.indexOf(v) >= 0 ? ' checked' : '') + '> ' + esc(v) + '</label>').join('');
@@ -121,6 +135,7 @@
       '<label class="campo">Nombre y apellido<input name="cliente" list="st-clientes" required maxlength="80" value="' + esc(x.cliente || '') + '"></label>' +
       '<label class="campo">Teléfono (WhatsApp)<input name="telefono" type="tel" inputmode="tel" required maxlength="20" value="' + esc(x.telefono || '') + '" placeholder="11 5555-1234"></label>' +
       '<label class="campo">DNI ' + (conDni ? '(obligatorio en CABA)' : '(opcional)') + '<input name="dni" inputmode="numeric" maxlength="11"' + (conDni ? ' required' : '') + ' value="' + esc(x.dni || '') + '"></label>' +
+      '<label class="campo">Mail (opcional, para avisarle solo)<input name="email" type="email" inputmode="email" maxlength="120" value="' + esc(x.email || '') + '" placeholder="cliente@gmail.com"></label>' +
       '</div><datalist id="st-clientes">' + D.clientes.map(c => '<option value="' + esc(c.nombre) + '">' + esc(c.telefono) + '</option>').join('') + '</datalist></fieldset>' +
       '<fieldset><legend>Equipo</legend><div class="st-grid">' +
       '<label class="campo">Tipo<select name="tipo">' + D.tipos.map(t => '<option' + (t === x.tipo ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></label>' +
@@ -135,6 +150,7 @@
       '<label class="campo">Falla que cuenta el cliente<textarea name="falla" required maxlength="400" rows="2">' + esc(x.falla || '') + '</textarea></label>' +
       '<div class="st-chks"><b>Accesorios que deja:</b> ' + chk('accesorios', D.accesorios, x.accesorios || []) + '</div>' +
       '<div class="st-chks"><b>Estado físico:</b> ' + chk('estadoFisico', D.fisico, x.estadoFisico || []) + '</div>' +
+      '<div class="st-chks"><b>Prueba al recibirlo:</b> <small class="st-nota">lo que funciona y lo que no, delante del cliente</small></div>' + camposChecklist('ingreso', x.checklist) +
       '<div class="st-fotos" id="st-fotos">' + (x.fotos || []).map(u => '<img src="' + esc(u) + '" alt="Foto del equipo">').join('') + '</div>' +
       '<label class="btn-sec st-subir">📷 Agregar foto<input type="file" accept="image/*" capture="environment" id="st-foto" hidden></label> <small class="st-nota">Las fotos se guardan en tu Google Drive y necesitan internet.</small>' +
       '</fieldset>' +
@@ -175,6 +191,7 @@
         cliente: f.cliente.value, telefono: f.telefono.value, dni: f.dni.value, tipo: f.tipo.value, marca: f.marca.value, modelo: f.modelo.value,
         color: f.color.value, imei: f.imei.value, serie: f.serie.value, sinImei: f.sinImei.checked, falla: f.falla.value,
         accesorios: [...f.querySelectorAll('[name=accesorios]:checked')].map(c => c.value), estadoFisico: [...f.querySelectorAll('[name=estadoFisico]:checked')].map(c => c.value),
+        email: f.email.value.trim(), checklist: leerChecklist(f.querySelector('[data-check="ingreso"]')),
         fotos: JSON.parse(f.dataset.fotos), tecnicoId: f.tecnicoId ? f.tecnicoId.value : '', fechaEstimada: f.fechaEstimada.value, notas: f.notas.value,
         consultaEnacom: f.consultaEnacom ? f.consultaEnacom.checked : undefined, registroAgc: f.registroAgc ? f.registroAgc.checked : undefined,
         ordenOriginal: f.dataset.original || ''
@@ -183,6 +200,7 @@
       if (!datos.sinImei && !imeiValido(datos.imei)) { ST_API.avisar('El IMEI no es válido. Revisalo con *#06# o marcá "Sin IMEI".'); return; }
       if (datos.sinImei && datos.tipo === 'Celular') { ST_API.avisar('Un celular tiene que tener IMEI.'); return; }
       if (D.conf.caba && !datos.dni) { ST_API.avisar('En CABA el DNI es obligatorio.'); return; }
+      if (datos.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(datos.email)) { ST_API.avisar('El mail del cliente no es válido.'); return; }
       const btn = f.querySelector('button[type=submit]'); btn.disabled = true;
       try {
         const r = await ST_API.llamar({ accion: 'stGuardarOrden', datos: datos });
@@ -197,7 +215,7 @@
   }
 
   /* ───────── detalle de una orden ───────── */
-  function abrirOrden(id) {
+  function abrirOrden(id, cambio) {
     const o = D.ordenes.find(x => x.id === id); if (!o) { vista = 'tablero'; pintar(); return; }
     vista = 'orden';
     document.querySelectorAll('#st-sub button[data-st]').forEach(b => b.classList.remove('activa'));
@@ -207,14 +225,17 @@
     const siguientes = cerrada ? [] : D.estados.filter(e => e !== o.estado && e !== 'Entregado' && e !== 'Devuelto sin reparar');
     const tel = String(o.telefono || '').replace(/\D/g, '');
     const wa = 'https://wa.me/' + (tel.length === 10 ? '549' + tel : tel) + '?text=' + encodeURIComponent(mensajeWhatsapp(o));
+    const avisoMail = cambio && o.email && D.conf.avisosMail !== false && ['Presupuestado', 'Esperando repuesto', 'Listo para retirar', 'Entregado'].indexOf(o.estado) >= 0;
+    const avisarAhora = cambio && ['Presupuestado', 'Esperando repuesto', 'Listo para retirar', 'Entregado'].indexOf(o.estado) >= 0;
     $('st-cuerpo').innerHTML = '<div class="st-detalle">' +
+      (avisarAhora ? '<div class="st-avisar"><b>Avisale al cliente:</b> ' + (avisoMail ? '📧 ya le mandamos un mail a ' + esc(o.email) + '. ' : '') + '<a class="btn" href="' + esc(wa) + '" target="_blank" rel="noopener">💬 Mandar WhatsApp</a></div>' : '') +
       '<div class="st-det-top"><button class="btn-sec" id="st-volver">← Volver</button><h3>Orden ' + numero(o) + ' <span class="chip" style="background:' + COLOR[o.estado] + '1a;color:' + COLOR[o.estado] + '">' + esc(o.estado) + '</span>' + (o.garantia ? ' <span class="chip c-warn">Garantía</span>' : '') + '</h3></div>' +
       '<div class="st-det-grid"><div><h4>Cliente</h4><p>' + esc(o.cliente) + '<br>' + esc(o.telefono) + (o.dni ? '<br>DNI ' + esc(o.dni) : '') + '</p></div>' +
       '<div><h4>Equipo</h4><p>' + esc(o.tipo + ' · ' + o.marca + ' ' + o.modelo) + (o.color ? ' · ' + esc(o.color) : '') + '<br>' + (o.imei ? 'IMEI ' + esc(o.imei) : 'Sin IMEI') + (o.serie ? '<br>Serie ' + esc(o.serie) : '') + '</p></div>' +
-      '<div><h4>Falla</h4><p>' + esc(o.falla) + '</p>' + ((o.accesorios || []).length ? '<p><b>Deja:</b> ' + esc(o.accesorios.join(', ')) + '</p>' : '') + ((o.estadoFisico || []).length ? '<p><b>Estado:</b> ' + esc(o.estadoFisico.join(', ')) + '</p>' : '') + '</div>' +
+      '<div><h4>Falla</h4><p>' + esc(o.falla) + '</p>' + ((o.accesorios || []).length ? '<p><b>Deja:</b> ' + esc(o.accesorios.join(', ')) + '</p>' : '') + ((o.estadoFisico || []).length ? '<p><b>Estado:</b> ' + esc(o.estadoFisico.join(', ')) + '</p>' : '') + (textoChecklist(o.checklist) ? '<p><b>Al recibirlo:</b> ' + esc(textoChecklist(o.checklist)) + '</p>' : '') + '</div>' +
       '<div><h4>Taller</h4><p>Ingresó ' + esc(o.fecha) + (o.tecnico ? '<br>Técnico: ' + esc(o.tecnico) : '<br>Sin técnico asignado') + (o.fechaEstimada ? '<br>Estimado: ' + esc(o.fechaEstimada) : '') + '</p></div></div>' +
       ((o.fotos || []).length ? '<div class="st-fotos">' + o.fotos.map(u => '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="Foto del equipo"></a>').join('') + '</div>' : '') +
-      bloquePresupuesto(o) + bloqueCobros(o) + bloqueFactura(o) +
+      bloqueFirma(o) + bloquePresupuesto(o) + bloqueCobros(o) + bloqueFactura(o) + bloqueSalida(o) +
       (cerrada ? '' : '<h4>Cambiar estado</h4>') + '<div class="st-estados">' + siguientes.map(e => '<button class="btn-sec" data-estado="' + esc(e) + '" style="border-color:' + COLOR[e] + ';color:' + COLOR[e] + '">' + esc(e) + '</button>').join('') + '</div>' +
       '<div class="st-acciones"><a class="btn" href="' + esc(wa) + '" target="_blank" rel="noopener">💬 Avisar por WhatsApp</a> <button class="btn-sec" id="st-editar">Editar datos</button>' +
       (D.rol !== 'tecnico' && ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0 ? ' <button class="btn-sec" id="st-garantia">Reingreso por garantía</button>' : '') + '</div>' +
@@ -225,7 +246,7 @@
     $('st-volver').addEventListener('click', () => { vista = 'tablero'; pintar(); });
     $('st-editar').addEventListener('click', () => { vista = 'nueva'; pintarFormulario(o); });
     const g = $('st-garantia'); if (g) g.addEventListener('click', () => { vista = 'nueva'; pintarFormulario(Object.assign({}, o, { id: '', numero: '', fotos: [], falla: '', ordenOriginal: o.id })); $('st-form').dataset.original = o.id; });
-    activarPresupuesto(o); activarCobros(o); activarFactura(o);
+    activarPresupuesto(o); activarCobros(o); activarFactura(o); activarFirma(o); activarSalida(o);
     try { const fmt = localStorage.getItem('st_formato'); if (fmt) $('st-formato').value = fmt; } catch (e) {}
     $('st-formato').addEventListener('change', e => { try { localStorage.setItem('st_formato', e.target.value); } catch (er) {} });
     $('st-imp-ingreso').addEventListener('click', () => imprimir(o, 'ingreso'));
@@ -237,9 +258,66 @@
         const r = await ST_API.llamar({ accion: 'stEstado', id: o.id, estado: estado, idCambio: idCambio });
         if (r.offline) { o.estado = estado; guardarPendientes(pendientes().concat([{ tipo: 'estado', ref: o.id, id: o.id, estado: estado }])); ST_API.avisar('Sin conexión: el cambio se sube solo cuando vuelva internet.'); }
         else { D = r; ST_API.avisar('Estado: ' + estado); }
-        abrirOrden(o.id);
+        abrirOrden(o.id, true);
       } catch (e) { ST_API.avisar(e.message); abrirOrden(o.id); }
     }));
+  }
+
+  /* ───────── firma del cliente ───────── */
+  function bloqueFirma(o) {
+    if (o.firmada) return '<p class="st-firmada">✍ El cliente firmó la conformidad' + (o.firmaFecha ? ' el ' + esc(o.firmaFecha) : '') + '.</p>';
+    if (!o.numero || ['Entregado', 'Devuelto sin reparar'].indexOf(o.estado) >= 0) return '';
+    return '<details class="st-firma-caja" id="st-firma-caja"><summary>✍ Firma del cliente <small>(conformidad con las condiciones)</small></summary>' +
+      '<p class="st-nota">' + esc(D.conf.condiciones || '') + '</p>' +
+      '<canvas id="st-firma" width="600" height="200" aria-label="Recuadro para firmar"></canvas>' +
+      '<div class="st-acciones"><button class="btn-sec" type="button" id="st-firma-borrar">Borrar</button> <button class="btn" type="button" id="st-firma-guardar">Guardar firma</button></div></details>';
+  }
+  function activarFirma(o) {
+    const cv = $('st-firma'); if (!cv) return;
+    const ctx = cv.getContext('2d'); let dibujando = false, trazos = 0;
+    ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111';
+    const punto = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+    cv.addEventListener('pointerdown', e => { dibujando = true; cv.setPointerCapture(e.pointerId); const [x, y] = punto(e); ctx.beginPath(); ctx.moveTo(x, y); e.preventDefault(); });
+    cv.addEventListener('pointermove', e => { if (!dibujando) return; const [x, y] = punto(e); ctx.lineTo(x, y); ctx.stroke(); trazos++; e.preventDefault(); });
+    const fin = () => { dibujando = false; };
+    cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin);
+    $('st-firma-borrar').addEventListener('click', () => { ctx.clearRect(0, 0, cv.width, cv.height); trazos = 0; });
+    $('st-firma-guardar').addEventListener('click', async () => {
+      if (trazos < 8) { ST_API.avisar('Pedile al cliente que firme en el recuadro.'); return; }
+      // achicar a 300 × 100 para que entre en la planilla
+      const ch = document.createElement('canvas'); ch.width = 300; ch.height = 100;
+      const c2 = ch.getContext('2d'); c2.fillStyle = '#fff'; c2.fillRect(0, 0, 300, 100); c2.drawImage(cv, 0, 0, 300, 100);
+      try { D = await ST_API.llamar({ accion: 'stFirma', id: o.id, firma: ch.toDataURL('image/png') }); if (D.offline) { ST_API.avisar('La firma necesita internet.'); return; } ST_API.avisar('Firma guardada'); abrirOrden(o.id); }
+      catch (e) { ST_API.avisar(e.message); }
+    });
+  }
+
+  /* ───────── control de salida: prueba y fotos al entregar ───────── */
+  function bloqueSalida(o) {
+    if (['Ingresado', 'En diagnóstico', 'Presupuestado', 'Rechazado'].indexOf(o.estado) >= 0 && !(o.fotosSalida || []).length && !Object.keys(o.checklistSalida || {}).length) return '';
+    const hecho = Object.keys(o.checklistSalida || {}).length || (o.fotosSalida || []).length;
+    return '<details class="st-salida"' + (o.estado === 'Listo para retirar' && !hecho ? ' open' : '') + '><summary>🔎 Control de salida <small>' + (hecho ? '(' + esc(textoChecklist(o.checklistSalida) || ((o.fotosSalida || []).length + ' fotos')) + ')' : '(prueba y fotos al entregar)') + '</small></summary>' +
+      camposChecklist('salida', o.checklistSalida) +
+      '<div class="st-fotos" id="st-fotos-salida">' + (o.fotosSalida || []).map(u => '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="Foto al entregar"></a>').join('') + '</div>' +
+      '<div class="st-acciones"><label class="btn-sec st-subir">📷 Foto de cómo se entrega<input type="file" accept="image/*" capture="environment" id="st-foto-salida" hidden></label> <button class="btn" type="button" id="st-salida-guardar">Guardar control</button></div></details>';
+  }
+  function activarSalida(o) {
+    const g = $('st-salida-guardar'); if (!g) return;
+    let fotos = (o.fotosSalida || []).slice();
+    $('st-foto-salida').addEventListener('change', async ev => {
+      const archivo = ev.target.files[0]; ev.target.value = ''; if (!archivo) return;
+      if (!(await subirFotoA())) return;
+      try {
+        ST_API.avisar('Subiendo foto…');
+        const url = await DriveCliente.subir(await ST_API.achicarImagen(archivo, 1200), 'salida-' + Date.now() + '.jpg');
+        fotos.push(url); $('st-fotos-salida').insertAdjacentHTML('beforeend', '<img src="' + esc(url) + '" alt="Foto al entregar">'); ST_API.avisar('Foto guardada: tocá "Guardar control"');
+      } catch (e) { ST_API.avisar(e.message); }
+    });
+    g.addEventListener('click', async () => {
+      try { const r = await ST_API.llamar({ accion: 'stSalida', id: o.id, datos: { checklistSalida: leerChecklist(document.querySelector('[data-check="salida"]')), fotosSalida: fotos } });
+        if (r.offline) { ST_API.avisar('El control de salida necesita internet.'); return; } D = r; ST_API.avisar('Control de salida guardado'); abrirOrden(o.id); }
+      catch (e) { ST_API.avisar(e.message); }
+    });
   }
 
   /* ───────── mensajes de WhatsApp según el estado ───────── */
@@ -510,7 +588,9 @@
   function descargarArchivo(nombre, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
 
   /* ───────── comprobantes (ticket 58/80 mm o A4) ───────── */
-  function imprimir(o, tipo) {
+  async function imprimir(o, tipo) {
+    let firma = '';
+    if (o.firmada && navigator.onLine) { try { firma = (await ST_API.llamar({ accion: 'stFirmaVer', id: o.id })).firma || ''; } catch (e) {} }
     const fmt = $('st-formato').value, ancho = fmt === 'a4' ? '190mm' : fmt + 'mm', chico = fmt !== 'a4';
     const negocio = (window.ST_API && ST_API.negocio) || document.title.replace(/·.*$/, '').trim();
     const p = o.presupuesto, pg = pagado(o), c = D.conf;
@@ -522,13 +602,14 @@
       '<h2>' + (tipo === 'ingreso' ? 'Orden de ingreso' : 'Comprobante de entrega') + ' #' + esc(o.numero || '') + '</h2>' +
       '<table><tr><td>Fecha</td><td class="r">' + esc(tipo === 'ingreso' ? o.fecha : o.entregado) + '</td></tr><tr><td>Cliente</td><td class="r">' + esc(o.cliente) + '</td></tr><tr><td>Teléfono</td><td class="r">' + esc(o.telefono) + '</td></tr>' + (o.dni ? '<tr><td>DNI</td><td class="r">' + esc(o.dni) + '</td></tr>' : '') + '</table>' +
       '<h2>Equipo</h2><div>' + esc(o.tipo + ' ' + o.marca + ' ' + o.modelo + (o.color ? ' · ' + o.color : '')) + '</div><div>' + (o.imei ? 'IMEI ' + esc(o.imei) : 'Serie ' + esc(o.serie || '—')) + '</div>' +
-      (tipo === 'ingreso' ? '<div><b>Falla:</b> ' + esc(o.falla) + '</div>' + ((o.accesorios || []).length ? '<div><b>Deja:</b> ' + esc(o.accesorios.join(', ')) + '</div>' : '') + ((o.estadoFisico || []).length ? '<div><b>Estado:</b> ' + esc(o.estadoFisico.join(', ')) + '</div>' : '') + (o.fechaEstimada ? '<div>Fecha estimada: ' + esc(o.fechaEstimada) + '</div>' : '') : '') +
+      (tipo === 'ingreso' ? '<div><b>Falla:</b> ' + esc(o.falla) + '</div>' + ((o.accesorios || []).length ? '<div><b>Deja:</b> ' + esc(o.accesorios.join(', ')) + '</div>' : '') + ((o.estadoFisico || []).length ? '<div><b>Estado:</b> ' + esc(o.estadoFisico.join(', ')) + '</div>' : '') + (textoChecklist(o.checklist) ? '<div><b>Prueba al recibirlo:</b> ' + esc(textoChecklist(o.checklist)) + '</div>' : '') + (o.fechaEstimada ? '<div>Fecha estimada: ' + esc(o.fechaEstimada) + '</div>' : '') : '') +
       (filas ? '<h2>' + (tipo === 'ingreso' ? 'Presupuesto' : 'Detalle') + '</h2><table>' + filas + '<tr><td><b>Total</b></td><td class="r"><b>' + plata(o.total) + '</b></td></tr>' + (pg ? '<tr><td>Pagado</td><td class="r">' + plata(pg) + '</td></tr><tr><td>Saldo</td><td class="r">' + plata(Number(o.total || 0) - pg) + '</td></tr>' : '') + '</table>' : '') +
+      (tipo === 'entrega' && textoChecklist(o.checklistSalida) ? '<div><b>Prueba al entregarlo:</b> ' + esc(textoChecklist(o.checklistSalida)) + '</div>' : '') +
       (tipo === 'entrega' ? (o.venceGarantia ? '<h2>Garantía</h2><div>' + esc(o.garantiaDias) + ' días, hasta el ' + esc(o.venceGarantia) + '. Cubre la reparación realizada; no cubre golpes, humedad ni intervención de terceros.</div>' : '<div>Equipo devuelto sin reparar.</div>') : '') +
       (tipo === 'ingreso' && c.condiciones ? '<h2>Condiciones</h2><div class="mut">' + esc(c.condiciones).replace(/\n/g, '<br>') + '</div>' : '') +
       (tipo === 'ingreso' && c.plazoRetiroDias ? '<div class="mut">Plazo para retirar: ' + esc(c.plazoRetiroDias) + ' días desde el aviso.</div>' : '') +
       (tipo === 'ingreso' && linkConsulta(o) ? '<h2>Seguí tu reparación</h2><div style="display:flex;gap:8px;align-items:center">' + qrSvg(linkConsulta(o)) + '<div class="mut">Escaneá el código o entrá a tuappdenegocio.com.ar/telefonos/orden.html con tu número de orden y los últimos 4 de tu teléfono.</div></div>' : '') +
-      '<div class="firma">Firma del cliente</div></body></html>';
+      (firma && tipo === 'ingreso' ? '<div style="margin-top:10px"><img src="' + firma + '" alt="Firma" style="width:60%;max-width:240px;display:block"><div class="firma" style="margin-top:0">Firma del cliente' + (o.firmaFecha ? ' · ' + esc(o.firmaFecha) : '') + '</div></div>' : '<div class="firma">Firma del cliente</div>') + '</body></html>';
     let fr = document.getElementById('st-print'); if (fr) fr.remove();
     fr = document.createElement('iframe'); fr.id = 'st-print'; fr.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0'; document.body.appendChild(fr);
     fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch (e) { ST_API.avisar('No se pudo abrir la impresión'); } };
@@ -559,12 +640,14 @@
       '<label class="campo">Plazo para retirar (días)<input name="plazoRetiroDias" type="number" min="1" max="365" value="' + esc(c.plazoRetiroDias) + '"></label></div>' +
       '<label class="st-chk"><input type="checkbox" name="caba"' + (c.caba ? ' checked' : '') + '> El local está en CABA (Ley 6.009: DNI obligatorio y casillas de ENACOM y AGC)</label>' +
       '<label class="campo">Condiciones que salen en el comprobante<textarea name="condiciones" rows="4" maxlength="1200">' + esc(c.condiciones) + '</textarea></label>' +
+      '<label class="st-chk"><input type="checkbox" name="avisosMail"' + (c.avisosMail !== false ? ' checked' : '') + '> Avisarle por mail al cliente cuando la orden pasa a Presupuestado, Esperando repuesto, Listo para retirar o Entregado (si dejó su mail)</label>' +
+      '<label class="campo">Mail para las respuestas de los clientes (opcional)<input name="emailRespuesta" type="email" maxlength="120" value="' + esc(c.emailRespuesta || '') + '" placeholder="tulocal@gmail.com"></label>' +
       '<button class="btn" type="submit">Guardar</button></form>' +
       '<form id="st-tec" class="st-form"><h3>Usuarios: técnicos y empleados</h3><p class="st-nota">Cada uno entra al panel con el mismo link y su propia clave. <b>Técnico</b>: solo ve sus órdenes (no ve caja, stock ni plata). <b>Empleado</b>: vende, atiende el servicio técnico, cobra y anota cuentas; no ve costos ni ganancias, no carga listados, no cambia precios ni configuración y no ve la caja.</p><div id="st-tec-lista">' +
       (D.usuarios && D.usuarios.length ? D.usuarios : D.tecnicos).map(t => filaTecnico(t)).join('') + '</div><button class="btn-sec" type="button" id="st-tec-mas">+ Agregar usuario</button> <button class="btn" type="submit">Guardar usuarios</button></form>' + panelArca();
     $('st-conf').addEventListener('submit', async e => {
       e.preventDefault(); const f = e.target;
-      try { const r = await ST_API.llamar({ accion: 'stConf', datos: { domicilio: f.domicilio.value, garantiaDias: f.garantiaDias.value, plazoRetiroDias: f.plazoRetiroDias.value, caba: f.caba.checked, condiciones: f.condiciones.value } }); D.conf = r.conf; ST_API.avisar('Datos del local guardados'); }
+      try { const r = await ST_API.llamar({ accion: 'stConf', datos: { domicilio: f.domicilio.value, garantiaDias: f.garantiaDias.value, plazoRetiroDias: f.plazoRetiroDias.value, caba: f.caba.checked, condiciones: f.condiciones.value, avisosMail: f.avisosMail.checked, emailRespuesta: f.emailRespuesta.value.trim() } }); D.conf = r.conf; ST_API.avisar('Datos del local guardados'); }
       catch (err) { ST_API.avisar(err.message); }
     });
     $('st-tec-mas').addEventListener('click', () => $('st-tec-lista').insertAdjacentHTML('beforeend', filaTecnico({ id: '', nombre: '' })));
