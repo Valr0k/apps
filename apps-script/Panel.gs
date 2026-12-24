@@ -104,6 +104,8 @@ function doPost(e) {
     if (p.accion === 'preciosPublicos') return json(PropertiesService.getScriptProperties().getProperty('MOSTRAR_PRECIOS') === 'no' ? { ok: false, error: 'Precios no disponibles' } : { ok: true, datos: preciosPublicos() });
     const s = sesion(p.token);
     if (!s) return json({ ok: false, codigo: 'SESION', error: 'Tu sesión venció. Ingresá de nuevo.' });
+    // Con la clave inicial (la que figura en las instrucciones) no se puede hacer nada más que cambiarla
+    if (p.accion !== 'cambiarClave' && PropertiesService.getScriptProperties().getProperty('CLAVE_INICIAL') === 'SI') return json({ ok: false, codigo: 'CLAVE_INICIAL', error: 'Por seguridad, primero cambiá la clave inicial en Configuración → Cambiar clave.' });
     if (LECTURAS_PANEL.indexOf(p.accion) !== -1 && !p.datos) {
       CLAVE_RESP_PANEL = cacheClave_('panel', [p.accion, texto(p.id, 40), texto(p.mes, 7)]);
       const guardado = cacheLeer_(CLAVE_RESP_PANEL);

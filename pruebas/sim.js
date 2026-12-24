@@ -60,6 +60,8 @@ function crear(rutaGs) {
   const api = { ctx, hojas, props, cache, mails, fetches, autoConfirmar: true, avanzar: ms => { reloj += ms; } };
   // Registro con confirmación de mail: por defecto el simulador toca el link solo (como haría la persona)
   api.post = o => {
+    // Las pruebas viejas entran con la clave inicial: salvo api.estricto, no se exige cambiarla antes de usar el panel
+    if (!api.estricto && o.accion !== 'ingresar' && o.token && Object.keys(cache).some(k => k.indexOf('ses_' + o.token) >= 0)) delete props.CLAVE_INICIAL;
     const r = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } }).t);
     if (o.accion === 'registrar' && r.ok && api.autoConfirmar) {
       const n = mails.length;

@@ -241,7 +241,7 @@ function catalogoPublico(slug) {
  * "Sincronizar" crea o actualiza cada camiseta en Tiendanube: nombre, talles/colores, precio y stock.
  */
 const TN_API = "https://api.tiendanube.com/v1/";
-const TN_AGENTE = "Tu App de Negocio (tuappdenegocios.ar@gmail.com)";
+const TN_AGENTE = "Tu App de Negocio (hola@tuappdenegocio.com.ar)";
 
 function tnConf(slug) { try { return JSON.parse(baulLeer("TN_" + (slug || "dueno")) || "null"); } catch (e) { return null; } }
 function tnGuardarConf(slug, c) {

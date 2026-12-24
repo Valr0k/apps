@@ -152,7 +152,7 @@ $('fLogin').addEventListener('submit', async e => {
     let equipo = ''; try { equipo = localStorage.getItem('tadn_equipo') || ''; if (!equipo) { equipo = crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now(); localStorage.setItem('tadn_equipo', equipo); } } catch (e) {}
     const r = await api('ingresar', { clave: $('clave').value, equipo: equipo });
     token = r.token; try { sessionStorage.setItem('panel_token', token); } catch (e) {}
-    $('clave').value = ''; $('avisoClave').hidden = !r.claveInicial; abrir();
+    $('clave').value = ''; $('avisoClave').hidden = !r.claveInicial; if (r.claveInicial) vista = 'config'; abrir();
   } catch (err) { $('eLogin').textContent = err.message; }
   $('bLogin').disabled = false;
 });
@@ -597,6 +597,19 @@ function confirmarEnPantalla(b) { if (b.dataset.ok) return true; b.dataset.ok = 
 
 async function cargarConfig() {
   const el = $('v-config'); el.innerHTML = '<p class="vacio">Cargando…</p>';
+  if (!$('avisoClave').hidden) {   // clave inicial: hasta cambiarla, el panel no muestra nada más
+    el.innerHTML = `<h2>Cambiá la clave inicial</h2><div class="card"><p>Por seguridad, antes de usar el panel tenés que cambiar la clave que viene en las instrucciones.</p>
+      <form id="fClaveInicial" class="acciones" style="flex-direction:column;align-items:stretch;max-width:380px">
+      <input name="actual" type="password" autocomplete="current-password" placeholder="Clave actual" required>
+      <input name="nueva" type="password" autocomplete="new-password" placeholder="Clave nueva (12+ con letras y números)" minlength="12" required>
+      <button class="btn">Cambiar clave</button></form></div>`;
+    $('fClaveInicial').addEventListener('submit', async e => {
+      e.preventDefault(); const f = e.target.elements;
+      try { await api('cambiarClave', { actual: f.actual.value, nueva: f.nueva.value }); toast('Clave cambiada'); $('avisoClave').hidden = true; mostrar('resumen'); }
+      catch (err) { toast(err.message); }
+    });
+    return;
+  }
   try {
     const c = (await api('config')).datos;
     if (c.moneda) MONEDA = c.moneda;

@@ -2085,7 +2085,7 @@ if (typeof module !== 'undefined') {
  * Si la tienda está en pesos, se usa la cotización que carga el negocio.
  */
 const TN_API = 'https://api.tiendanube.com/v1/';
-const TN_AGENTE = 'Tu App de Negocio (tuappdenegocios.ar@gmail.com)';
+const TN_AGENTE = 'Tu App de Negocio (hola@tuappdenegocio.com.ar)';
 const HOJA_TN = 'Tiendanube';
 const COLUMNAS_TN = ['clave', 'tnId', 'variantes', 'sincronizado', 'foto'];
 

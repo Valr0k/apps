@@ -20,6 +20,12 @@ c('token falso: SESION', post({ accion: 'clientes', token: 'x'.repeat(72) }).cod
 let L = post({ accion: 'ingresar', clave: 'cambiar-esta-clave' });
 c('login con clave inicial avisa cambiarla', L.ok && L.claveInicial);
 const T = L.token;
+{ const S2 = require('./sim').crear(__dirname + '/../apps-script/Panel.gs'); S2.estricto = true; S2.ctx.instalar();
+  const T2 = S2.post({ accion: 'ingresar', clave: 'cambiar-esta-clave' }).token;
+  c('con la clave inicial no se ven los clientes', S2.post({ accion: 'clientes', token: T2 }).codigo === 'CLAVE_INICIAL');
+  c('con la clave inicial no se ve la configuración', S2.post({ accion: 'config', token: T2 }).codigo === 'CLAVE_INICIAL');
+  c('con la clave inicial se puede cambiar la clave', S2.post({ accion: 'cambiarClave', token: T2, actual: 'cambiar-esta-clave', nueva: 'OtraClaveSegura2026' }).ok);
+  c('después de cambiarla, ya se ven los clientes', S2.post({ accion: 'clientes', token: T2 }).ok); }
 c('lista clientes sin token_baja', post({ accion: 'clientes', token: T }).datos.every(x => !('token_baja' in x)));
 c('clave nueva corta rechazada', /12/.test(post({ accion: 'cambiarClave', token: T, actual: 'cambiar-esta-clave', nueva: 'corta1' }).error));
 c('cambio de clave', post({ accion: 'cambiarClave', token: T, actual: 'cambiar-esta-clave', nueva: 'MiClaveSegura2026' }).ok);
