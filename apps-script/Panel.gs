@@ -78,7 +78,7 @@ function doPost(e) {
   // Avisos de pago de la plataforma de cobro: la URL lleva un token secreto (?webhook=…)
   if (e && e.parameter && e.parameter.webhook) {
     try { return json(procesarWebhook(String(e.parameter.webhook), String(e.parameter.proveedor || ''), p)); }
-    catch (err) { return json({ ok: false, error: String(err.message || err) }); }
+    catch (err) { return json({ ok: false, error: mensajeParaUsuario(err) }); }
   }
   // Rapidez: lo que no es lectura del panel renueva lo guardado (registros, pagos, cambios, equipo…)
   if ((LECTURAS_PANEL.indexOf(p.accion) === -1 || p.datos) && ['preciosPublicos', 'ingresar', 'equipoDatos', 'equipoIngresar', 'marketing'].indexOf(p.accion) === -1) INVALIDAR_PANEL = true;

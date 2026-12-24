@@ -127,7 +127,7 @@ function doPost(e) {
     }
     if (["tiendanubeEstado", "driveEstado"].indexOf(pedido.accion) === -1) AMBITO_INVALIDAR = ambitoCache;
     if (pedido.accion === "arcaGuardar") return responder({ ok: true, arca: guardarArcaNegocio(slug, pedido.datos || {}) });
-    if (pedido.accion === "arcaProbar") return responder(Object.assign({ ok: true }, arcaProbar(leerArcaNegocio(slug), PropertiesService.getScriptProperties())));
+    if (pedido.accion === "arcaProbar") return responder(Object.assign({ ok: true }, arcaProbar(leerArcaNegocio(slug), almacenBaul_())));
     if (pedido.accion === "facturarVenta") return responder({ ok: true, factura: facturarVenta(slug, pedido.datos || {}) });
     if (pedido.accion === "notaCreditoVenta") return responder({ ok: true, factura: notaCreditoVenta(slug, pedido.datos || {}) });
     if (pedido.accion === "guardarMarca") return responder({ ok: true, marca: guardarMarca(slug, pedido.marca || {}) });
@@ -185,7 +185,7 @@ function facturarVenta(slug, d) {
   const ya = leerColeccion("facturas").filter(f => f.ventaId === venta.id && !/^NC/.test(f.letra))[0];
   if (ya) return Object.assign({ yaEmitida: true, tipo: ARCA.TIPOS[ya.letra] }, ya);
   const fecha = Utilities.formatDate(new Date(), "America/Argentina/Buenos_Aires", "yyyy-MM-dd");
-  const f = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: Number(venta.total), fecha: fecha, docTipo: d.docTipo, docNro: d.docNro });
+  const f = arcaFacturar(conf, almacenBaul_(), { total: Number(venta.total), fecha: fecha, docTipo: d.docTipo, docNro: d.docNro });
   const candado = LockService.getScriptLock(); candado.waitLock(25000);
   try {
     aplicarCambios([{ col: "facturas", tipo: "guardar", obj: { id: Utilities.getUuid(), ventaId: venta.id, fecha: f.fecha, letra: f.letra, puntoVenta: f.puntoVenta, numero: f.numero,
@@ -203,7 +203,7 @@ function notaCreditoVenta(slug, d) {
   const nc = fs.filter(x => /^NC/.test(x.letra))[0];
   if (nc) return Object.assign({ yaEmitida: true, tipo: ARCA.TIPOS["NC_" + f.letra] }, nc);
   const fecha = Utilities.formatDate(new Date(), "America/Argentina/Buenos_Aires", "yyyy-MM-dd");
-  const r = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: Number(f.total), fecha: fecha, docTipo: Number(f.docTipo) || 99, docNro: f.docNro,
+  const r = arcaFacturar(conf, almacenBaul_(), { total: Number(f.total), fecha: fecha, docTipo: Number(f.docTipo) || 99, docNro: f.docNro,
     asociado: { tipo: ARCA.TIPOS[f.letra], puntoVenta: f.puntoVenta, numero: f.numero, fecha: String(f.fecha).slice(0, 10) } });
   const candado = LockService.getScriptLock(); candado.waitLock(25000);
   try {
@@ -1062,6 +1062,8 @@ function baulLeer(k) {
   try { cache.put('baul_' + k, v === null ? '-' : '=' + v, 300); } catch (e) {}
   return v;
 }
+/** Para el ticket de acceso de ARCA (12 h): se guarda en el Baúl, no en las Propiedades del script. */
+function almacenBaul_() { return { getProperty: function (k) { return baulLeer(k); }, setProperty: function (k, v) { baulGuardar(k, v); } }; }
 function baulGuardar(k, v) {
   const h = hojaBaul_(), fila = filaBaul_(h, k);
   if (v === null || v === undefined) { if (fila) h.deleteRow(fila); }

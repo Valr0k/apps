@@ -218,7 +218,7 @@ function doGet(e) {
     seleccionarNegocio(n);
     return responderJson(obtenerCatalogo());
   } catch (err) {
-    return responderJson({ ok: false, error: String(err.message || err) });
+    return responderJson({ ok: false, error: mensajeParaUsuario(err) });
   }
 }
 
@@ -2499,6 +2499,8 @@ function baulLeer(k) {
   try { cache.put('baul_' + k, v === null ? '-' : '=' + v, 300); } catch (e) {}
   return v;
 }
+/** Para el ticket de acceso de ARCA (12 h): se guarda en el Baúl, no en las Propiedades del script. */
+function almacenBaul_() { return { getProperty: function (k) { return baulLeer(k); }, setProperty: function (k, v) { baulGuardar(k, v); } }; }
 function baulGuardar(k, v) {
   const h = hojaBaul_(), fila = filaBaul_(h, k);
   if (v === null || v === undefined) { if (fila) h.deleteRow(fila); }

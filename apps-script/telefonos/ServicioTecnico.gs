@@ -501,7 +501,7 @@ function stArcaGuardar(slug, d) {
 function stArcaProbar(slug) {
   const conf = stArcaConf_(slug);
   if (!conf || !conf.cert || !conf.clave) throw new Error('Primero configurá la factura electrónica');
-  return arcaProbar(conf, PropertiesService.getScriptProperties());
+  return arcaProbar(conf, almacenBaul_());
 }
 /** Factura lo que pagó el cliente por la orden (consumidor final, DNI o CUIT). No se emite dos veces. */
 function stFacturar(slug, id, d) {
@@ -514,7 +514,7 @@ function stFacturar(slug, id, d) {
   if (!(total > 0)) throw new Error('La orden no tiene nada cobrado para facturar');
   const nro = String((d && d.docNro) || '').replace(/\D/g, '');
   const docTipo = !nro ? 99 : nro.length === 11 ? 80 : 96;
-  const f = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: total, fecha: stHoy_(), docTipo: docTipo, docNro: nro });
+  const f = arcaFacturar(conf, almacenBaul_(), { total: total, fecha: stHoy_(), docTipo: docTipo, docNro: nro });
   const reg = { letra: f.letra, tipo: f.tipo, puntoVenta: f.puntoVenta, numero: f.numero, cae: f.cae, venceCae: f.venceCae, fecha: f.fecha, total: f.total, neto: f.neto, iva: f.iva,
     docTipo: f.docTipo, docNro: f.docNro, qr: f.qr, ambiente: conf.produccion ? 'Producción' : 'Pruebas' };
   const candado = LockService.getScriptLock(); candado.waitLock(20000);
@@ -534,7 +534,7 @@ function stNotaCredito(slug, id) {
   if (!o.factura || !o.factura.cae) throw new Error('Esa orden no tiene factura');
   if (o.notaCredito && o.notaCredito.cae) return { ok: true, yaEmitida: true, factura: o.notaCredito, datos: stDatos(slug) };
   const f = o.factura;
-  const r = arcaFacturar(conf, PropertiesService.getScriptProperties(), { total: Number(f.total), fecha: stHoy_(), docTipo: Number(f.docTipo) || 99, docNro: f.docNro,
+  const r = arcaFacturar(conf, almacenBaul_(), { total: Number(f.total), fecha: stHoy_(), docTipo: Number(f.docTipo) || 99, docNro: f.docNro,
     asociado: { tipo: Number(f.tipo), puntoVenta: f.puntoVenta, numero: f.numero, fecha: String(f.fecha).slice(0, 10) } });
   const reg = { letra: r.letra, tipo: r.tipo, puntoVenta: r.puntoVenta, numero: r.numero, cae: r.cae, venceCae: r.venceCae, fecha: r.fecha, total: r.total, neto: r.neto, iva: r.iva,
     docTipo: r.docTipo, docNro: r.docNro, qr: r.qr, ambiente: conf.produccion ? 'Producción' : 'Pruebas' };
