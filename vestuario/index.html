@@ -217,6 +217,14 @@ function nombreTiendanube(p) {
   const base = esCalzado(p) ? [p.marcaProd, p.club] : [p.club, p.marcaProd];
   return base.concat(p.tipoTalle === "nino" ? "niño" : "").filter(Boolean).join(" ") || categoriaDe(p);
 }
+/** Qué talles se ofrecen en cada categoría ("curvas" = curvas de números de calzado). */
+const TALLES_POR_CATEGORIA = {
+  calzado: ["curvas"],
+  camisetas: ["adulto", "nino", "unico"], remeras: ["adulto", "nino", "unico"], buzos: ["adulto", "nino", "unico"], camperas: ["adulto", "nino", "unico"],
+  pantalones: ["numero", "adulto", "nino"], shorts: ["adulto", "numero", "nino"], calzas: ["adulto", "numero", "nino"],
+  medias: ["unico", "adulto", "nino"], accesorios: ["unico", "adulto", "nino"],
+  _otra: ["adulto", "nino", "numero", "unico"]
+};
 function categoriasUsadas() { return [...new Set(CATEGORIAS_BASE.concat(datos.productos.map(categoriaDe)))]; }
 const MODELOS = ["Titular", "Suplente", "Alternativa", "Arquero", "Entrenamiento", "Retro"];
 const VERSIONES = ["Hincha", "Jugador", "Retro", "Réplica"];
@@ -1425,7 +1433,7 @@ function modalProducto(p) {
     : { club: "", liga: "", temporada: "", modelo: "Titular", version: "Hincha", tipoTalle: "adulto", talles: {}, tallesActivos: ["S", "M", "L", "XL", "XXL"], costo: "", precio: "", notas: "" });
   const pAnterior = { ...(p.talles || {}) };
   const marcasProd = [...new Set(datos.productos.map(x => x.marcaProd).filter(Boolean))];
-  const optsTipo = (rubro() !== "calzado" || !esCalzado(p) && p.id ? `<option value="adulto"${p.tipoTalle === "adulto" || !p.tipoTalle ? " selected" : ""}>Ropa · adulto</option><option value="nino"${p.tipoTalle === "nino" ? " selected" : ""}>Ropa · niño</option><option value="numero"${p.tipoTalle === "numero" ? " selected" : ""}>Ropa · números (34–52)</option><option value="unico"${p.tipoTalle === "unico" ? " selected" : ""}>Talle único</option>` : "") +
+  const optsTipo = (true ? `<option value="adulto"${p.tipoTalle === "adulto" || !p.tipoTalle ? " selected" : ""}>Ropa · adulto</option><option value="nino"${p.tipoTalle === "nino" ? " selected" : ""}>Ropa · niño</option><option value="numero"${p.tipoTalle === "numero" ? " selected" : ""}>Ropa · números (34–52)</option><option value="unico"${p.tipoTalle === "unico" ? " selected" : ""}>Talle único</option>` : "") +
     (`<optgroup label="${rubro() === "calzado" ? "Calzado" : "Calzado y zapatillas"}">${curvas().map(c => `<option value="c:${esc(c.id)}"${p.tipoTalle === "c:" + c.id ? " selected" : ""}>${esc(c.nombre)} (${esc(c.talles[0])}–${esc(c.talles[c.talles.length - 1])})</option>`).join("")}</optgroup>`);
   const ligas = [...new Set(datos.productos.map(x => x.liga).filter(Boolean))];
   const clubes = [...new Set(datos.productos.map(x => x.club).filter(Boolean))];
@@ -1505,6 +1513,28 @@ function modalProducto(p) {
   });
   let tColores; m.querySelector("#pColores").addEventListener("input", () => { clearTimeout(tColores); tColores = setTimeout(pintarTalles, 350); });
   m.querySelector("[data-escanear-codigo]").addEventListener("click", () => window.Escaner && Escaner.abrir(c => { m.querySelector("#pCodigo").value = c; }));
+  // Talles según la categoría: Calzado solo curvas de números; cada prenda, sus talles
+  const tipoSel = m.querySelector("#pTipo");
+  const todosTipos = [...tipoSel.querySelectorAll("option")].map(o => ({ v: o.value, t: o.textContent, g: o.parentElement.tagName === "OPTGROUP" ? o.parentElement.label : "" }));
+  const ajustarTalles = inicial => {
+    const cat = normalizar(m.querySelector("#pCategoria").value || "Camisetas");
+    const permitidos = TALLES_POR_CATEGORIA[cat] || TALLES_POR_CATEGORIA._otra;
+    const vale = v => v.startsWith("c:") ? permitidos.includes("curvas") : permitidos.includes(v);
+    const antes = tipoSel.value;
+    const orden = o => { const i = permitidos.indexOf(o.v.startsWith("c:") ? "curvas" : o.v); return i < 0 ? 99 : i; };
+    const lista = todosTipos.filter(o => vale(o.v) || (inicial && o.v === antes)).map((o, i) => ({ o, i })).sort((a, c) => orden(a.o) - orden(c.o) || a.i - c.i).map(x => x.o);
+    let html = "", grupo = null;
+    lista.forEach(o => { if (o.g !== grupo) { if (grupo) html += "</optgroup>"; if (o.g) html += `<optgroup label="${esc(o.g)}">`; grupo = o.g; } html += `<option value="${esc(o.v)}">${esc(o.t)}</option>`; });
+    if (grupo) html += "</optgroup>";
+    tipoSel.innerHTML = html;
+    // al abrir se respeta lo guardado; al cambiar de categoría se pasa a sus talles habituales
+    const destino = inicial && lista.some(o => o.v === antes) ? antes : (lista[0] ? lista[0].v : "");
+    if (destino === antes) { tipoSel.value = antes; return false; }
+    tipoSel.value = destino;
+    tipoSel.dispatchEvent(new Event("change"));
+    return true;
+  };
+  ajustarTalles(true);
   // Categoría: lista desplegable (se ven todas, también en el celular) y "Otra" para escribir una nueva
   const catSel = m.querySelector("#pCategoriaSel"), catTxt = m.querySelector("#pCategoria");
   catSel.addEventListener("change", () => {
@@ -1516,8 +1546,7 @@ function modalProducto(p) {
   });
   m.querySelector("#pCategoria").addEventListener("input", () => {
     const esCalzCat = normalizar(m.querySelector("#pCategoria").value) === "calzado", tipo = m.querySelector("#pTipo");
-    if (esCalzCat && !tipo.value.startsWith("c:")) { const op = [...tipo.options].find(o => o.value.startsWith("c:")); if (op) { tipo.value = op.value; tipo.dispatchEvent(new Event("change")); return; } }
-    if (!esCalzCat && tipo.value.startsWith("c:") && m.querySelector("#pCategoria").value.trim()) { tipo.value = "adulto"; tipo.dispatchEvent(new Event("change")); return; }
+    if (ajustarTalles(false)) return;
     aplicarModo();
   });
   m.querySelector("#pTipo").addEventListener("change", () => {
