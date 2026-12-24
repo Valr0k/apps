@@ -73,7 +73,8 @@ const K = 'kiosco-ana';
   const tv = await pa.textContent('#tablaVentas');
   c('ventas del conteo de Ana', /Coca/.test(tv) && /Alfajor/.test(tv), tv.slice(0, 200));
   // segundo conteo arrancó con 2000 (lo que quedó en el primero), sin ventas: debería separar 500 → justo
-  await ir(pa, 'caja'); await pa.click('[data-sub-caja="conteo"]'); await pa.waitForTimeout(400);
+  await ir(pa, 'caja'); if (await pa.$('[data-sub-caja="conteo"]')) await pa.click('[data-sub-caja="conteo"]'); await pa.waitForTimeout(400);
+  c('abajo se ven los conteos', await pa.isVisible('#tablaConteos'));
   c('segundo conteo justo (arrancó con lo que quedó)', /✓ Justo/.test(await pa.textContent('#tablaConteos')));
   c('el conteo del gerente figura en la tabla', /Martín/.test(await pa.textContent('#tablaConteos')));
   // volver a modo cierre: la empleada ya no ve la solapa
