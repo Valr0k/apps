@@ -671,3 +671,8 @@ function stSembrarDemo(slug, claveNegocioGuardada) {
   });
   return creadas.length;
 }
+
+/** Ejecutar una vez desde el editor para autorizar el envío de mails a los clientes (avisos de estado). */
+function autorizarMails() {
+  Logger.log('Mails disponibles hoy: ' + MailApp.getRemainingDailyQuota());
+}
