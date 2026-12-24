@@ -795,6 +795,87 @@ async function facturarVentaUI(venta) {
   } catch (e) { toast("No se pudo facturar: " + (e.message || e.code), true); }
 }
 
+/* ---------- Etiquetas con código de barras ----------
+ * Cada variante (color + talle) tiene su código EAN-13 propio, sin cargar nada:
+ * "2" (uso interno del local) + 7 dígitos del producto + 4 dígitos de la variante + dígito verificador.
+ * Al escanearlo en una venta se elige el producto y el talle solos. Si el producto tiene un solo talle y su propio
+ * código de fábrica, se usa ese.
+ */
+function hashNum(texto, digitos) {
+  let h = 2166136261; const t = String(texto);
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+  return String(h % Math.pow(10, digitos)).padStart(digitos, "0");
+}
+function digitoEan(doce) { let s = 0; for (let i = 0; i < 12; i++) s += Number(doce[i]) * (i % 2 ? 3 : 1); return String((10 - s % 10) % 10); }
+function codigoVariante(p, clave) { const doce = "2" + hashNum(p.id, 7) + hashNum(clave, 4); return doce + digitoEan(doce); }
+/** Busca qué producto y variante corresponde a un código interno de etiqueta. */
+function varianteDeCodigo(codigo) {
+  if (!/^2\d{12}$/.test(codigo) || digitoEan(codigo.slice(0, 12)) !== codigo[12]) return null;
+  const hp = codigo.slice(1, 8), hv = codigo.slice(8, 12);
+  for (const p of datos.productos) {
+    if (hashNum(p.id, 7) !== hp) continue;
+    const k = tallesDe(p).find(t => hashNum(t, 4) === hv);
+    if (k) return { p, talle: k };
+  }
+  return null;
+}
+function svgEan13(codigo) {
+  const L = ["0001101","0011001","0010011","0111101","0100011","0110001","0101111","0111011","0110111","0001011"];
+  const G = ["0100111","0110011","0011011","0100001","0011101","0111001","0000101","0010001","0001001","0010111"];
+  const R = L.map(x => x.replace(/./g, b => b === "0" ? "1" : "0"));
+  const PAR = ["LLLLLL","LLGLGG","LLGGLG","LLGGGL","LGLLGG","LGGLLG","LGGGLL","LGLGLG","LGLGGL","LGGLGL"];
+  const d = codigo.split("").map(Number), par = PAR[d[0]];
+  let bits = "101";
+  for (let i = 1; i <= 6; i++) bits += (par[i - 1] === "L" ? L : G)[d[i]];
+  bits += "01010";
+  for (let i = 7; i <= 12; i++) bits += R[d[i]];
+  bits += "101";
+  let x = 0, rects = "";
+  for (let i = 0; i < bits.length; i++) { if (bits[i] === "1") { const largo = i < 3 || (i >= 45 && i < 50) || i >= 92; rects += `<rect x="${i + 7}" y="0" width="1" height="${largo ? 46 : 42}"/>`; } }
+  const txt = `<text x="3" y="53">${codigo[0]}</text><text x="12" y="53">${codigo.slice(1, 7)}</text><text x="59" y="53">${codigo.slice(7)}</text>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 109 55" class="ean"><g fill="#000">${rects}</g><g font-family="monospace" font-size="9" fill="#000">${txt}</g></svg>`;
+}
+function modalEtiquetas(productos) {
+  if (!productos.length) return toast("No hay productos con stock para hacer etiquetas.", true);
+  const filas = [];
+  productos.forEach(p => tallesDe(p).filter(t => (p.tallesActivos || []).includes(t) || Number((p.talles || {})[t]) > 0)
+    .forEach(t => filas.push({ p, t, n: Math.max(0, Number((p.talles || {})[t]) || 0) })));
+  abrirModal(`<h2>🏷 Etiquetas con código de barras</h2>
+    <p class="tenue" style="margin-top:-6px">Cada talle${productos.some(p => coloresDe(p).length) ? " y color" : ""} lleva su propio código: al escanearlo en una venta se elige el producto y el talle solos. Poné cuántas querés de cada uno (arranca con el stock).</p>
+    <div class="tabla-envoltura" style="max-height:46vh;overflow:auto"><table><thead><tr><th>Producto</th><th>Talle</th><th style="width:90px">Cantidad</th></tr></thead><tbody>
+    ${filas.map((f, i) => `<tr><td>${esc(nombreProducto(f.p))}</td><td>${esc(f.t)}</td><td><input type="number" min="0" max="500" value="${f.n}" data-etq="${i}" style="width:80px"></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="campo" style="margin-top:10px"><label><input type="checkbox" id="etqPrecio" checked> Mostrar el precio</label></div>
+    <div class="campo"><label for="etqTam">Tamaño</label><select id="etqTam"><option value="a4">Hoja A4 (3 por fila, para cortar)</option><option value="rollo">Rollo de etiquetas 50 × 25 mm</option></select></div>
+    <div class="pie-modal"><button class="btn" data-cerrar>Cancelar</button><button class="btn principal-btn" id="etqImprimir">Imprimir</button></div>`, true);
+  document.getElementById("etqImprimir").addEventListener("click", () => {
+    const lista = [];
+    document.querySelectorAll("[data-etq]").forEach(inp => { const f = filas[Number(inp.dataset.etq)], n = Math.min(500, Math.max(0, entero(inp.value))); for (let i = 0; i < n; i++) lista.push(f); });
+    if (!lista.length) return toast("Poné al menos una etiqueta.", true);
+    imprimirEtiquetas(lista, document.getElementById("etqPrecio").checked, document.getElementById("etqTam").value);
+  });
+}
+function imprimirEtiquetas(lista, conPrecio, tam) {
+  const w = window.open("", "_blank", "width=900,height=900");
+  if (!w) return toast("El navegador bloqueó la ventana: permití las ventanas emergentes para imprimir.", true);
+  const rollo = tam === "rollo", negocio = (marca || {}).nombre || "";
+  const etq = lista.map(f => {
+    const unico = tallesDe(f.p).length === 1 && /^\d{8,14}$/.test(String(f.p.codigo || "").trim());
+    const cod = unico && String(f.p.codigo).trim().length === 13 ? String(f.p.codigo).trim() : codigoVariante(f.p, f.t);
+    return `<div class="etq"><div class="neg">${esc(negocio)}</div><div class="nom">${esc(nombreProducto(f.p))}</div><div class="fila"><span class="tal">${esc(f.t)}</span>${conPrecio ? `<span class="pre">${pesos(f.p.precio)}</span>` : ""}</div>${svgEan13(cod)}</div>`;
+  }).join("");
+  w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Etiquetas</title><style>
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,Arial,sans-serif;color:#000}
+  .hoja{display:grid;grid-template-columns:${rollo ? "50mm" : "repeat(3,1fr)"};gap:${rollo ? "0" : "3mm"};padding:${rollo ? "0" : "8mm"}}
+  .etq{border:${rollo ? "0" : "1px dashed #999"};padding:1.5mm 2mm;height:${rollo ? "25mm" : "32mm"};overflow:hidden;display:flex;flex-direction:column;page-break-inside:avoid;break-inside:avoid${rollo ? ";page-break-after:always;break-after:page" : ""}}
+  .neg{font-size:7pt;color:#444;white-space:nowrap;overflow:hidden}.nom{font-size:8pt;font-weight:700;line-height:1.1;max-height:2.2em;overflow:hidden}
+  .fila{display:flex;justify-content:space-between;align-items:baseline;font-weight:800}.tal{font-size:10pt}.pre{font-size:11pt}
+  .ean{width:100%;flex:1;min-height:0;margin-top:auto}.no{padding:10px;text-align:center}
+  @page{${rollo ? "size:50mm 25mm;margin:0" : "size:A4;margin:0"}}@media print{.no{display:none}}
+  </style></head><body><div class="no"><button onclick="print()" style="font:700 15px system-ui;padding:10px 16px">Imprimir o guardar PDF</button> · ${lista.length} etiqueta${lista.length === 1 ? "" : "s"}</div><div class="hoja">${etq}</div></body></html>`);
+  w.document.close();
+}
+
 /* ---------- Plazo de cambio en el ticket ---------- */
 function plazoCambio() { const x = (marca || {}).plazoCambioDias; return x === undefined || x === null || x === "" ? 30 : Math.max(0, Number(x) || 0); }   // 0 = sin plazo
 function leyendaCambio(v) {
@@ -804,18 +885,18 @@ function leyendaCambio(v) {
   return `Cambios hasta el ${d}/${m}/${a} (${plazo} días desde la compra), con este ticket y la prenda sin uso.`;
 }
 /** Ticket de la venta (no es factura): productos, total y hasta cuándo se puede cambiar. */
-function imprimirTicketVenta(v) {
+function imprimirTicketVenta(v, regalo) {
   const w = window.open("", "_blank", "width=420,height=720");
   if (!w) return toast("El navegador bloqueó la ventana: permití las ventanas emergentes para imprimir.", true);
-  const filas = (v.items || []).map(i => `<tr><td>${Number(i.cant)} × ${esc(i.desc)}${i.talle ? " · talle " + esc(i.talle) : ""}${i.pers ? " · " + esc(i.pers) : ""}</td><td class="r">${pesos(Number(i.cant) * Number(i.precio))}</td></tr>`).join("");
-  const extra = (Number(v.descuento) ? `<tr><td>Descuento</td><td class="r">−${pesos(v.descuento)}</td></tr>` : "") + (Number(v.envio) ? `<tr><td>Envío</td><td class="r">${pesos(v.envio)}</td></tr>` : "");
+  const filas = (v.items || []).map(i => `<tr><td>${Number(i.cant)} × ${esc(i.desc)}${i.talle ? " · talle " + esc(i.talle) : ""}${i.pers ? " · " + esc(i.pers) : ""}</td>${regalo ? "" : `<td class="r">${pesos(Number(i.cant) * Number(i.precio))}</td>`}</tr>`).join("");
+  const extra = regalo ? "" : (Number(v.descuento) ? `<tr><td>Descuento</td><td class="r">−${pesos(v.descuento)}</td></tr>` : "") + (Number(v.envio) ? `<tr><td>Envío</td><td class="r">${pesos(v.envio)}</td></tr>` : "");
   const leyenda = leyendaCambio(v);
   w.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Ticket ${esc(fechaCorta(v.fecha))}</title>
 <style>body{font:13px/1.4 system-ui,Arial;margin:0;padding:16px;color:#000;max-width:340px}h1{font-size:17px;margin:0}.m{color:#333;font-size:12px}hr{border:0;border-top:1px dashed #000;margin:10px 0}table{width:100%;border-collapse:collapse}td{padding:2px 0;vertical-align:top}.r{text-align:right;white-space:nowrap}.tot{font:800 18px system-ui}.cambio{border:1px solid #000;border-radius:6px;padding:8px;margin-top:10px;font-weight:700}.no{margin-top:16px}@media print{.no{display:none}body{padding:0}}</style></head><body>
-<h1>${esc((marca || {}).nombre || "Mi negocio")}</h1><div class="m">${esc(fechaCorta(v.fecha))}${v.clienteNombre ? " · " + esc(v.clienteNombre) : ""}</div>
+<h1>${esc((marca || {}).nombre || "Mi negocio")}</h1><div class="m">${regalo ? "🎁 TICKET DE REGALO · " : ""}${esc(fechaCorta(v.fecha))}${v.clienteNombre && !regalo ? " · " + esc(v.clienteNombre) : ""}</div>
 <hr><table>${filas}${extra}</table><hr>
-<table><tr><td class="tot">TOTAL</td><td class="r tot">${pesos(v.total)}</td></tr></table>
-<div class="m">${esc(v.medioPago || "")}</div>
+${regalo ? `<div class="m">Compra N.º ${esc(String(v.id).slice(-6).toUpperCase())}</div>` : `<table><tr><td class="tot">TOTAL</td><td class="r tot">${pesos(v.total)}</td></tr></table>
+<div class="m">${esc(v.medioPago || "")}</div>`}
 ${leyenda ? `<div class="cambio">${esc(leyenda)}</div>` : ""}
 <p class="m">Comprobante no válido como factura.</p>
 <div class="no"><button onclick="print()" style="font:700 15px system-ui;padding:10px 16px">Imprimir o guardar PDF</button></div>
@@ -1048,7 +1129,7 @@ function vistaVentas() {
       <td class="tenue">${esc(v.canal || "")}<br><span class="dato">${esc(v.medioPago || "")}</span></td>
       <td class="num">${pesos(v.total)}${Number(v.descuento) ? `<div class="tenue" style="font-size:12px">desc. ${pesos(v.descuento)}</div>` : ""}</td>
       <td><select class="estado ${v.estado === "Pendiente de pago" || v.estado === "Reservada" ? "e-pend" : v.estado === "Entregada" ? "e-entr" : ""}" data-estado-venta="${esc(v.id)}">${opciones(ESTADOS, v.estado)}</select>${v.estado === "Reservada" ? `<div class="tenue" style="font-size:12px">${Number(v.sena) ? "seña " + pesos(v.sena) + " · " : ""}vence ${fechaCorta(v.vence)}</div>` : ""}${(v.cambios || []).length ? `<div class="tenue" style="font-size:12px">${v.cambios.length} cambio${v.cambios.length === 1 ? "" : "s"}</div>` : ""}</td>
-      <td style="white-space:nowrap">${conexion && arcaConf.configurada ? `<button class="btn chico" data-accion="facturar-venta" data-id="${esc(v.id)}" title="Factura electrónica">${facturas.some(f => f.ventaId === v.id) ? "🧾 Ver" : "🧾 Facturar"}</button> ` : ""}${(v.items || []).length ? `<button class="btn chico" data-accion="ticket-venta" data-id="${esc(v.id)}" title="Imprimir ticket con el plazo de cambio">🖨 Ticket</button> ` : ""}${(v.items || []).length && v.estado !== "Reserva vencida" ? `<button class="btn chico" data-accion="cambio-venta" data-id="${esc(v.id)}" title="Cambio de talle o producto">↔ Cambio</button> ` : ""}<button class="icono-btn borrar solo-dueno" title="Borrar venta" aria-label="Borrar venta" data-accion="borrar-venta" data-id="${esc(v.id)}">${ICONO_BORRAR}</button></td>
+      <td style="white-space:nowrap">${conexion && arcaConf.configurada ? `<button class="btn chico" data-accion="facturar-venta" data-id="${esc(v.id)}" title="Factura electrónica">${facturas.some(f => f.ventaId === v.id) ? "🧾 Ver" : "🧾 Facturar"}</button> ` : ""}${(v.items || []).length ? `<button class="btn chico" data-accion="ticket-venta" data-id="${esc(v.id)}" title="Imprimir ticket con el plazo de cambio">🖨 Ticket</button> <button class="btn chico" data-accion="ticket-regalo" data-id="${esc(v.id)}" title="Ticket de regalo: sin precios, con el plazo de cambio">🎁 Regalo</button> ` : ""}${(v.items || []).length && v.estado !== "Reserva vencida" ? `<button class="btn chico" data-accion="cambio-venta" data-id="${esc(v.id)}" title="Cambio de talle o producto">↔ Cambio</button> ` : ""}<button class="icono-btn borrar solo-dueno" title="Borrar venta" aria-label="Borrar venta" data-accion="borrar-venta" data-id="${esc(v.id)}">${ICONO_BORRAR}</button></td>
     </tr>`).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.ventas.length ? "No hay ventas con esos filtros." : "Todavía no hay ventas. Tocá «Nueva venta» para registrar la primera."}</div></div>`}`;
 }
 
@@ -1063,7 +1144,7 @@ function vistaStock() {
   lista.sort((a, c) => normalizar(a.club).localeCompare(normalizar(c.club)) || String(c.temporada || "").localeCompare(String(a.temporada || "")));
   const unidades = lista.reduce((a, p) => a + stockTotal(p), 0);
   const catsStock = [...new Set(datos.productos.map(categoriaDe))].sort((a, c) => (CATEGORIAS_BASE.indexOf(a) + 1 || 99) - (CATEGORIAS_BASE.indexOf(c) + 1 || 99) || a.localeCompare(c));
-  return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<span class="solo-dueno"><button class="btn" data-accion="importar-productos">⬆ Importar Excel</button> <button class="btn" data-accion="exportar-tiendanube" title="Archivo para la carga masiva de Tiendanube">⬇ Para Tiendanube</button> <button class="btn principal-btn" data-accion="nuevo-producto">+ ${TXT("nuevo")}</button></span>`) + panelCentralesAgotados() + `
+  return cabecera("Stock", `${lista.length} modelo${lista.length === 1 ? "" : "s"} · ${unidades} unidad${unidades === 1 ? "" : "es"}`, `<span class="solo-dueno"><button class="btn" data-accion="importar-productos">⬆ Importar Excel</button> <button class="btn" data-accion="exportar-tiendanube" title="Archivo para la carga masiva de Tiendanube">⬇ Para Tiendanube</button> <button class="btn" data-accion="etiquetas-todo" title="Imprimir etiquetas con código de barras">🏷 Etiquetas</button> <button class="btn principal-btn" data-accion="nuevo-producto">+ ${TXT("nuevo")}</button></span>`) + panelCentralesAgotados() + `
   <div class="filtros">
     <input type="search" id="stockBuscar" placeholder="${rubro() === "calzado" ? "Buscar modelo, marca, artículo…" : rubro() === "ambos" ? "Buscar producto, marca, club…" : "Buscar club, liga, temporada…"}" value="${esc(filtros.stockBuscar)}">
     ${catsStock.length > 1 ? `<select id="stockCategoria">${opciones(catsStock, filtros.stockCategoria, "Todas las categorías")}</select>` : ""}
@@ -1082,7 +1163,7 @@ function vistaStock() {
       <td class="num solo-dueno">${pesos(p.costo)}</td>
       <td class="num">${pesos(p.precio)}</td>
       <td class="num solo-dueno ${margen < 0 ? "" : "tenue"}" style="${margen < 0 ? "color:var(--naranja)" : ""}">${margen}%</td>
-      <td style="white-space:nowrap"><button class="icono-btn" title="Matriz de talles y colores" aria-label="Matriz de talles y colores" data-accion="matriz-producto" data-id="${esc(p.id)}">▦</button><span class="solo-dueno"><button class="icono-btn" title="Editar" aria-label="Editar" data-accion="editar-producto" data-id="${esc(p.id)}">${ICONO_EDITAR}</button><button class="icono-btn borrar" title="Borrar" aria-label="Borrar" data-accion="borrar-producto" data-id="${esc(p.id)}">${ICONO_BORRAR}</button></span></td>
+      <td style="white-space:nowrap"><button class="icono-btn" title="Matriz de talles y colores" aria-label="Matriz de talles y colores" data-accion="matriz-producto" data-id="${esc(p.id)}">▦</button><button class="icono-btn" title="Etiquetas con código de barras" aria-label="Etiquetas con código de barras" data-accion="etiquetas-producto" data-id="${esc(p.id)}">🏷</button><span class="solo-dueno"><button class="icono-btn" title="Editar" aria-label="Editar" data-accion="editar-producto" data-id="${esc(p.id)}">${ICONO_EDITAR}</button><button class="icono-btn borrar" title="Borrar" aria-label="Borrar" data-accion="borrar-producto" data-id="${esc(p.id)}">${ICONO_BORRAR}</button></span></td>
     </tr>`; }).join("")}</tbody></table></div>` : `<div class="panel"><div class="vacio">${datos.productos.length ? "No hay " + TXT("varios") + " con esos filtros." : rubro() === "calzado" ? "Cargá tu primer modelo con «Nuevo modelo»: marca, artículo, curva, colores y cuántos pares tenés de cada número." : "Cargá tu primer producto con «Nuevo producto»: club, temporada, costo, precio y cuántas tenés de cada talle."}</div></div>`}`;
 }
 
@@ -1129,7 +1210,7 @@ function modalMatriz(p) {
     <tr class="mz-sep"><th>Vendido</th>${base.map(t => `<td>${vb[t] || 0}<small>${pct(vb[t] || 0, tv)}</small></td>`).join("")}<td><b>${tv}</b></td></tr>
     <tr><th>Comprado</th>${base.map(t => `<td>${cb[t] || 0}<small>${pct(cb[t] || 0, tc)}</small></td>`).join("")}<td><b>${tc}</b></td></tr></tbody></table></div>
     <p class="tenue" style="font-size:13px">"Comprado" suma los ingresos de stock cargados desde que se activó esta función. Si un talle se vende en mayor proporción que la que comprás, conviene pedir más de ese número.</p>
-    <div class="pie-modal"><button class="btn" data-accion="editar-producto" data-id="${esc(p.id)}">Editar stock</button><button class="btn principal-btn" data-cerrar>Listo</button></div>`, true);
+    <div class="pie-modal"><button class="btn" data-accion="etiquetas-producto" data-id="${esc(p.id)}">🏷 Etiquetas</button><button class="btn" data-accion="editar-producto" data-id="${esc(p.id)}">Editar stock</button><button class="btn principal-btn" data-cerrar>Listo</button></div>`, true);
 }
 
 /* ---------- Cambios de talle o de producto ---------- */
@@ -1641,7 +1722,23 @@ function modalVenta() {
 
   // Cámara o lector de código de barras: elige la camiseta y, si tiene un solo talle con stock, ya queda lista
   const alEscanear = codigo => {
-    const p = datos.productos.find(x => String(x.codigo || "").trim() === codigo);
+    let p = datos.productos.find(x => String(x.codigo || "").trim() === codigo);
+    const vari = !p ? varianteDeCodigo(codigo) : null;
+    if (vari) {   // etiqueta propia: ya sabemos el talle
+      p = vari.p;
+      if (esEncargo()) { chkEncargo.checked = false; chkEncargo.dispatchEvent(new Event("change")); }
+      const yaEsta = [...cont.querySelectorAll(".item")].find(d => d.querySelector('[data-f="producto"]').value === p.id && d.querySelector('[data-f="talle"]').value === vari.talle);
+      if (yaEsta) { const c = yaEsta.querySelector('[data-f="cant"]'); c.value = entero(c.value) + 1; c.dispatchEvent(new Event("input", { bubbles: true })); toast(`${nombreProducto(p)} · ${vari.talle} · ${c.value} unidades`); return; }
+      let fila = [...cont.querySelectorAll(".item")].find(d => !d.querySelector('[data-f="producto"]').value);
+      if (!fila) { agregarItem(); fila = cont.lastElementChild; }
+      const sel = fila.querySelector('[data-f="producto"]'); sel.value = p.id; sel.dispatchEvent(new Event("change"));
+      const selT = fila.querySelector('[data-f="talle"]');
+      if (![...selT.options].some(o => o.value === vari.talle)) selT.add(new Option(vari.talle + " (0)", vari.talle));
+      selT.value = vari.talle; selT.dispatchEvent(new Event("change"));
+      if (!(Number((p.talles || {})[vari.talle]) > 0)) toast(`${nombreProducto(p)} · ${vari.talle}: no figura stock, revisalo.`, true);
+      else toast(`${nombreProducto(p)} · ${vari.talle} agregado`);
+      return;
+    }
     if (!p) { toast(`El código ${codigo} no está cargado en ningún producto.`, true); return; }
     if (esEncargo()) { chkEncargo.checked = false; chkEncargo.dispatchEvent(new Event("change")); }
     const conStock = tallesDe(p).filter(t => Number((p.talles || {})[t]) > 0);
@@ -1934,6 +2031,9 @@ document.addEventListener("click", e => {
       break;
     }
     case "matriz-producto": { const p = datos.productos.find(x => x.id === id); if (p) modalMatriz(p); break; }
+    case "etiquetas-producto": { const p = datos.productos.find(x => x.id === id); if (p) modalEtiquetas([p]); break; }
+    case "etiquetas-todo": modalEtiquetas(datos.productos.filter(p => stockTotal(p) > 0)); break;
+    case "ticket-regalo": { const v = datos.ventas.find(x => x.id === id); if (v) imprimirTicketVenta(v, true); break; }
     case "cambio-venta": { const v = datos.ventas.find(x => x.id === id); if (v) modalCambio(v); break; }
     case "elegir-rubro": elegirRubro(id); break;
     case "facturar-venta": { const v = datos.ventas.find(x => x.id === id); if (v) facturarVentaUI(v); break; }
@@ -2017,14 +2117,20 @@ document.addEventListener("input", e => { if (["mmPrincipal", "mmAcento", "mmNom
 // Con el cursor fuera de un campo, el código abre la venta (si no está abierta) y agrega la camiseta.
 (() => {
   let buf = "", ultima = 0;
+  let campo = null, valorAntes = "";
   document.addEventListener("keydown", ev => {
     const t = ev.target, editable = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
-    if (editable || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const ahora = Date.now(); if (ahora - ultima > 80) buf = ""; ultima = ahora;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    // Dentro de la venta abierta también se lee el lector aunque el cursor esté en un campo: se reconoce por la velocidad
+    const enVenta = editable && t.closest && t.closest("#formVenta") && t.tagName !== "TEXTAREA";
+    if (editable && !enVenta) return;
+    const ahora = Date.now(); if (ahora - ultima > 80) { buf = ""; campo = enVenta ? t : null; valorAntes = enVenta ? t.value : ""; } ultima = ahora;
     if (ev.key === "Enter") {
       const codigo = buf; buf = "";
       if (!/^\d{6,}$/.test(codigo)) return;
+      if (enVenta && campo === t && codigo.length < 8) return;   // en un campo, solo códigos largos (no lo que escribe una persona)
       ev.preventDefault();
+      if (enVenta && campo === t) { t.value = valorAntes; t.dispatchEvent(new Event("input", { bubbles: true })); }
       if (!document.getElementById("formVenta")) {
         if (document.querySelector("#capaModal .modal")) return;   // hay otra ventana abierta: no la pisamos
         modalVenta();
