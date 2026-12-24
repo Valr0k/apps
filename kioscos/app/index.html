@@ -133,6 +133,10 @@ window.addEventListener("load", function() {
   .segmentado { display: inline-flex; border: 1px solid var(--borde, #d8dde6); border-radius: 12px; overflow: hidden; flex-wrap: wrap; }
   .segmentado button { border: 0; background: #fff; padding: 10px 16px; font: inherit; font-weight: 700; cursor: pointer; color: var(--suave, #5a6577); }
   .segmentado button.activo { background: var(--primario, #226db4); color: #fff; }
+  .ver-historial { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid var(--borde, #e3e7ee); color: var(--suave, #5a6577); font-size: .92em; }
+  .pestanas-chicas { display: inline-flex; gap: 6px; }
+  .pestanas-chicas button { border: 1px solid var(--borde, #d8dde6); background: transparent; border-radius: 999px; padding: 4px 12px; font: inherit; cursor: pointer; color: var(--suave, #5a6577); }
+  .pestanas-chicas button.activo { border-color: var(--primario, #226db4); color: var(--primario, #226db4); font-weight: 700; background: #fff; }
   #vista-caja.ver-conteo > .tarjeta:not(.sub-conteo):not(#tarjetaModoCaja) { display: none !important; }
   #vista-caja:not(.ver-conteo) > .sub-conteo { display: none !important; }
   .tabla-conteos td.verde, .tabla-conteos th.verde { background: #e8f6ee; font-weight: 700; }
@@ -951,8 +955,11 @@ window.addEventListener("load", function() {
         <button type="button" data-modo-caja="cierre">💰 Cierre de caja</button><button type="button" data-modo-caja="conteo">💵 Conteo de caja</button>
       </div>
       <p class="nota" id="notaModoCaja" style="margin:8px 0 14px"></p>
-      <div class="segmentado" id="selectorSubCaja">
-        <button type="button" data-sub-caja="cierre">💰 Cierre de caja</button><button type="button" data-sub-caja="conteo">💵 Conteo de efectivo</button>
+      <div class="ver-historial">
+        <span>Ver abajo:</span>
+        <div class="pestanas-chicas" id="selectorSubCaja" role="tablist" aria-label="Qué listado ver">
+          <button type="button" data-sub-caja="cierre">Cierres</button><button type="button" data-sub-caja="conteo">Conteos</button>
+        </div>
       </div>
     </div>
     <div class="tarjeta sub-conteo" data-roles="admin gerente">
