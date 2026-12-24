@@ -519,6 +519,9 @@ function iniciarDatos() {
     try {
       localStorage.setItem(CLAVE_SIN_CONEXION, "1"); localStorage.removeItem(CLAVE_CONEXION);
       if (DEMO_CALZADO && !localStorage.getItem(CLAVE_MARCA)) { marca = { nombre: "Pasos Calzados", rubro: "calzado", curvas: CURVAS_BASE, plazoCambioDias: 30, diasReserva: 3, colorPrincipal: "#7c3aed", colorAcento: "#f59e0b" }; localStorage.setItem(CLAVE_MARCA, JSON.stringify(marca));  aplicarMarca(marca, false); }
+      // Demo guardada con una versión vieja de los datos de ejemplo: se renueva
+      const VERSION_DEMO = "2";
+      if (localStorage.getItem("tadn_demo_version" + (DEMO_CALZADO ? "_calzado" : "")) !== VERSION_DEMO) { localStorage.removeItem(CLAVE_LOCAL); localStorage.setItem("tadn_demo_version" + (DEMO_CALZADO ? "_calzado" : ""), VERSION_DEMO); }
       if (!localStorage.getItem(CLAVE_LOCAL)) localStorage.setItem(CLAVE_LOCAL, JSON.stringify(DEMO_CALZADO ? datosDemoCalzado() : datosDemo()));
     } catch (e) {}
     const b = document.createElement("div");
@@ -1428,7 +1431,7 @@ function modalProducto(p) {
   const clubes = [...new Set(datos.productos.map(x => x.club).filter(Boolean))];
   const m = abrirModal(`<h2>${nuevo ? TXT("nuevo") : "Editar " + TXT("uno")}</h2>
     <form class="form" id="formProducto" autocomplete="off">
-      <div class="campo"><label for="pCategoria">Categoría</label><input id="pCategoria" list="lCategorias" maxlength="30" value="${esc(p.id ? categoriaDe(p) : (p.categoria || (filtros.stockCategoria && filtros.stockCategoria !== "Calzado" ? filtros.stockCategoria : esCalzado(p) ? "Calzado" : "Camisetas")))}" placeholder="Ej.: Remeras, Pantalones"><datalist id="lCategorias">${categoriasUsadas().map(c => `<option value="${esc(c)}">`).join("")}</datalist></div>
+      <div class="campo"><label for="pCategoriaSel">Categoría</label>${(() => { const actual = p.id ? categoriaDe(p) : (p.categoria || (filtros.stockCategoria && filtros.stockCategoria !== "Calzado" ? filtros.stockCategoria : esCalzado(p) ? "Calzado" : "Camisetas")); const lista = categoriasUsadas(); return `<select id="pCategoriaSel">${lista.map(c => `<option value="${esc(c)}"${c === actual ? " selected" : ""}>${esc(c)}</option>`).join("")}<option value="__otra">✏ Otra categoría…</option></select><input id="pCategoria" maxlength="30" value="${esc(actual)}" placeholder="Escribí la categoría (ej.: Remeras)" style="margin-top:8px;display:none">`; })()}</div>
       <div class="campo"><label for="pTipo">Talles</label><select id="pTipo">${optsTipo}</select></div>
       <div class="campo"><label for="pClub" id="pClubLabel">Club o selección</label><input id="pClub" list="lClubes" required value="${esc(p.club)}" placeholder="Ej.: Boca Juniors"></div>
       <div class="campo solo-calz"><label for="pMarcaProd">Marca</label><input id="pMarcaProd" list="lMarcasProd" value="${esc(p.marcaProd || "")}" placeholder="Ej.: Topper, Nike"></div>
@@ -1502,6 +1505,15 @@ function modalProducto(p) {
   });
   let tColores; m.querySelector("#pColores").addEventListener("input", () => { clearTimeout(tColores); tColores = setTimeout(pintarTalles, 350); });
   m.querySelector("[data-escanear-codigo]").addEventListener("click", () => window.Escaner && Escaner.abrir(c => { m.querySelector("#pCodigo").value = c; }));
+  // Categoría: lista desplegable (se ven todas, también en el celular) y "Otra" para escribir una nueva
+  const catSel = m.querySelector("#pCategoriaSel"), catTxt = m.querySelector("#pCategoria");
+  catSel.addEventListener("change", () => {
+    const otra = catSel.value === "__otra";
+    catTxt.style.display = otra ? "" : "none";
+    catTxt.value = otra ? "" : catSel.value;
+    if (otra) catTxt.focus();
+    catTxt.dispatchEvent(new Event("input"));
+  });
   m.querySelector("#pCategoria").addEventListener("input", () => {
     const esCalzCat = normalizar(m.querySelector("#pCategoria").value) === "calzado", tipo = m.querySelector("#pTipo");
     if (esCalzCat && !tipo.value.startsWith("c:")) { const op = [...tipo.options].find(o => o.value.startsWith("c:")); if (op) { tipo.value = op.value; tipo.dispatchEvent(new Event("change")); return; } }
@@ -1511,7 +1523,7 @@ function modalProducto(p) {
   m.querySelector("#pTipo").addEventListener("change", () => {
     const v = m.querySelector("#pTipo").value, cv = curvaDe({ tipoTalle: v });
     p = { ...p, tipoTalle: v, talles: {}, tallesActivos: cv ? cv.talles.slice() : v === "nino" ? ["6", "8", "10", "12", "14"] : v === "numero" ? ["38", "40", "42", "44", "46"] : v === "unico" ? ["Único"] : ["S", "M", "L", "XL", "XXL"] };
-    if (cv && normalizar(m.querySelector("#pCategoria").value) !== "calzado") m.querySelector("#pCategoria").value = "Calzado";
+    if (cv && normalizar(m.querySelector("#pCategoria").value) !== "calzado") { m.querySelector("#pCategoria").value = "Calzado"; catTxt.style.display = "none"; if ([...catSel.options].some(o => o.value === "Calzado")) catSel.value = "Calzado"; }
     cont.innerHTML = ""; pintarTalles(); aplicarModo();
   });
   const margen = () => {

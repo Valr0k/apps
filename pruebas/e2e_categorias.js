@@ -15,7 +15,9 @@ const RAIZ = 'http://localhost:8765/vestuario/';
   // carga de una remera: sin campos de camiseta, con marca
   await pg.click('[data-accion="nuevo-producto"]'); await pg.waitForTimeout(300);
   c('la categoría arranca con la del filtro', (await pg.inputValue('#pCategoria')) === 'Pantalones');
-  await pg.fill('#pCategoria', 'Remeras'); await pg.dispatchEvent('#pCategoria', 'input'); await pg.waitForTimeout(150);
+  c('la lista muestra todas las categorías', (await pg.$$eval('#pCategoriaSel option', o => o.map(x => x.value))).filter(v => ['Camisetas', 'Remeras', 'Buzos', 'Pantalones', 'Calzado'].includes(v)).length === 5);
+  await pg.selectOption('#pCategoriaSel', '__otra'); c('"Otra" abre el campo para escribir', await pg.isVisible('#pCategoria'));
+  await pg.selectOption('#pCategoriaSel', 'Remeras'); await pg.waitForTimeout(150);
   c('remera: sin liga, temporada, modelo ni versión', await pg.isHidden('#pLiga') && await pg.isHidden('#pTemporada') && await pg.isHidden('#pModelo') && await pg.isHidden('#pVersion'));
   c('remera: pide nombre y marca', (await pg.textContent('#pClubLabel')) === 'Nombre del producto' && await pg.isVisible('#pMarcaProd'));
   await pg.fill('#pClub', 'Remera oversize'); await pg.fill('#pMarcaProd', 'Nike'); await pg.fill('#pCosto', '8000'); await pg.fill('#pPrecio', '17000');
@@ -25,9 +27,9 @@ const RAIZ = 'http://localhost:8765/vestuario/';
   c('se guarda con su categoría y marca, sin datos de camiseta', guardado && guardado.categoria === 'Remeras' && guardado.marcaProd === 'Nike' && !guardado.modelo && !guardado.liga, guardado);
   // elegir "Calzado" cambia a una curva de números; volver a camisetas muestra los campos de camiseta
   await pg.click('[data-accion="nuevo-producto"]'); await pg.waitForTimeout(300);
-  await pg.fill('#pCategoria', 'Calzado'); await pg.dispatchEvent('#pCategoria', 'input'); await pg.waitForTimeout(150);
+  await pg.selectOption('#pCategoriaSel', 'Calzado'); await pg.waitForTimeout(150);
   c('Calzado elige una curva de números', (await pg.inputValue('#pTipo')).startsWith('c:'));
-  await pg.fill('#pCategoria', 'Camisetas'); await pg.dispatchEvent('#pCategoria', 'input'); await pg.waitForTimeout(150);
+  await pg.selectOption('#pCategoriaSel', 'Camisetas'); await pg.waitForTimeout(150);
   c('Camisetas vuelve a talles de ropa y muestra club, liga y versión', (await pg.inputValue('#pTipo')) === 'adulto' && await pg.isVisible('#pLiga') && await pg.isVisible('#pVersion') && (await pg.textContent('#pClubLabel')) === 'Club o selección');
   await pg.click('[data-cerrar]');
   // talles por número para pantalones
